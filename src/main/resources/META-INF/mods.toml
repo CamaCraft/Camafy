@@ -1,0 +1,37 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+issueTrackerURL="https://github.com/Camawama/Camafy/issues"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="${mod_authors}"
+description='''${mod_description}'''
+# Camafy is a library with no content and no network channel of its own, so it can sit on
+# the client only, the server only, or both. Server-only mods (Game Start, Lively Lighting)
+# rely on vanilla clients being able to join.
+displayTest="IGNORE_ALL_VERSION"
+
+[[dependencies.${mod_id}]]
+    modId="forge"
+    mandatory=true
+    versionRange="${forge_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+# Optional: Camafy's ship utilities fall back to plain-world behaviour without it.
+[[dependencies.${mod_id}]]
+    modId="valkyrienskies"
+    mandatory=false
+    versionRange="${vs_version_range}"
+    ordering="AFTER"
+    side="BOTH"

@@ -1,0 +1,162 @@
+plugins {
+    id 'eclipse'
+    id 'idea'
+    id 'maven-publish'
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+    id 'org.parchmentmc.librarian.forgegradle' version '1.+'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+// Consumers get Camafy's sources in their IDE.
+java.withSourcesJar()
+
+minecraft {
+    mappings channel: mapping_channel, version: mapping_version
+    copyIdeResources = true
+
+    runs {
+        configureEach {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+        client {
+            property 'forge.enabledGameTestNamespaces', mod_id
+        }
+        server {
+            property 'forge.enabledGameTestNamespaces', mod_id
+            args '--nogui'
+        }
+        gameTestServer {
+            property 'forge.enabledGameTestNamespaces', mod_id
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'Valkyrien Skies'
+        url = 'https://maven.valkyrienskies.org'
+        content {
+            includeGroup 'org.valkyrienskies'
+            includeGroupByRegex 'org\\.valkyrienskies\\..*'
+        }
+    }
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    // Valkyrien Skies is optional. Only net.camacraft.camafy.compat.vs.impl may name its
+    // classes (enforced by checkIsolation below), and only the core *api* is used, never
+    // core internals, so a VS update can't break Camafy's linkage.
+    // The mod jar comes from Modrinth's maven: its POM carries no dependencies, whereas the
+    // VS maven's POM drags in Create, Twilight Forest, CC:Tweaked... which ForgeGradle's
+    // deobfuscation step then tries (and fails) to resolve.
+    compileOnly fg.deobf("maven.modrinth:valkyrien-skies:${vs_modrinth_version}") { transitive = false }
+    compileOnly("org.valkyrienskies.core:api:${vs_core_version}") { transitive = false }
+    compileOnly("org.valkyrienskies.core:util:${vs_core_version}") { transitive = false }
+    compileOnly 'org.joml:joml-primitives:1.10.0'
+    compileOnly 'org.jetbrains.kotlin:kotlin-stdlib:1.9.23'
+
+    // Dev runs only: lets runClient/runServer exercise the VS code paths.
+    runtimeOnly fg.deobf("maven.modrinth:valkyrien-skies:${vs_modrinth_version}") { transitive = false }
+    runtimeOnly fg.deobf("maven.modrinth:kotlin-for-forge:${kotlin_for_forge_modrinth_version}") { transitive = false }
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    var replaceProperties = [
+            minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
+            forge_version: forge_version, forge_version_range: forge_version_range,
+            loader_version_range: loader_version_range, vs_version_range: vs_version_range,
+            mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version,
+            mod_authors: mod_authors, mod_description: mod_description,
+    ]
+    inputs.properties replaceProperties
+
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties + [project: project]
+    }
+}
+
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes([
+                'Specification-Title'     : mod_id,
+                'Specification-Vendor'    : mod_authors,
+                'Specification-Version'   : '1',
+                'Implementation-Title'    : project.name,
+                'Implementation-Version'  : project.jar.archiveVersion,
+                'Implementation-Vendor'   : mod_authors,
+                'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
+        ])
+    }
+    finalizedBy 'reobfJar'
+}
+
+// Consumers depend on net.camacraft.camafy:camafy:<version>.
+// Local development: ./gradlew publishToMavenLocal, then mavenLocal() in the consumer.
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            artifactId = mod_id
+            artifact jar
+            artifact sourcesJar
+        }
+    }
+    repositories {
+        maven {
+            url "file://${project.projectDir}/mcmodsrepo"
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// Two rules keep Camafy safe to load everywhere:
+//  1. Nothing outside compat/vs/impl may reference Valkyrien Skies (it's optional).
+//  2. Nothing under util/ may reference client-only classes (Full Stop and Space Events
+//     use Camafy's colour and maths code on dedicated servers).
+tasks.register('checkIsolation') {
+    group = 'verification'
+    description = 'Fails the build if optional or client-only classes leak where they must not.'
+    def root = file('src/main/java/net/camacraft/camafy')
+    inputs.dir(root)
+    doLast {
+        def problems = []
+        root.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+            if (!f.name.endsWith('.java')) return
+            def rel = root.toPath().relativize(f.toPath()).toString().replace('\\', '/')
+            def text = f.getText('UTF-8')
+            if (!rel.startsWith('compat/vs/impl/') && text =~ /org\.valkyrienskies/) {
+                problems << "${rel}: references org.valkyrienskies outside compat/vs/impl"
+            }
+            if (rel.startsWith('util/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d/) {
+                problems << "${rel}: util/ must stay dist-neutral (no client classes)"
+            }
+        }
+        if (!problems.isEmpty()) throw new GradleException('Isolation check failed:\n  ' + problems.join('\n  '))
+    }
+}
+tasks.named('check') { dependsOn 'checkIsolation' }
+tasks.named('compileJava') { finalizedBy 'checkIsolation' }
