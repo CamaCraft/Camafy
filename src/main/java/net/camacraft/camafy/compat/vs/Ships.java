@@ -1,5 +1,6 @@
 package net.camacraft.camafy.compat.vs;
 
+import it.unimi.dsi.fastutil.doubles.DoubleArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
@@ -144,11 +145,15 @@ public final class Ships {
         Objects.requireNonNull(consumer, "consumer");
         VsBackend b = VsSupport.ready(VsSupport.CORE);
         if (b == null) return;
+        List<ShipRef> ships = new ArrayList<>();
         try {
-            b.forEachLoaded(level, VsSupport.callback(consumer));
+            b.forEachLoaded(level, ships::add);
         } catch (Throwable t) {
             VsSupport.fail(VsSupport.CORE, t);
+            return;
         }
+        // outside VS's iteration: the consumer may do anything, even create or delete ships
+        ships.forEach(consumer);
     }
 
     /**
@@ -182,11 +187,14 @@ public final class Ships {
         Objects.requireNonNull(consumer, "consumer");
         VsBackend b = VsSupport.ready(VsSupport.CORE);
         if (b == null) return;
+        List<AABB> boxes = new ArrayList<>(2);
         try {
-            b.forEachShipBoxNear(level, worldBox, VsSupport.callback(consumer));
+            b.forEachShipBoxNear(level, worldBox, boxes::add);
         } catch (Throwable t) {
             VsSupport.fail(VsSupport.CORE, t);
+            return;
         }
+        boxes.forEach(consumer);
     }
 
     /**
@@ -201,17 +209,19 @@ public final class Ships {
         Objects.requireNonNull(consumer, "consumer");
         VsBackend b = VsSupport.ready(VsSupport.CORE);
         if (b == null) return;
-        PointConsumer guarded = (px, py, pz) -> {
-            try {
-                consumer.accept(px, py, pz);
-            } catch (Throwable t) {
-                throw new VsSupport.CallbackFailure(t);
-            }
-        };
+        DoubleArrayList points = new DoubleArrayList(6);
         try {
-            b.forEachShipPointNear(level, x, y, z, radius, guarded);
+            b.forEachShipPointNear(level, x, y, z, radius, (px, py, pz) -> {
+                points.add(px);
+                points.add(py);
+                points.add(pz);
+            });
         } catch (Throwable t) {
             VsSupport.fail(VsSupport.CORE, t);
+            return;
+        }
+        for (int i = 0; i + 2 < points.size(); i += 3) {
+            consumer.accept(points.getDouble(i), points.getDouble(i + 1), points.getDouble(i + 2));
         }
     }
 
@@ -233,6 +243,15 @@ public final class Ships {
         ShipRef ship = managing(level, c.x, c.y, c.z);
         AABB world = ship == null ? null : ship.shipBoxToWorld(box);
         return world == null ? box : world;
+    }
+
+    /**
+     * Squared distance between two positions after taking any shipyard position to world space
+     * (see {@link #toWorld(Level, Vec3)}), so a player next to a ship block measures as next to
+     * it. For reach and range checks that may involve ship blocks.
+     */
+    public static double distanceSqr(Level level, Vec3 a, Vec3 b) {
+        return toWorld(level, a).distanceToSqr(toWorld(level, b));
     }
 
     /**

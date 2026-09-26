@@ -135,8 +135,12 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
         try {
             step(ship, level, delta > 1.0e-4 && delta < 0.25 ? delta : DEFAULT_DT);
         } catch (Throwable t) {
+            // Only VS (or Camafy's use of it) can get here: hooks' own failures are handled per
+            // hook and every vector is validated. Stop touching ships rather than risk
+            // throwing into VS's physics loop every step.
             broken = true;
-            Camafy.LOGGER.error("Camafy's ship force hook failed on the physics thread; ship forces are off for this session", t);
+            Camafy.LOGGER.error("Camafy's ship force hook failed on the physics thread; ship forces are off for this session",
+                    t instanceof PhysBodyImpl.VsFailure vs ? vs.getCause() : t);
         } finally {
             body.unbind();
         }
@@ -156,6 +160,8 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
             for (ForceHooks.Entry hook : hooks) {
                 try {
                     hook.run(body, ship, level, dt);
+                } catch (PhysBodyImpl.VsFailure vs) {
+                    throw vs; // VS broke underneath the hook: not the hook's fault
                 } catch (Throwable t) {
                     ForceHooks.failed(hook, t);
                 }
@@ -173,6 +179,7 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
             double[] f = c.forces();
             for (int i = 0; i + STRIDE <= f.length; i += STRIDE) {
                 // fresh vectors: VS keeps these by reference until the step ends
+                // (the values were checked finite when they were set)
                 Vector3d force = new Vector3d(f[i], f[i + 1], f[i + 2]);
                 if (f[i + 6] != 0.0) {
                     ship.applyWorldForceToModelPos(force, new Vector3d(f[i + 3], f[i + 4], f[i + 5]));
@@ -184,7 +191,14 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
         if (expired) purgeExpired(now);
     }
 
+    /**
+     * Applies the queued one-shots. Every vector VS receives is checked finite first: J / dt of
+     * a huge (but finite) impulse can overflow, and VS throws on a non-finite vector. Spin
+     * damping requests compound (two halvings keep a quarter) and are applied once, from the
+     * momentum at the start of the step, so they can never reverse the spin.
+     */
     private void drain(PhysShip ship, PhysLevel level, double dt, long now) {
+        double keepSpin = 1.0;
         OneShot shot;
         while ((shot = pending.poll()) != null) {
             pendingCount.decrementAndGet();
@@ -193,22 +207,27 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
                 case OneShot.IMPULSE -> {
                     // an impulse delivered as a force over exactly this one physics step
                     Vector3d force = new Vector3d(shot.x() / dt, shot.y() / dt, shot.z() / dt);
+                    if (!PhysBodyImpl.finite(force, "impulse")) continue;
                     if (shot.hasPoint()) {
                         ship.applyWorldForceToModelPos(force, new Vector3d(shot.px(), shot.py(), shot.pz()));
                     } else {
-                        ship.applyWorldForceToBodyPos(force, new Vector3d());
+                        ship.applyWorldForceToBodyPos(force, new Vector3d()); // body origin = centre of mass
                     }
                 }
-                case OneShot.ANGULAR_IMPULSE ->
-                        ship.applyWorldTorque(new Vector3d(shot.x() / dt, shot.y() / dt, shot.z() / dt));
-                case OneShot.DAMP_SPIN -> {
-                    Vector3d momentum = body.bind(ship, level).angularMomentum(new Vector3d());
-                    if (momentum.isFinite() && momentum.lengthSquared() > 1.0e-12) {
-                        ship.applyWorldTorque(momentum.mul(-shot.x() / dt));
-                    }
+                case OneShot.ANGULAR_IMPULSE -> {
+                    Vector3d torque = new Vector3d(shot.x() / dt, shot.y() / dt, shot.z() / dt);
+                    if (PhysBodyImpl.finite(torque, "angular impulse")) ship.applyWorldTorque(torque);
                 }
+                case OneShot.DAMP_SPIN -> keepSpin *= 1.0 - Math.max(0.0, Math.min(1.0, shot.x()));
                 default -> {
                 }
+            }
+        }
+        if (keepSpin < 1.0) {
+            Vector3d momentum = body.bind(ship, level).angularMomentum(new Vector3d());
+            if (momentum.lengthSquared() > 1.0e-12) {
+                Vector3d torque = momentum.mul(-(1.0 - keepSpin) / dt);
+                if (PhysBodyImpl.finite(torque, "spin damping")) ship.applyWorldTorque(torque);
             }
         }
     }

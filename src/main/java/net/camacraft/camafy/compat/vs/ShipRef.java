@@ -244,6 +244,7 @@ public final class ShipRef {
     /** The world-space outward normal (unit) of a ship-space block face. */
     @Nullable
     public Vec3 faceNormal(Direction shipFace) {
+        Objects.requireNonNull(shipFace, "shipFace");
         Vec3 n = apply(new Vec3(shipFace.getStepX(), shipFace.getStepY(), shipFace.getStepZ()), Pose.TICK,
                 VsBackend.DIR_TO_WORLD);
         return n == null ? null : n.normalize();
@@ -319,6 +320,7 @@ public final class ShipRef {
 
     @Nullable
     public Quaterniond rotation(Pose pose) {
+        Objects.requireNonNull(pose, "pose");
         VsBackend b = backend();
         if (b == null) return null;
         Quaterniond out = new Quaterniond();
@@ -352,6 +354,7 @@ public final class ShipRef {
     }
 
     public double scale(Pose pose) {
+        Objects.requireNonNull(pose, "pose");
         VsBackend b = backend();
         if (b == null) return 1.0;
         try {
@@ -450,9 +453,11 @@ public final class ShipRef {
      * (steps and slabs), each in ship space.
      */
     public boolean isUnderfoot(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
         Level lvl = level();
         if (lvl == null) return false;
-        Matrix4d worldToShip = matrix(Pose.TICK, false);
+        BoundingBox blocks = shipyardBlocks();
+        Matrix4d worldToShip = blocks == null ? null : matrix(Pose.TICK, false);
         if (worldToShip == null) return false;
         AABB bb = entity.getBoundingBox();
         double inset = 0.05;
@@ -460,12 +465,16 @@ public final class ShipRef {
         double[] zs = {(bb.minZ + bb.maxZ) * 0.5, bb.minZ + inset, bb.maxZ - inset, bb.minZ + inset, bb.maxZ - inset};
         Vector3d probe = new Vector3d();
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        LoadedBlocks reader = new LoadedBlocks(lvl);
         for (int c = 0; c < xs.length; c++) {
             for (double depth : UNDERFOOT_DEPTHS) {
                 probe.set(xs[c], bb.minY - depth, zs[c]);
                 worldToShip.transformPosition(probe);
+                if (!probe.isFinite()) return false;
                 cursor.set(floor(probe.x), floor(probe.y), floor(probe.z));
-                if (!lvl.getBlockState(cursor).isAir()) return true;
+                // outside the ship's own blocks there is nothing of this ship to find
+                if (!blocks.isInside(cursor)) continue;
+                if (!reader.get(cursor).isAir()) return true;
             }
         }
         return false;
@@ -487,19 +496,10 @@ public final class ShipRef {
 
     /** Calls {@code consumer} with every chunk (ship space) that holds this ship's blocks. */
     public void forEachActiveChunk(ChunkConsumer consumer) {
-        VsBackend b = backend();
-        if (b == null) return;
-        ChunkConsumer guarded = (x, z) -> {
-            try {
-                consumer.accept(x, z);
-            } catch (Throwable t) {
-                throw new VsSupport.CallbackFailure(t);
-            }
-        };
-        try {
-            b.forEachActiveChunk(this, guarded);
-        } catch (Throwable t) {
-            VsSupport.fail(VsSupport.CORE, t);
+        Objects.requireNonNull(consumer, "consumer");
+        // collected first: the consumer never runs inside VS's own iteration
+        for (long packed : activeChunks()) {
+            consumer.accept(ChunkPos.getX(packed), ChunkPos.getZ(packed));
         }
     }
 
@@ -530,6 +530,8 @@ public final class ShipRef {
      * that are currently loaded are read.
      */
     public void forEachBlock(Predicate<BlockState> filter, BlockVisitor visitor) {
+        Objects.requireNonNull(filter, "filter");
+        Objects.requireNonNull(visitor, "visitor");
         Level lvl = level();
         BoundingBox bounds = shipyardBlocks();
         if (lvl == null || bounds == null) return;
@@ -588,6 +590,7 @@ public final class ShipRef {
      */
     @Nullable
     public Vec3 velocityAt(Vec3 worldPos) {
+        Objects.requireNonNull(worldPos, "worldPos");
         VsBackend b = backend();
         if (b == null) return null;
         Vector3d v = new Vector3d(), w = new Vector3d(), c = new Vector3d();
@@ -681,6 +684,9 @@ public final class ShipRef {
 
     @Nullable
     private Vec3 apply(Vec3 v, Pose pose, int op) {
+        // arguments are checked before the guarded call: a caller's null must not switch off VS support
+        Objects.requireNonNull(v, "vector");
+        Objects.requireNonNull(pose, "pose");
         VsBackend b = backend();
         if (b == null) return null;
         Vector3d out = new Vector3d(v.x, v.y, v.z);
@@ -693,6 +699,8 @@ public final class ShipRef {
     }
 
     private boolean applyInPlace(Vector3d v, Pose pose, int op) {
+        Objects.requireNonNull(v, "vector");
+        Objects.requireNonNull(pose, "pose");
         VsBackend b = backend();
         if (b == null) return false;
         try {
@@ -705,6 +713,7 @@ public final class ShipRef {
 
     @Nullable
     private Matrix4d matrix(Pose pose, boolean shipToWorld) {
+        Objects.requireNonNull(pose, "pose");
         VsBackend b = backend();
         if (b == null) return null;
         Matrix4d out = new Matrix4d();
@@ -751,8 +760,11 @@ public final class ShipRef {
      * {@code out} (may be null) and, when {@code firstOnly}, stops at the first contact.
      */
     private boolean scanContacts(AABB worldBox, @Nullable List<ShipContact> out, boolean firstOnly) {
+        Objects.requireNonNull(worldBox, "worldBox");
         Level lvl = level();
         if (lvl == null) return false;
+        BoundingBox blocks = shipyardBlocks();
+        if (blocks == null) return false;
         Matrix4d worldToShip = matrix(Pose.TICK, false);
         Matrix4d shipToWorld = worldToShip == null ? null : matrix(Pose.TICK, true);
         if (shipToWorld == null) return false;
@@ -769,20 +781,29 @@ public final class ShipRef {
         double extZ = Math.abs(half[0].z) + Math.abs(half[1].z) + Math.abs(half[2].z);
         if (!Double.isFinite(extX + extY + extZ + center.x + center.y + center.z)) return false;
 
-        int x0 = floor(center.x - extX), y0 = floor(center.y - extY), z0 = floor(center.z - extZ);
-        int x1 = floor(center.x + extX), y1 = floor(center.y + extY), z1 = floor(center.z + extZ);
-        if ((long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > MAX_CONTACT_CELLS) return false;
+        // Candidate cells: the probe's bounds, one cell lower for blocks whose collision rises
+        // above their cell (fences, walls), clamped to the ship's own blocks, so nothing that
+        // isn't this ship (and no unloaded chunk) is ever read. In longs: huge boxes can't wrap.
+        long x0 = Math.max((long) Math.floor(center.x - extX), blocks.minX());
+        long y0 = Math.max((long) Math.floor(center.y - extY) - 1L, blocks.minY());
+        long z0 = Math.max((long) Math.floor(center.z - extZ), blocks.minZ());
+        long x1 = Math.min((long) Math.floor(center.x + extX), blocks.maxX());
+        long y1 = Math.min((long) Math.floor(center.y + extY), blocks.maxY());
+        long z1 = Math.min((long) Math.floor(center.z + extZ), blocks.maxZ());
+        if (x0 > x1 || y0 > y1 || z0 > z1) return false;
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > MAX_CONTACT_CELLS) return false;
 
         Vector3d[] axes = satAxes(half);
         Vector3d offset = new Vector3d();
         Vector3d normal = new Vector3d();
         boolean found = false;
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int x = x0; x <= x1; x++) {
-            for (int y = y0; y <= y1; y++) {
-                for (int z = z0; z <= z1; z++) {
+        LoadedBlocks reader = new LoadedBlocks(lvl);
+        for (int x = (int) x0; x <= x1; x++) {
+            for (int y = (int) y0; y <= y1; y++) {
+                for (int z = (int) z0; z <= z1; z++) {
                     cursor.set(x, y, z);
-                    BlockState state = lvl.getBlockState(cursor);
+                    BlockState state = reader.get(cursor);
                     if (state.isAir()) continue;
                     for (AABB shape : state.getCollisionShape(lvl, cursor).toAabbs()) {
                         double[] hit = obbContact(center, half, axes, shape.move(cursor), offset);
@@ -807,19 +828,29 @@ public final class ShipRef {
         return found;
     }
 
-    /** The 15 separating-axis candidates: the block's 3 axes, the box's 3 edges, their 9 crosses. */
+    /**
+     * The 15 separating-axis candidates, as <em>unit</em> vectors: the block's 3 axes, the
+     * box's 3 edges and their 9 cross products. Unit length keeps the overlap threshold in
+     * blocks on every axis; an unnormalised cross of two nearly parallel edges would otherwise
+     * shrink the overlap with it and turn a shallow contact on a barely rotated ship into a
+     * miss. Degenerate candidates (a flat box's zero edge, parallel edges) are left null.
+     */
     private static Vector3d[] satAxes(Vector3d[] half) {
         Vector3d[] axes = new Vector3d[15];
         axes[0] = new Vector3d(1.0, 0.0, 0.0);
         axes[1] = new Vector3d(0.0, 1.0, 0.0);
         axes[2] = new Vector3d(0.0, 0.0, 1.0);
-        axes[3] = half[0];
-        axes[4] = half[1];
-        axes[5] = half[2];
+        for (int j = 0; j < 3; j++) {
+            double lengthSq = half[j].lengthSquared();
+            axes[3 + j] = lengthSq > 1.0e-24 ? new Vector3d(half[j]).div(Math.sqrt(lengthSq)) : null;
+        }
         int n = 6;
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
-                axes[n++] = axes[i].cross(half[j], new Vector3d());
+                Vector3d edge = axes[3 + j];
+                Vector3d cross = edge == null ? null : axes[i].cross(edge, new Vector3d());
+                // |cross| = sin(angle between them); below ~1e-6 they are parallel
+                axes[n++] = cross != null && cross.lengthSquared() > 1.0e-12 ? cross.normalize() : null;
             }
         }
         return axes;
@@ -839,7 +870,7 @@ public final class ShipRef {
         double faceDepth = Double.MAX_VALUE;
         for (int i = 0; i < axes.length; i++) {
             Vector3d axis = axes[i];
-            if (axis.lengthSquared() < 1.0e-12) continue;
+            if (axis == null) continue;
             double ra = ax * Math.abs(axis.x) + ay * Math.abs(axis.y) + az * Math.abs(axis.z);
             double rb = Math.abs(half[0].dot(axis)) + Math.abs(half[1].dot(axis)) + Math.abs(half[2].dot(axis));
             double along = t.dot(axis);

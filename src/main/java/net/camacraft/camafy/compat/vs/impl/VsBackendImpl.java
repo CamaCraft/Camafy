@@ -326,6 +326,12 @@ public final class VsBackendImpl implements VsBackend {
     }
 
     @Override
+    public void releaseRiding(Entity entity) {
+        EntityDraggingInformation info = VsTyped.dragInfo(entity);
+        if (info != null) info.setIgnoreNextGroundStand(false);
+    }
+
+    @Override
     @Nullable
     public ShipRef mountedTo(Entity entity) {
         LoadedShip ship = VSGameUtilsKt.getShipMountedTo(entity);

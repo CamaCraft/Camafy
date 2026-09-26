@@ -63,7 +63,13 @@ public interface PhysBody {
     /** A torque, world axes. */
     void applyTorque(Vector3dc worldTorque);
 
-    /** Another ship in the same physics world, for pair forces (equal and opposite). */
+    /**
+     * Another ship in the same physics world: read its live state freely. Pushing it works, but
+     * VS applies each ship's queued forces right after that ship's own hooks run, so a force
+     * put on a ship already stepped this physics tick lands one step late. Where exact
+     * equal-and-opposite timing matters (stiff ship-to-ship couplings), compute the pair force
+     * in both ships' own hook calls and have each apply only its own half.
+     */
     @Nullable
     PhysBody other(long shipId);
 }

@@ -11,6 +11,10 @@ import org.jetbrains.annotations.Nullable;
  */
 public record PointForce(Vec3 force, @Nullable Vec3 worldPoint) {
 
+    public PointForce {
+        java.util.Objects.requireNonNull(force, "force");
+    }
+
     /** A force at the centre of mass. */
     public static PointForce atCenter(Vec3 force) {
         return new PointForce(force, null);

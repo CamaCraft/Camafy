@@ -152,9 +152,10 @@ public final class ShipEntities {
      * Keeps VS treating the entity as a rider of {@code ship}, the way it treats anyone who has
      * just stood on its deck: VS moves and turns it with the ship at the end of every tick and
      * gives it the ship's motion when the registration lapses (call every tick you hold it).
-     * The boarding impulse the registration would fire is cancelled, and VS's wipe of the
-     * registration on a collision mismatch is waived for this tick, since whatever holds the
-     * entity moves it into and out of things. Call it on each side that simulates the entity.
+     * The boarding impulse the registration would fire is cancelled, and VS's next wipe of the
+     * registration on a collision mismatch is waived, since whatever holds the entity moves it
+     * into and out of things. That waiver stays armed until VS uses it, so call
+     * {@link #releaseRiding} when the hold ends. Call it on each side that simulates the entity.
      *
      * @return false if it couldn't be applied (VS absent, entity untracked)
      */
@@ -173,6 +174,22 @@ public final class ShipEntities {
         } catch (Throwable t) {
             VsSupport.fail(VsSupport.ENTITIES, t);
             return false;
+        }
+    }
+
+    /**
+     * Ends a {@link #keepRiding} hold: disarms the collision-wipe waiver it left armed, so the
+     * first genuine mismatch after release is handled by VS as usual. The ship registration
+     * itself is left to lapse on its own, which is what hands the entity the ship's motion.
+     */
+    public static void releaseRiding(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return;
+        try {
+            b.releaseRiding(entity);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
         }
     }
 

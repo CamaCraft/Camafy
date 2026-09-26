@@ -122,6 +122,8 @@ public interface VsBackend {
 
     boolean keepRiding(Entity entity, long shipId);
 
+    void releaseRiding(Entity entity);
+
     @Nullable
     ShipRef mountedTo(Entity entity);
 

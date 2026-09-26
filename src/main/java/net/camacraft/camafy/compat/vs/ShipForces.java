@@ -108,6 +108,7 @@ public final class ShipForces {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(forces, "forces");
+        for (PointForce force : forces) Objects.requireNonNull(force, "forces contains null");
         VsBackend b = VsSupport.ready(VsSupport.FORCES);
         if (b == null) return false;
         try {

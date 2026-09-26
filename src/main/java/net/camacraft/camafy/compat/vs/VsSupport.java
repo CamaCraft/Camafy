@@ -3,8 +3,6 @@ package net.camacraft.camafy.compat.vs;
 import net.camacraft.camafy.compat.SoftDep;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.function.Consumer;
-
 /**
  * The facade's shared plumbing: the lazily loaded backend and one failure guard per area, so a
  * VS change that breaks, say, entity dragging doesn't also switch off ship queries.
@@ -37,40 +35,20 @@ final class VsSupport {
     }
 
     /**
-     * Handles a throwable caught around a backend call. A failure of the caller's own callback
-     * is rethrown as it was; anything else came from VS and trips {@code guard} (logged once).
+     * Handles a throwable caught around a backend call: it came from VS (or Camafy's use of
+     * it), so {@code guard} trips and logs it once. Guarded regions therefore never run caller
+     * code: arguments are validated before them and callbacks run after them, so a caller's
+     * bug surfaces as an ordinary exception and can't switch VS support off for every mod.
      */
     static void fail(SoftDep.Guard guard, Throwable t) {
-        if (t instanceof CallbackFailure callback) throw VsSupport.<RuntimeException>sneaky(callback.getCause());
         guard.run(() -> {
             throw VsSupport.<RuntimeException>sneaky(t);
         });
     }
 
-    /**
-     * Wraps a caller's consumer so its exceptions can be told apart from VS's: they travel as
-     * {@link CallbackFailure} and {@link #fail} unwraps them.
-     */
-    static <T> Consumer<T> callback(Consumer<T> consumer) {
-        return value -> {
-            try {
-                consumer.accept(value);
-            } catch (Throwable t) {
-                throw new CallbackFailure(t);
-            }
-        };
-    }
-
     @SuppressWarnings("unchecked")
-    static <T extends Throwable> T sneaky(Throwable t) throws T {
+    private static <T extends Throwable> T sneaky(Throwable t) throws T {
         throw (T) t;
-    }
-
-    /** Carries an exception thrown by caller code through a backend call. */
-    static final class CallbackFailure extends RuntimeException {
-        CallbackFailure(Throwable cause) {
-            super(cause.toString(), cause, false, false);
-        }
     }
 
     private static final class Holder {
