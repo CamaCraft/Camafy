@@ -1,0 +1,384 @@
+package net.camacraft.camafy.compat.gravity;
+
+import net.camacraft.camafy.Camafy;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+
+import java.util.Objects;
+
+/**
+ * Which way is down, for any entity, whether or not a gravity mod is installed.
+ *
+ * <p>Without a provider every method answers for vanilla gravity (world frame, pull straight
+ * down, strength 1, vectors passed through unchanged), so a mod can route all its gravity
+ * questions through here unconditionally. A gravity mod supplies the real answers by calling
+ * {@link #registerProvider} from its constructor; see {@link GravityProvider} for why the
+ * dependency points that way.
+ *
+ * <p>A provider that throws is switched off: the first exception is logged with its stack
+ * trace and every later call gets the vanilla answer for the rest of the session, so a broken
+ * or mismatched gravity mod degrades to world gravity instead of crashing every tick.
+ *
+ * <p>Cost: each call is one provider call (for Gravity Unbound, one capability lookup). On a
+ * per-tick path read {@link #frame(Entity)} once and use the frame, and use the
+ * frame-taking overloads of {@link #getWorldVelocity(Entity, GravityFrame)} and
+ * {@link #setWorldVelocity(Entity, Vec3, GravityFrame)}, which skip the provider entirely while
+ * the frame is default.
+ */
+public final class Gravity {
+    private static final Vec3 WORLD_DOWN = new Vec3(0, -1, 0);
+
+    @Nullable
+    private static volatile GravityProvider provider;
+    private static boolean failed;
+
+    private Gravity() {}
+
+    // ---- provider ----
+
+    /**
+     * Installs the gravity provider. Called once by the gravity mod, from its mod constructor
+     * (any thread). Only one provider is accepted: a second one is refused and logged, since two
+     * mods rotating one entity is the bug this prevents, not a feature.
+     *
+     * @return whether it was installed
+     */
+    public static synchronized boolean registerProvider(GravityProvider candidate) {
+        Objects.requireNonNull(candidate, "provider");
+        GravityProvider current = provider;
+        if (current != null || failed) {
+            Camafy.LOGGER.warn("Gravity provider '{}' refused: {}", nameOf(candidate),
+                    current != null ? "'" + nameOf(current) + "' is already registered" : "an earlier provider failed this session");
+            return false;
+        }
+        provider = candidate;
+        Camafy.LOGGER.info("Gravity provider registered: {}", nameOf(candidate));
+        return true;
+    }
+
+    /** Whether a gravity mod is installed and answering. False after it has failed. */
+    public static boolean available() {
+        return provider != null;
+    }
+
+    // ---- frames ----
+
+    /** The entity's {@link FrameKind#MOVEMENT} frame: the one falls, impacts, looks and wall probes live in. */
+    public static GravityFrame frame(Entity entity) {
+        return frame(entity, FrameKind.MOVEMENT, 1.0F);
+    }
+
+    /** The entity's frame of this kind. {@link FrameKind#RENDER} is taken at the end of the tick; see {@link #renderFrame}. */
+    public static GravityFrame frame(Entity entity, FrameKind kind) {
+        return frame(entity, kind, 1.0F);
+    }
+
+    /** The entity's {@link FrameKind#RENDER} frame at this partial tick. */
+    public static GravityFrame renderFrame(Entity entity, float partialTick) {
+        return frame(entity, FrameKind.RENDER, partialTick);
+    }
+
+    private static GravityFrame frame(Entity entity, FrameKind kind, float partialTick) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return GravityFrame.DEFAULT;
+        try {
+            GravityFrame frame = p.frame(entity, kind, partialTick);
+            return frame != null ? frame : GravityFrame.DEFAULT;
+        } catch (Throwable t) {
+            fail(p, "reading a " + kind + " frame", t);
+            return GravityFrame.DEFAULT;
+        }
+    }
+
+    /**
+     * Whether the entity's frame of this kind is exactly the world's. Pick the kind by what is
+     * about to happen: MOVEMENT before converting velocities or asking "which way is up",
+     * RENDER before touching a camera or model, PHYSICS for block-collision boxes.
+     */
+    public static boolean isDefault(Entity entity, FrameKind kind) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return true;
+        try {
+            return p.isDefault(entity, kind);
+        } catch (Throwable t) {
+            fail(p, "checking a " + kind + " frame", t);
+            return true;
+        }
+    }
+
+    /** World-space unit up of the MOVEMENT frame (continuous, never snapped); {@code (0, 1, 0)} by default. */
+    public static Vec3 up(Entity entity) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return GravityFrame.WORLD_UP;
+        try {
+            return unitOr(p.up(entity), GravityFrame.WORLD_UP);
+        } catch (Throwable t) {
+            fail(p, "reading the up vector", t);
+            return GravityFrame.WORLD_UP;
+        }
+    }
+
+    /**
+     * World-space unit direction gravity is pulling the entity right now; {@code (0, -1, 0)}
+     * by default. "Is a field still acting on me" is the pull; "which way am I turned" is the
+     * frame, which lags behind it.
+     */
+    public static Vec3 pullDirection(Entity entity) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return WORLD_DOWN;
+        try {
+            return unitOr(p.pullDirection(entity), WORLD_DOWN);
+        } catch (Throwable t) {
+            fail(p, "reading the pull direction", t);
+            return WORLD_DOWN;
+        }
+    }
+
+    /**
+     * Gravity strength as a multiple of vanilla's; exactly 1.0 by default, so callers can
+     * multiply unconditionally. Not gated on the frame: a core straight overhead leaves the
+     * frame upright and the strength changed. A non-finite answer reads as 1.0.
+     */
+    public static double strength(Entity entity) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return 1.0;
+        try {
+            double strength = p.strength(entity);
+            return Double.isFinite(strength) ? strength : 1.0;
+        } catch (Throwable t) {
+            fail(p, "reading the gravity strength", t);
+            return 1.0;
+        }
+    }
+
+    /** The cardinal the PHYSICS frame pulls toward (block collision, debug readouts); DOWN by default. */
+    public static Direction cardinalDown(Entity entity) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return Direction.DOWN;
+        try {
+            Direction down = p.cardinalDown(entity);
+            return down != null ? down : Direction.DOWN;
+        } catch (Throwable t) {
+            fail(p, "reading the cardinal direction", t);
+            return Direction.DOWN;
+        }
+    }
+
+    // ---- velocity ----
+
+    /**
+     * An entity's {@code deltaMovement}-convention vector in world axes. Under a gravity mod
+     * {@code deltaMovement} is stored LOCAL to the entity's frame and rotated in
+     * {@code Entity.move}; this applies exactly that rotation, including the conventions a
+     * hand-rolled quaternion gets wrong (Gravity Unbound: projectiles move in world axes, and a
+     * non-player settled on UP gravity uses a half-turned convention). Unchanged by default.
+     */
+    public static Vec3 movementToWorld(Entity entity, Vec3 movement) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return movement;
+        try {
+            Vec3 world = p.movementToWorld(entity, movement);
+            return world != null ? world : movement;
+        } catch (Throwable t) {
+            fail(p, "converting a vector out of the movement convention", t);
+            return movement;
+        }
+    }
+
+    /** The exact inverse of {@link #movementToWorld}. */
+    public static Vec3 worldToMovement(Entity entity, Vec3 world) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return world;
+        try {
+            Vec3 movement = p.worldToMovement(entity, world);
+            return movement != null ? movement : world;
+        } catch (Throwable t) {
+            fail(p, "converting a vector into the movement convention", t);
+            return world;
+        }
+    }
+
+    /** The entity's {@code deltaMovement} in world axes (blocks per tick). */
+    public static Vec3 getWorldVelocity(Entity entity) {
+        return movementToWorld(entity, entity.getDeltaMovement());
+    }
+
+    /**
+     * {@link #getWorldVelocity(Entity)} given the entity's MOVEMENT frame, already read this
+     * tick: a default frame answers {@code getDeltaMovement()} without asking the provider.
+     */
+    public static Vec3 getWorldVelocity(Entity entity, GravityFrame movementFrame) {
+        return movementFrame.isDefault() ? entity.getDeltaMovement() : getWorldVelocity(entity);
+    }
+
+    /** Writes a world-axis velocity (blocks per tick) into the entity's {@code deltaMovement} convention. */
+    public static void setWorldVelocity(Entity entity, Vec3 worldVelocity) {
+        entity.setDeltaMovement(worldToMovement(entity, worldVelocity));
+    }
+
+    /** {@link #setWorldVelocity(Entity, Vec3)} given the entity's MOVEMENT frame, already read this tick. */
+    public static void setWorldVelocity(Entity entity, Vec3 worldVelocity, GravityFrame movementFrame) {
+        if (movementFrame.isDefault()) {
+            entity.setDeltaMovement(worldVelocity);
+        } else {
+            setWorldVelocity(entity, worldVelocity);
+        }
+    }
+
+    // ---- frame transforms ----
+
+    /**
+     * A vector in the entity's MOVEMENT frame (what its model is steered and drawn in at the end
+     * of the tick) expressed in world axes. Not the same as {@link #movementToWorld}: Gravity
+     * Unbound moves a non-player settled on UP gravity through a mirrored convention. Positions
+     * that must line up with the model (a seat, a hand) want this one. Unchanged by default.
+     */
+    public static Vec3 frameToWorld(Entity entity, Vec3 local) {
+        return frame(entity).localToWorld(local);
+    }
+
+    /** The inverse of {@link #frameToWorld}. */
+    public static Vec3 worldToFrame(Entity entity, Vec3 world) {
+        return frame(entity).worldToLocal(world);
+    }
+
+    /**
+     * A velocity composed in the entity's MOVEMENT frame (say from its yaw), re-expressed in its
+     * {@code deltaMovement} convention so it moves where the frame says. Returns {@code local}
+     * itself whenever the two conventions agree on it, which under Gravity Unbound is everywhere
+     * except a non-player settled on UP gravity (where a vector built from the yaw would
+     * otherwise move mirrored: forward goes backward at yaw 90).
+     */
+    public static Vec3 frameToMovement(Entity entity, Vec3 local) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return local;
+        try {
+            if (p.isDefault(entity, FrameKind.MOVEMENT)) return local;
+            GravityFrame frame = p.frame(entity, FrameKind.MOVEMENT, 1.0F);
+            if (frame == null) return local;
+            Vec3 shown = frame.localToWorld(local);
+            Vec3 moved = p.movementToWorld(entity, local);
+            // The provider may rotate in float, so "the same" is judged to float precision.
+            if (moved == null || shown.distanceToSqr(moved) <= 1.0E-10 * Math.max(1.0, local.lengthSqr())) {
+                return local;
+            }
+            Vec3 movement = p.worldToMovement(entity, shown);
+            return movement != null ? movement : local;
+        } catch (Throwable t) {
+            fail(p, "re-expressing a frame vector for the movement convention", t);
+            return local;
+        }
+    }
+
+    /**
+     * A world vector in the frame the entity is DRAWN in at this partial tick, e.g. before
+     * spending a world offset on a pose stack the gravity mod has already rotated.
+     */
+    public static Vec3 worldToRenderFrame(Entity entity, Vec3 world, float partialTick) {
+        return renderFrame(entity, partialTick).worldToLocal(world);
+    }
+
+    /** The inverse of {@link #worldToRenderFrame}. */
+    public static Vec3 renderFrameToWorld(Entity entity, Vec3 local, float partialTick) {
+        return renderFrame(entity, partialTick).localToWorld(local);
+    }
+
+    /**
+     * The entity's world-to-local RENDER rotation at this partial tick (a new quaternion), or
+     * null when it is drawn in the world frame. For billboards: anything built from the camera
+     * orientation alone faces the right way under a turned frame but is rolled wrong.
+     */
+    @Nullable
+    public static Quaternionf renderRotation(Entity entity, float partialTick) {
+        GravityFrame frame = renderFrame(entity, partialTick);
+        return frame.isDefault() ? null : frame.rotationF();
+    }
+
+    // ---- control ----
+
+    /** Whether the gravity mod will move this entity at all; false without one. */
+    public static boolean canChange(Entity entity) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return false;
+        try {
+            return p.canChange(entity);
+        } catch (Throwable t) {
+            fail(p, "checking whether gravity can change", t);
+            return false;
+        }
+    }
+
+    /**
+     * Keeps the surface the entity stands on held for another tick. Call every tick while a
+     * mechanic pins it in mid-air against a wall (a cling, a wall ride), or the gravity mod
+     * lets the hold lapse and drops the frame onto the raw field. A no-op outside a field.
+     */
+    public static void sustainHeldSurface(Entity entity) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return;
+        try {
+            p.sustainHeldSurface(entity);
+        } catch (Throwable t) {
+            fail(p, "sustaining a held surface", t);
+        }
+    }
+
+    /**
+     * Points the entity's base gravity toward {@code down}. Mostly for gametests.
+     *
+     * @return false without a provider, so a test can skip rather than fail
+     */
+    public static boolean setBaseDirection(Entity entity, Direction down) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return false;
+        try {
+            p.setBaseDirection(entity, down);
+            return true;
+        } catch (Throwable t) {
+            fail(p, "setting a base direction", t);
+            return false;
+        }
+    }
+
+    /** Puts the entity's base gravity back to vanilla. */
+    public static void reset(Entity entity) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return;
+        try {
+            p.reset(entity);
+        } catch (Throwable t) {
+            fail(p, "resetting gravity", t);
+        }
+    }
+
+    // ---- internals ----
+
+    /** A unit version of {@code v}, or {@code fallback} for null, zero or non-finite vectors (a NaN frame is unrecoverable downstream). */
+    private static Vec3 unitOr(@Nullable Vec3 v, Vec3 fallback) {
+        if (v == null) return fallback;
+        double lengthSquared = v.lengthSqr();
+        if (!(lengthSquared > 1.0E-12) || !Double.isFinite(lengthSquared)) return fallback;
+        return Math.abs(lengthSquared - 1.0) <= 1.0E-9 ? v : v.scale(1.0 / Math.sqrt(lengthSquared));
+    }
+
+    private static void fail(GravityProvider p, String what, Throwable t) {
+        synchronized (Gravity.class) {
+            if (provider != p) return; // already switched off by another thread
+            provider = null;
+            failed = true;
+        }
+        Camafy.LOGGER.error("Gravity provider '{}' failed while {}; world gravity is used for the rest of this session",
+                nameOf(p), what, t);
+    }
+
+    private static String nameOf(GravityProvider p) {
+        try {
+            return p.name();
+        } catch (Throwable t) {
+            return p.getClass().getName();
+        }
+    }
+}
