@@ -1,0 +1,76 @@
+# Camafy
+
+The shared library behind Camawama's mods (Forge 1.20.1). It adds no blocks, items or other content, and it has no network channel of its own. It only holds the code every mod used to carry its own copy of. A bug fixed here is fixed in every mod that uses it.
+
+- **Mod id:** `camafy` · **Package:** `net.camacraft.camafy` · **Licence:** All Rights Reserved
+- **Needs:** Minecraft 1.20.1, Forge 47.4+. Valkyrien Skies 2.4.11+ is optional; the ship utilities fall back to plain-world behaviour without it.
+- **Sides:** it works on the client only, the server only, or both (`displayTest = IGNORE_ALL_VERSION`). Server-only mods such as Game Start and Lively Lighting need vanilla clients to be able to join.
+
+## Using Camafy in a mod
+
+1. Publish Camafy locally. Run this from this folder after every Camafy change:
+   ```
+   ./gradlew publishToMavenLocal
+   ```
+2. In the mod's `gradle.properties`:
+   ```properties
+   camafy_version=0.1.0
+   camafy_version_range=[0.1.0,0.2)
+   forge_version_range=[47.4,)
+   ```
+3. In the mod's `build.gradle`:
+   ```groovy
+   repositories { mavenLocal() }
+   dependencies { implementation fg.deobf("net.camacraft.camafy:camafy:${camafy_version}") }
+   ```
+   Also add `camafy_version_range: camafy_version_range` to the `processResources` `replaceProperties` map.
+4. In the mod's `mods.toml`:
+   ```toml
+   [[dependencies.${mod_id}]]
+       modId="camafy"
+       mandatory=true
+       versionRange="${camafy_version_range}"
+       ordering="AFTER"
+       side="BOTH"   # CLIENT for client-only mods, SERVER for server-only mods
+   ```
+
+If a mod doesn't pick up a freshly published Camafy, run its build once with `--refresh-dependencies`.
+
+## Ground rules (the build enforces the first two)
+
+- Only `compat/vs/impl/` may reference Valkyrien Skies classes. The `checkIsolation` task fails the build otherwise.
+- Nothing under `util/` may reference client classes, because some of it runs on dedicated servers.
+- Client-only code lives under `client/` and is only reached from client-side code.
+- Code joins Camafy when a second mod needs it, or when it fixes a bug that exists in two or more copies.
+- Versioning is SemVer. While Camafy is 0.x, a minor bump (0.1 → 0.2) may break the API, so consumers declare `[0.1.0,0.2)`.
+
+## What's inside
+
+| Package | What it's for | Replaces |
+|---|---|---|
+| `network` | `CamafyChannel` registers every message with the direction it may travel, and its send helpers are named for exactly who receives. Also `Packets` (main-thread handling and the handled flag), `NetValidate` (NaN-safe clamping of client input) and `Codecs`. | Nine hand-rolled channels; missing-direction and NaN bugs |
+| `config` | `ConfigUtil` (safe reads before load), `IdMatcher` (ids, `#tags`, wildcards, `/regex/`), `KeyValueList` (`id=value`), `ConfigMigrator` (moves stale defaults forward). | WallJump BlockListMatcher, WeightRS parseMap, Nice Catch ConfigMigrations |
+| `data` | `SavedDataUtil`, `NbtCodecs`, `PlayerSessions` (per-player state cleared on logout and server stop). | Session maps in Better Toss / Nice Catch |
+| `compat` | `ModPresence` (safe at mixin time), `SoftDep` (optional integrations that disable themselves on failure instead of crashing). | About 25 reflection bridges |
+| `compat.vs` | Valkyrien Skies utilities: ships, ship handles, entities riding ships, one shared force queue. See the javadoc. | VS compat in 9 mods |
+| `compat.gravity` | A gravity bridge. Gravity Unbound registers a `GravityProvider`; other mods ask `Gravity`, which falls back to vanilla gravity when no provider is registered. `GravityFrame` does the frame maths. | Full Stop / WallJump / MKW gravity reflection |
+| `weight` | Mass in kg for every entity: hitbox volume × density, overrides, carried items, item and block mass. Configured in `camafy-weight.toml`. | WeightRS's model, Full Stop's EntityWeight |
+| `physics` | `VanillaFall` (vanilla-exact fall speed and damage), `FastRaycast`, `Collisions`, `Impacts` (bounce and closing speed), `EntityStack`. | Full Stop / WallJump / WeightRS copies |
+| `util.math` | `EntityRotation` (yaw/pitch/roll, look vectors, frames), `QuaternionUtil`, `Rotation24`, `Units`. | Gravity Unbound / MKW / Full Stop maths |
+| `util.color`, `util.anim` | `Argb` (colour maths and parsing), `Ease` / `Easing` / `Approach`. | Duplicated colour and easing code |
+| `util.io`, `util.text`, `util.log` | `JsonStore` (atomic UTF-8 JSON), `Fmt` (locale-safe numbers), `LogOnce`. | |
+| `client.gui.hud` | `XpBarSlot` gives the XP-bar slot to one mod per frame, so bars never overlap. Also `HudBar` (the shared bar styles), `HudHint`, and `HudOverlays` (overlay registration with visibility gates). | Better Toss / Nice Catch / MKW bars |
+| `client.input` | `Keys` (physical key state, display text), `KeyResolver` (No Conflict tells Camafy which physical key drives a mapping, and Binders asks). | Binders ↔ No Conflict reflection, three raw-key pollers |
+| `client.sound` | `AudioEffects`: live low-pass filtering from several mods at once, where the strongest request wins. | Full Stop AudioFilterManager |
+| `client.camera` | `CameraShake` (trauma model). | Space Events camera shake |
+| `client.anim` | `AnimatedFloat` (frame-rate-independent fades), `Blink`. | |
+| `minigame` | The contract between minigame mods (MKW's race) and a host (Game Start). | MKW ↔ Game Start reflective bridge |
+
+## Building
+
+```
+./gradlew build                 # compile, checkIsolation, reobf jar
+./gradlew publishToMavenLocal   # make it available to the mods
+./gradlew runClient             # dev client, with Valkyrien Skies loaded
+```
+The Gradle daemon's JDK is pinned to 17 in `~/.gradle/gradle.properties`.
