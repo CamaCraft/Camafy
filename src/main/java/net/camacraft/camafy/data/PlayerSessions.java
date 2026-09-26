@@ -85,11 +85,11 @@ public final class PlayerSessions<T> {
     }
 
     @Mod.EventBusSubscriber(modid = Camafy.MODID)
-    static final class Cleanup {
+    public static final class Cleanup {
         private Cleanup() {}
 
         @SubscribeEvent
-        static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
             UUID id = event.getEntity().getUUID();
             for (PlayerSessions<?> sessions : ALL) {
                 if (sessions.dropOnLogout) sessions.sessions.remove(id);
@@ -97,7 +97,7 @@ public final class PlayerSessions<T> {
         }
 
         @SubscribeEvent
-        static void onServerStopped(ServerStoppedEvent event) {
+        public static void onServerStopped(ServerStoppedEvent event) {
             for (PlayerSessions<?> sessions : ALL) sessions.sessions.clear();
         }
     }
