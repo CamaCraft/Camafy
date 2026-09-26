@@ -1,0 +1,163 @@
+package net.camacraft.camafy.compat.vs;
+
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4d;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+
+import java.util.List;
+import java.util.OptionalDouble;
+import java.util.function.Consumer;
+import java.util.function.LongConsumer;
+
+/**
+ * <b>Internal, not API.</b> The seam between Camafy's ship facade and Valkyrien Skies,
+ * implemented only by the class Camafy loads by name when VS is present. It has no fallbacks
+ * and no failure guards; {@link Ships}, {@link ShipRef}, {@link ShipEntities} and
+ * {@link ShipForces} add both. Public only because the implementation lives in a subpackage.
+ */
+public interface VsBackend {
+    /** {@link #transform} operations. POS moves a point; DIR only rotates; VEC rotates and scales. */
+    int POS_TO_WORLD = 0;
+    int POS_TO_SHIP = 1;
+    int DIR_TO_WORLD = 2;
+    int DIR_TO_SHIP = 3;
+    int VEC_TO_WORLD = 4;
+    int VEC_TO_SHIP = 5;
+
+    // ---- world queries -------------------------------------------------------------------
+
+    @Nullable
+    ShipRef managing(Level level, int chunkX, int chunkZ, boolean includeUnloaded);
+
+    boolean chunkInShipyard(Level level, int chunkX, int chunkZ);
+
+    @Nullable
+    ShipRef byId(Level level, long id, boolean includeUnloaded);
+
+    void intersecting(Level level, AABB worldBox, boolean includeUnloaded, Consumer<ShipRef> out);
+
+    boolean anyIntersecting(Level level, AABB worldBox, boolean includeUnloaded);
+
+    void forEachLoaded(Level level, Consumer<ShipRef> out);
+
+    void forEachLoadedId(Level level, LongConsumer out);
+
+    void forEachShipBoxNear(Level level, AABB worldBox, Consumer<AABB> out);
+
+    void forEachShipPointNear(Level level, double x, double y, double z, double radius, Ships.PointConsumer out);
+
+    BlockHitResult clip(Level level, ClipContext context, long skipShipId);
+
+    OptionalDouble blockMassKg(BlockState state);
+
+    @Nullable
+    Vec3 dimensionGravity(Level level);
+
+    // ---- one ship --------------------------------------------------------------------------
+
+    boolean exists(ShipRef ship);
+
+    boolean isLoaded(ShipRef ship);
+
+    boolean isClientShip(ShipRef ship);
+
+    /** Applies {@code op} to {@code inOut}; false (untouched) when the ship can't be resolved. */
+    boolean transform(ShipRef ship, ShipRef.Pose pose, int op, Vector3d inOut);
+
+    boolean matrix(ShipRef ship, ShipRef.Pose pose, boolean shipToWorld, Matrix4d out);
+
+    boolean rotation(ShipRef ship, ShipRef.Pose pose, Quaterniond out);
+
+    /** Uniform ship-to-world scale, NaN when unresolved. */
+    double scale(ShipRef ship, ShipRef.Pose pose);
+
+    /** Centre of mass in world space. */
+    boolean position(ShipRef ship, ShipRef.Pose pose, Vector3d out);
+
+    /** Linear (m/s) and angular (rad/s) velocity, world axes. */
+    boolean motion(ShipRef ship, Vector3d velocity, Vector3d omega);
+
+    /** Kilograms on the server, NaN on the client or when unresolved. */
+    double mass(ShipRef ship);
+
+    @Nullable
+    AABB worldBounds(ShipRef ship);
+
+    /** Inclusive block bounds in ship space, null when the ship has no blocks or is unresolved. */
+    @Nullable
+    BoundingBox shipyardBlocks(ShipRef ship);
+
+    /** Calls {@code out} (if given) per active chunk; returns the count, or -1 when unresolved. */
+    int forEachActiveChunk(ShipRef ship, @Nullable ShipRef.ChunkConsumer out);
+
+    /** VS's own ship-yaw (radians) to world-yaw (degrees) conversion; NaN when unresolved. */
+    double yawToWorld(ShipRef ship, double shipYawRadians);
+
+    // ---- entities --------------------------------------------------------------------------
+
+    @Nullable
+    Vec3 carryPerTick(Entity entity);
+
+    double addedYaw(Entity entity);
+
+    boolean changedShipLastTick(Entity entity);
+
+    boolean isCarried(Entity entity);
+
+    int ticksSinceShip(Entity entity);
+
+    /** {@link ShipRef#NO_ID} when none. */
+    long lastShipId(Entity entity);
+
+    boolean keepRiding(Entity entity, long shipId);
+
+    void releaseRiding(Entity entity);
+
+    @Nullable
+    ShipRef mountedTo(Entity entity);
+
+    boolean isDraggable(Entity entity);
+
+    boolean collidingWithUnloadedShips(Entity entity);
+
+    @Nullable
+    ShipLerp lerp(Entity entity);
+
+    boolean setLerpSteps(Entity entity, int steps);
+
+    boolean stepShipLerp(Entity entity);
+
+    // ---- forces ----------------------------------------------------------------------------
+
+    /** Registers the shared attachment and attaches it to ships as they load. */
+    boolean setupForces();
+
+    boolean forcesReady();
+
+    boolean queueImpulse(ServerLevel level, long shipId, Vec3 impulse, @Nullable Vec3 point, boolean pointInShip);
+
+    boolean queueAngularImpulse(ServerLevel level, long shipId, Vec3 angularImpulse);
+
+    boolean queueSpinDamping(ServerLevel level, long shipId, double fraction);
+
+    boolean setContinuous(ServerLevel level, long shipId, ResourceLocation key, List<PointForce> forces, int ttlTicks);
+
+    void clearContinuous(ServerLevel level, long shipId, ResourceLocation key);
+
+    void clearContinuousEverywhere(ResourceLocation key);
+
+    void registerHook(ResourceLocation key, PhysicsHook hook);
+
+    void unregisterHook(ResourceLocation key);
+}

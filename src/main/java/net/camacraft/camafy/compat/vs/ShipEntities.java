@@ -1,0 +1,287 @@
+package net.camacraft.camafy.compat.vs;
+
+import net.camacraft.camafy.util.math.Units;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Objects;
+
+/**
+ * How Valkyrien Skies carries entities, and how to work with it rather than against it.
+ *
+ * <p>VS carries an entity positionally: at the end of each tick it moves everything standing
+ * on a ship by the ship's motion (and turns its yaw), records that offset as the entity's
+ * "added movement", and never touches {@code deltaMovement}. An entity keeps being carried
+ * for a short while after leaving the deck (with the carry decaying), and VS forgets it when
+ * it has stood on no ship for about 25 ticks. Anything that measures motion from position
+ * deltas must subtract the carry; anything that holds an entity against a hull must keep VS's
+ * registration alive with {@link #keepRiding}.
+ *
+ * <p>Works on both sides (each keeps its own drag state). Without VS: nothing is carried.
+ */
+public final class ShipEntities {
+    private ShipEntities() {}
+
+    /**
+     * The world-space movement VS added to the entity last tick, in blocks per tick, including
+     * the decaying carry just after it left a deck. Null when there is none to report (VS
+     * absent, or an entity VS doesn't track). This is a position offset, not velocity the
+     * entity owns: hand it over as velocity when something leaves a moving deck, or it leaves
+     * with none and simply drops.
+     */
+    @Nullable
+    public static Vec3 carryPerTick(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return null;
+        try {
+            return b.carryPerTick(entity);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return null;
+        }
+    }
+
+    /**
+     * The ship-imposed motion to subtract from a velocity measured from position deltas, in m/s:
+     * the carry while VS {@link #isCarried carries} the entity, else zero. What remains after
+     * subtracting is the entity's own motion relative to the ship.
+     */
+    public static Vec3 carryMps(Entity entity) {
+        if (!isCarried(entity)) return Vec3.ZERO;
+        Vec3 perTick = carryPerTick(entity);
+        return perTick == null ? Vec3.ZERO : perTick.scale(Units.MPS_PER_BPT);
+    }
+
+    /** Whether VS is carrying the entity with a ship right now (the test its dragger uses). */
+    public static boolean isCarried(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return false;
+        try {
+            return b.isCarried(entity);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return false;
+        }
+    }
+
+    /**
+     * True on the tick the entity moved from one ship to another, which snaps its position:
+     * treat that jump like a teleport, not like movement.
+     */
+    public static boolean changedShipLastTick(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return false;
+        try {
+            return b.changedShipLastTick(entity);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return false;
+        }
+    }
+
+    /** Ticks since the entity last stood on a ship: 0 while on one, MAX_VALUE if never. */
+    public static int ticksSinceShip(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return Integer.MAX_VALUE;
+        try {
+            return b.ticksSinceShip(entity);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return Integer.MAX_VALUE;
+        }
+    }
+
+    /**
+     * The (loaded) ship the entity is standing on, allowing {@code coyoteTicks} ticks since it
+     * last stood on it. A bouncing vehicle isn't "standing" on every tick, so a small window
+     * (a few ticks) stops the answer flickering between the ship and nothing. Found through
+     * VS's own record, not the entity's position: a deck entity lives in world space while the
+     * ship's blocks live far away in the shipyard.
+     */
+    @Nullable
+    public static ShipRef standingOn(Entity entity, int coyoteTicks) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return null;
+        long id;
+        try {
+            id = b.lastShipId(entity);
+            if (id == ShipRef.NO_ID || b.ticksSinceShip(entity) > coyoteTicks) return null;
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return null;
+        }
+        return Ships.byId(entity.level(), id);
+    }
+
+    /**
+     * The loaded ship with a block right under the entity's feet (probed in ship space, so it
+     * works on any rotation), or null. Unlike {@link #standingOn} it doesn't rely on VS having
+     * registered the entity, so it also answers on the server the moment something lands.
+     */
+    @Nullable
+    public static ShipRef shipUnderfoot(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        AABB around = entity.getBoundingBox().inflate(2.0);
+        for (ShipRef ship : Ships.intersecting(entity.level(), around)) {
+            if (ship.isUnderfoot(entity)) return ship;
+        }
+        return null;
+    }
+
+    /** The yaw (degrees) VS turned the entity by last tick while carrying it; 0 otherwise. */
+    public static double addedYawLastTick(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return 0.0;
+        try {
+            return b.addedYaw(entity);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return 0.0;
+        }
+    }
+
+    /**
+     * Keeps VS treating the entity as a rider of {@code ship}, the way it treats anyone who has
+     * just stood on its deck: VS moves and turns it with the ship at the end of every tick and
+     * gives it the ship's motion when the registration lapses (call every tick you hold it).
+     * The boarding impulse the registration would fire is cancelled, and VS's next wipe of the
+     * registration on a collision mismatch is waived, since whatever holds the entity moves it
+     * into and out of things. That waiver stays armed until VS uses it, so call
+     * {@link #releaseRiding} when the hold ends. Call it on each side that simulates the entity.
+     *
+     * @return false if it couldn't be applied (VS absent, entity untracked)
+     */
+    public static boolean keepRiding(Entity entity, ShipRef ship) {
+        return keepRiding(entity, ship.id());
+    }
+
+    /** As {@link #keepRiding(Entity, ShipRef)}, by ship id. */
+    public static boolean keepRiding(Entity entity, long shipId) {
+        if (shipId == ShipRef.NO_ID) return false;
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return false;
+        try {
+            return b.keepRiding(entity, shipId);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return false;
+        }
+    }
+
+    /**
+     * Ends a {@link #keepRiding} hold: disarms the collision-wipe waiver it left armed, so the
+     * first genuine mismatch after release is handled by VS as usual. The ship registration
+     * itself is left to lapse on its own, which is what hands the entity the ship's motion.
+     */
+    public static void releaseRiding(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return;
+        try {
+            b.releaseRiding(entity);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+        }
+    }
+
+    /** The ship the entity's vehicle (seat) is mounted on, or null. */
+    @Nullable
+    public static ShipRef mountedTo(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return null;
+        try {
+            return b.mountedTo(entity);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return null;
+        }
+    }
+
+    /** Whether VS's dragger will carry this kind of entity at all. */
+    public static boolean isDraggable(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return false;
+        try {
+            return b.isDraggable(entity);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return false;
+        }
+    }
+
+    /**
+     * Whether the entity's box overlaps a ship whose chunks aren't all loaded, in which case
+     * VS cancels its every move (it looks frozen). Diagnostic.
+     */
+    public static boolean isCollidingWithUnloadedShips(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return false;
+        try {
+            return b.collidingWithUnloadedShips(entity);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return false;
+        }
+    }
+
+    // ---- ship-space interpolation (client) -------------------------------------------------
+
+    /**
+     * The entity's pending ship-space interpolation, as VS's movement packet handler stored it;
+     * null without VS or for an untracked entity.
+     */
+    @Nullable
+    public static ShipLerp lerp(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return null;
+        try {
+            return b.lerp(entity);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return null;
+        }
+    }
+
+    /** Drops any pending ship-space interpolation (e.g. when a vanilla movement packet arrives). */
+    public static void cancelShipLerp(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return;
+        try {
+            b.setLerpSteps(entity, 0);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+        }
+    }
+
+    /**
+     * One step of VS's own ship-space interpolation (what it does for living entities before
+     * their AI step), for entities VS doesn't step itself.
+     *
+     * @return whether a step was pending and the ship was found
+     */
+    public static boolean stepShipLerp(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return false;
+        try {
+            return b.stepShipLerp(entity);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return false;
+        }
+    }
+}
