@@ -14,7 +14,7 @@ The shared library behind Camawama's mods (Forge 1.20.1). It adds no blocks, ite
    ```
 2. In the mod's `gradle.properties`:
    ```properties
-   camafy_version=0.1.5
+   camafy_version=0.1.6
    camafy_version_range=[0.1.1,0.2)
    forge_version_range=[47.4,)
    ```
@@ -55,6 +55,7 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 | `compat` | `ModPresence` (safe at mixin time), `SoftDep` (optional integrations that disable themselves on failure instead of crashing). | About 25 reflection bridges |
 | `compat.vs` | Valkyrien Skies utilities: ships, ship handles, entities riding ships, one shared force queue, and `ShipCollisions` (ship-vs-terrain and ship-vs-ship contacts, delivered on the server thread, on every VS physics backend: see below). See the javadoc. | VS compat in 9 mods |
 | `compat.gravity` | A gravity bridge. Gravity Unbound registers a `GravityProvider`; other mods ask `Gravity`, which falls back to vanilla gravity when no provider is registered. `GravityFrame` does the frame maths. `Gravity.isAnchored` says whether the gravity mod holds an entity fast to its surface (standing on Gravity Unbound's plating, clinging with Surface Cling). | Full Stop / WallJump / MKW gravity reflection |
+| `compat.scale` | `EntityScale`: an entity's size next to its type's normal size (read generically, so it sees babies, slimes and Pehkui alike), and Pehkui's motion scale, which a mod setting a velocity divides by (`velocityFor`) so a resized entity moves the real distance. | |
 | `weight` | Mass in kg for every entity: hitbox volume × density, overrides, carried items, item and block mass. A block item weighs a litre of its placed block (`itemBlockMassMultiplier`), and `carriedWeightFraction` sets how much of a load counts. Configured in `camafy-weight.toml`. | WeightRS's model, Full Stop's EntityWeight |
 | `physics` | `VanillaFall` (vanilla-exact fall speed and damage), `FastRaycast`, `Collisions`, `Impacts` (bounce and closing speed), `EntityStack`. | Full Stop / WallJump / WeightRS copies |
 | `util.math` | `EntityRotation` (yaw/pitch/roll, look vectors, frames), `QuaternionUtil`, `Rotation24`, `Units`. | Gravity Unbound / MKW / Full Stop maths |
@@ -85,6 +86,14 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 A player seated on a Valkyrien Skies ship (a helm, a VS or Create seat) is drawn turned with the ship, which is right in the world. VS applies the same turn to the inventory paper doll, so on a tilted or turned ship the doll swung around and over the rest of the inventory. Camafy's client mixin puts the doll's pose back to vanilla's for GUI portraits only, and `GuiEntityRender.active()` tells other mods (Gravity Unbound's gravity poses) when a portrait is being drawn.
 
 The fix edits the pose matrices in place instead of popping and pushing (`client.render.PortraitPose`): other mods push their own poses at the same spot (Pehkui pushes two), and 0.1.3's pop/push undid Pehkui's copy instead of VS's transform whenever Pehkui's callback ran between VS's and Camafy's.
+
+## New in 0.1.6
+
+Resized entities (Pehkui, which Genesis bundles, or any other size mod):
+
+- **Weight follows size.** An `entityWeights` weight (player 75 kg, pig 150, cow 650, ...) is scaled by the entity's volume next to its type's normal volume, as calves already were. A player shrunk to 1/16 weighs 18 g, one grown to 2 weighs 600 kg. Density-based weights (slimes and anything unlisted) always followed the hitbox. Pehkui scales `getDimensions`, so no Pehkui API is involved. The factor is clamped by the new `minSizeFactor` (1.0E-6) and `maxSizeFactor` (1.0E6), and `maxEntityWeightKg` still caps the result. `scaleOverridesBySize=false` turns it off. A cached weight is recomputed as soon as the entity's box changes size.
+- **`compat.scale.EntityScale`.** Pehkui multiplies every self-driven move by its motion scale, so a velocity written into `deltaMovement` moves a 1/16 mob 1/16 as far. `EntityScale.motion` reads that scale (through Pehkui's `ScaleUtils.getMotionScale`, failing soft), and `velocityFor` / `realVelocity` convert between real blocks per tick and `deltaMovement`. `widthFactor` / `heightFactor` give the standing-pose size next to normal. Unleashed Lead uses it for its lead pull. `Impulses.add` still adds its change unconverted, as do the other mods that set velocities (Full Stop, Better Toss, Grapple Unbound); each can adopt `velocityFor` when next worked on.
+- A mod that calls `EntityScale` needs `camafy_version_range=[0.1.6,0.2)`.
 
 ## New in 0.1.5
 

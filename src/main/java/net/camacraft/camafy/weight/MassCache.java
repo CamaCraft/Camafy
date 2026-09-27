@@ -15,11 +15,15 @@ import java.util.concurrent.ConcurrentMap;
  * one entity shared an entry (and a client-side answer, missing the inventory the client never
  * sees, could be served to the server), and a {@code WeakHashMap} isn't safe across those two
  * threads either. Guava's weak-keyed concurrent map fixes both.
+ *
+ * <p>An entry also goes stale the moment the entity's box changes size (a size mod such as Pehkui
+ * resizing it, a baby growing up, a slime splitting), so a new size weighs right away instead of
+ * up to a scan interval later. Crouching changes the box too, which only costs one recompute.
  */
 final class MassCache {
     private MassCache() {}
 
-    private record Entry(EntityMass mass, long computedAt, int generation) {}
+    private record Entry(EntityMass mass, long computedAt, int generation, float width, float height) {}
 
     private static final ConcurrentMap<Entity, Entry> CACHE = new MapMaker().weakKeys().makeMap();
 
@@ -31,13 +35,15 @@ final class MassCache {
         if (level == null) return MassModel.compute(entity);
         long now = level.getGameTime();
         int gen = generation;
+        float width = entity.getBbWidth(), height = entity.getBbHeight();
         Entry entry = CACHE.get(entity);
         if (entry != null && entry.generation == gen && now >= entry.computedAt
-                && now - entry.computedAt < WeightConfig.settings().scanIntervalTicks) {
+                && now - entry.computedAt < WeightConfig.settings().scanIntervalTicks
+                && entry.width == width && entry.height == height) {
             return entry.mass;
         }
         EntityMass mass = MassModel.compute(entity);
-        CACHE.put(entity, new Entry(mass, now, gen));
+        CACHE.put(entity, new Entry(mass, now, gen, width, height));
         return mass;
     }
 

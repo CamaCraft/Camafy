@@ -61,7 +61,7 @@ final class MassModel {
         EntityMass.Basis basis;
         if (!Double.isNaN(rule.overrideKg())) {
             base = rule.overrideKg();
-            if (s.scaleOverridesBySize) base *= sizeFactor(entity, volume);
+            if (s.scaleOverridesBySize) base *= sizeFactor(entity, volume, s);
             basis = EntityMass.Basis.OVERRIDE;
         } else {
             base = volume * rule.densityKgM3();
@@ -92,7 +92,8 @@ final class MassModel {
      * The hitbox volume in m³ (one block = one metre), measured in the STANDING pose. WeightRS and
      * Full Stop both used the live bounding box, which made a crouching player 17% lighter and a
      * swimming or gliding one 67% lighter (Full Stop's ×3 for elytra flight was undoing exactly
-     * that). {@code getDimensions} still follows real size: babies, slime size, phantom size.
+     * that). {@code getDimensions} still follows real size: babies, slime size, phantom size, and
+     * Pehkui, which scales it (and the player's, armour stand's and camel's overrides) at return.
      * Forge's {@code EntityEvent.Size} can resize an entity beyond what {@code getDimensions}
      * reports, so the ratio between its actual box and its natural box for the current pose is
      * carried across.
@@ -110,10 +111,19 @@ final class MassModel {
         return Double.isFinite(volume) && volume > 0.0 ? volume : 0.0;
     }
 
-    /** The entity's volume relative to its type's normal size (a calf is 0.125 of a cow). */
-    private static double sizeFactor(Entity entity, double volume) {
+    /**
+     * The entity's volume relative to its type's normal size, so an absolute weight follows size by
+     * the cube law: a calf (half size) is 0.125 of a cow, a player shrunk to 1/16 by Pehkui 1/4096
+     * of a player, one grown to 2 eight players. {@link #hitboxVolumeM3} already sees every resize
+     * (Pehkui scales {@code getDimensions}), so no size mod's API is needed. Clamped to
+     * {@code minSizeFactor} .. {@code maxSizeFactor}.
+     */
+    static double sizeFactor(Entity entity, double volume, WeightConfig.Settings s) {
         double normal = volume(entity.getType().getDimensions());
-        return normal > 0.0 ? volume / normal : 1.0;
+        if (!(normal > 0.0)) return 1.0;
+        double factor = volume / normal;
+        if (!Double.isFinite(factor)) return 1.0;
+        return Math.max(s.minSizeFactor, Math.min(factor, s.maxSizeFactor));
     }
 
     private static double volume(EntityDimensions dimensions) {

@@ -63,6 +63,8 @@ public final class WeightConfig {
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> ENTITY_DENSITIES;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> ENTITY_MULTIPLIERS;
     private static final ForgeConfigSpec.BooleanValue SCALE_OVERRIDES_BY_SIZE;
+    private static final ForgeConfigSpec.DoubleValue MIN_SIZE_FACTOR;
+    private static final ForgeConfigSpec.DoubleValue MAX_SIZE_FACTOR;
 
     // --- inventory ---
     private static final ForgeConfigSpec.BooleanValue ENABLE_INVENTORY_WEIGHT;
@@ -120,10 +122,18 @@ public final class WeightConfig {
                 .defineListAllowEmpty("entityDensities", DefaultWeights.ENTITY_DENSITIES, IdValueTable::isValidEntry));
         ENTITY_MULTIPLIERS = keyValueList(b.comment("Multipliers applied to a specific entity's base weight: \"minecraft:cow=2.0\".")
                 .defineListAllowEmpty("entityMultipliers", List.of(), IdValueTable::isValidEntry));
-        SCALE_OVERRIDES_BY_SIZE = scalar(b.comment("Scale entityWeights overrides with the entity's size relative to its normal size,",
-                        "so a calf weighs an eighth of a cow and a big phantom more than a small one.",
-                        "If false, an override is the same for every size.")
+        SCALE_OVERRIDES_BY_SIZE = scalar(b.comment("Scale entityWeights overrides with the entity's size relative to its normal size (by volume, the cube law),",
+                        "so a calf weighs an eighth of a cow and a big phantom more than a small one. Size mods count too:",
+                        "a player shrunk to 1/16 with Pehkui weighs 1/4096 of 75 kg, one grown to 2 weighs 600 kg.",
+                        "If false, an override is the same for every size. Weights from entityDensities / defaultDensityKgM3 are",
+                        "hitbox volume * density, so they always follow size (that is how every slime size gets its weight).")
                 .define("scaleOverridesBySize", true));
+        MIN_SIZE_FACTOR = scalar(b.comment("Smallest size factor (volume relative to normal size) an override is scaled by.",
+                        "1.0E-6 = a hundredth of the normal size each way; anything smaller weighs the same as that.")
+                .defineInRange("minSizeFactor", 1.0E-6, 0.0, 1.0));
+        MAX_SIZE_FACTOR = scalar(b.comment("Largest size factor an override is scaled by. 1.0E6 = a hundred times the normal size each way.",
+                        "maxEntityWeightKg still caps the result.")
+                .defineInRange("maxSizeFactor", 1.0E6, 1.0, 1.0E12));
         b.pop();
 
         b.comment("Inventory weight (items carried by entities)").push("inventory");
@@ -204,6 +214,8 @@ public final class WeightConfig {
         final double maxEntityWeightKg;
         final double defaultDensity;
         final boolean scaleOverridesBySize;
+        final double minSizeFactor;
+        final double maxSizeFactor;
 
         final boolean inventoryWeight;
         final boolean includeEquipment;
@@ -237,6 +249,8 @@ public final class WeightConfig {
             entityDensities = IdValueTable.parse(BuiltInRegistries.ENTITY_TYPE, "entityDensities", ConfigUtil.getOr(ENTITY_DENSITIES));
             entityMultipliers = IdValueTable.parse(BuiltInRegistries.ENTITY_TYPE, "entityMultipliers", ConfigUtil.getOr(ENTITY_MULTIPLIERS));
             scaleOverridesBySize = ConfigUtil.getOr(SCALE_OVERRIDES_BY_SIZE);
+            minSizeFactor = ConfigUtil.getOr(MIN_SIZE_FACTOR);
+            maxSizeFactor = Math.max(minSizeFactor, ConfigUtil.getOr(MAX_SIZE_FACTOR));
 
             inventoryWeight = ConfigUtil.getOr(ENABLE_INVENTORY_WEIGHT);
             includeEquipment = ConfigUtil.getOr(INCLUDE_EQUIPMENT);

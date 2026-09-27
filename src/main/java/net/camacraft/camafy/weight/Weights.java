@@ -19,7 +19,9 @@ import java.util.OptionalDouble;
  *   <li>a registered {@link EntityWeightProvider} that answers (its answer is the whole total);</li>
  *   <li>{@code entityBlacklist}: weightless;</li>
  *   <li>a dropped item weighs its stack;</li>
- *   <li>an {@code entityWeights} override, scaled with size so a calf isn't as heavy as a cow;</li>
+ *   <li>an {@code entityWeights} override, scaled with size by volume so a calf isn't as heavy as a
+ *   cow and a player Pehkui shrinks to 1/16 weighs 1/4096 as much ({@code scaleOverridesBySize},
+ *   clamped to {@code minSizeFactor} .. {@code maxSizeFactor});</li>
  *   <li>otherwise hitbox volume × density ({@code entityDensities}, else {@code defaultDensityKgM3}),</li>
  * </ol>
  * then × {@code entityMultipliers} × {@code globalWeightMultiplier}. What it carries (inventory,
@@ -29,8 +31,9 @@ import java.util.OptionalDouble;
  * See {@code config/camafy-weight.toml}.
  *
  * <p>Entity results are cached per entity for {@code inventoryScanIntervalTicks} (1 s by default),
- * so asking every tick is cheap. Everything here is safe to call from the server and client threads,
- * and before the config has loaded (the defaults apply). Parts of a multipart entity (the ender
+ * or until its box changes size, so asking every tick is cheap and a resize counts at once.
+ * Everything here is safe to call from the server and client threads, and before the config has
+ * loaded (the defaults apply). Parts of a multipart entity (the ender
  * dragon's) weigh as the whole entity: hitting any part means hitting all of it.
  */
 public final class Weights {
