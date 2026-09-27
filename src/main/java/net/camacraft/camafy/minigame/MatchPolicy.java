@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * A minigame host's rules, as other mods need to see them. Game Start registers one; mods that
  * hurt players or change blocks outside the normal damage/break events (Full Stop smashing blocks,
- * Nice Catch reeling a player, GrappleVS hooking one, Space Events cratering) and mods with their
+ * Nice Catch reeling a player, Grapple Unbound hooking one, Space Events cratering) and mods with their
  * own progression rules (JUDGE) ask {@link MatchPolicies} before acting.
  *
  * <p>Every method has a permissive default, so a host only overrides what it enforces.

@@ -19,7 +19,7 @@ import java.util.Map;
  *   <li><b>Standing claims</b> ({@link #register}): a function a mod registers once, e.g. MKW
  *   Mobility claims every kart, its hazards and its seated drivers.</li>
  *   <li><b>Timed claims</b> ({@link #claim}): "I own this entity's MOTION for the next 3 ticks",
- *   e.g. WallJump while a player clings, GrappleVS while a player is on a rope, Space Events on
+ *   e.g. WallJump while a player clings, Grapple Unbound while a player is on a rope, Space Events on
  *   the entities a meteor just threw. Re-claim each tick while it applies; it lapses on its own.</li>
  * </ul>
  * Consumers (Full Stop, and movement mods deciding whether to yield) ask {@link #claims},
