@@ -1,6 +1,7 @@
 package net.camacraft.camafy.compat.vs;
 
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
@@ -16,6 +17,7 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
@@ -23,8 +25,9 @@ import java.util.function.LongConsumer;
 /**
  * <b>Internal, not API.</b> The seam between Camafy's ship facade and Valkyrien Skies,
  * implemented only by the class Camafy loads by name when VS is present. It has no fallbacks
- * and no failure guards; {@link Ships}, {@link ShipRef}, {@link ShipEntities} and
- * {@link ShipForces} add both. Public only because the implementation lives in a subpackage.
+ * and no failure guards; {@link Ships}, {@link ShipRef}, {@link ShipEntities}, {@link ShipForces}
+ * and {@link ShipCollisions} add both. Public only because the implementation lives in a
+ * subpackage.
  */
 public interface VsBackend {
     /** {@link #transform} operations. POS moves a point; DIR only rotates; VEC rotates and scales. */
@@ -90,6 +93,9 @@ public interface VsBackend {
 
     /** Kilograms on the server, NaN on the client or when unresolved. */
     double mass(ShipRef ship);
+
+    /** VS's static flag on the server; false on the client or when unresolved. */
+    boolean isStatic(ShipRef ship);
 
     @Nullable
     AABB worldBounds(ShipRef ship);
@@ -160,4 +166,28 @@ public interface VsBackend {
     void registerHook(ResourceLocation key, PhysicsHook hook);
 
     void unregisterHook(ResourceLocation key);
+
+    // ---- collisions ------------------------------------------------------------------------
+
+    /** Starts listening to VS's collision events (later calls do nothing). Throws if VS refuses. */
+    void listenForCollisions();
+
+    /**
+     * The physics-thread filter: contacts meeting slower than this (m/s) are dropped unless they
+     * start a collision. NaN when nobody subscribes: the listeners then return at once.
+     */
+    void setCollisionFilter(double minApproachMps);
+
+    /** The first exception the listeners caught on the physics thread, or null. */
+    @Nullable
+    Throwable collisionFailure();
+
+    /**
+     * Everything physics reported since the last call, resolved to ships, oriented and merged
+     * per pair, grouped by level (all unmodifiable). Server thread.
+     */
+    Map<ServerLevel, List<ShipCollision>> drainCollisions(MinecraftServer server, double minApproachMps);
+
+    /** Drops whatever is queued; {@code newSession} also forgets the learned normal convention. */
+    void clearCollisions(boolean newSession);
 }

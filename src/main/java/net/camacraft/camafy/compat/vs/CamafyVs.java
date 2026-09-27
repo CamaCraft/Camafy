@@ -2,6 +2,7 @@ package net.camacraft.camafy.compat.vs;
 
 import net.camacraft.camafy.compat.ModPresence;
 import net.camacraft.camafy.weight.WeightSources;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
@@ -20,9 +21,18 @@ public final class CamafyVs {
         // VS's API and attachment registry are ready by common setup, and no ship can load
         // before a world does, so every ship gets the force hook from its first physics step.
         context.getModEventBus().addListener(CamafyVs::onCommonSetup);
+        // Ship collisions: gathered at the start of each server tick (a volatile read while
+        // nobody subscribes), and nothing from one server may reach the next.
+        MinecraftForge.EVENT_BUS.addListener(ShipCollisions::onServerTick);
+        MinecraftForge.EVENT_BUS.addListener(ShipCollisions::onServerAboutToStart);
+        MinecraftForge.EVENT_BUS.addListener(ShipCollisions::onServerStopped);
     }
 
     private static void onCommonSetup(FMLCommonSetupEvent event) {
-        event.enqueueWork(ShipForces::setup);
+        event.enqueueWork(() -> {
+            ShipForces.setup();
+            // collision listeners are registered by the first subscription, from here on
+            ShipCollisions.setup();
+        });
     }
 }

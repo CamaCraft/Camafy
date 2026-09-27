@@ -12,6 +12,8 @@
  *   state, keeping a rider attached, the ship an entity stands on).</li>
  *   <li>{@link net.camacraft.camafy.compat.vs.ShipForces}: pushing ships, through one shared
  *   physics hook.</li>
+ *   <li>{@link net.camacraft.camafy.compat.vs.ShipCollisions}: what ships hit (terrain, other
+ *   ships) as VS's physics reports it, gathered once per server tick for every mod.</li>
  * </ul>
  *
  * <h2>Rules every method follows</h2>
