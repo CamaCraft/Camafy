@@ -69,6 +69,19 @@ public interface GravityProvider {
     boolean canChange(Entity entity);
 
     /**
+     * Whether the gravity mod is holding the entity fast to the surface it stands on right now
+     * (Gravity Unbound: standing on gravity plating, or clinging with Surface Cling boots), so
+     * that it rides along with that surface whatever it does. Mods that would otherwise shake,
+     * slide or throw an entity off a moving deck leave anchored ones in place. Server and client
+     * threads; false by default.
+     *
+     * @since 0.1.3
+     */
+    default boolean isAnchored(Entity entity) {
+        return false;
+    }
+
+    /**
      * Keeps the surface the entity stands on held for another tick, for mechanics that pin it
      * in mid-air against a wall. A no-op when nothing is held.
      */

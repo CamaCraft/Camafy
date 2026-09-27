@@ -207,6 +207,27 @@ public final class ShipEntities {
         }
     }
 
+    /**
+     * Whether Valkyrien Skies draws this entity with a ship's render transform: seated on a ship
+     * (a helm, a VS or Create seat), living in a shipyard, or riding something that does. VS then
+     * turns the model with the ship; a GUI portrait of it (the inventory paper doll) must not
+     * turn, which is what Camafy's own client hook uses this for. Client thread; false without
+     * VS.
+     *
+     * @since 0.1.3
+     */
+    public static boolean drawnWithShipTransform(Entity entity, float partialTick) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return false;
+        try {
+            return b.drawnWithShipTransform(entity, partialTick);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return false;
+        }
+    }
+
     /** Whether VS's dragger will carry this kind of entity at all. */
     public static boolean isDraggable(Entity entity) {
         Objects.requireNonNull(entity, "entity");

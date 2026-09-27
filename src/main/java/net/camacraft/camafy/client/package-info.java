@@ -10,6 +10,8 @@
  *       No Conflict reroutes keys ({@code Keys}, {@code KeyResolver}).</li>
  *   <li>{@code sound}: live effects on game audio, shared between mods ({@code AudioEffects}).</li>
  *   <li>{@code camera}: trauma-model camera shake ({@code CameraShake}).</li>
+ *   <li>{@code render}: whether an entity is being drawn as a GUI portrait, such as the inventory
+ *       paper doll ({@code GuiEntityRender}), so world-space model turns can stand down.</li>
  * </ul>
  */
 package net.camacraft.camafy.client;

@@ -348,6 +348,22 @@ public final class VsBackendImpl implements VsBackend {
         return ship == null ? null : ShipRef.of(entity.level(), ship.getId());
     }
 
+    /**
+     * Exactly the three cases VS 2.4.11's {@code MixinEntityRenderDispatcher.render} (feature
+     * shipyard_entities) handles before {@code EntityRenderer.render}: an entity seated on a ship
+     * ({@code getShipMountedToData}, the seat's pose and the ship's rotation), an entity inside a
+     * shipyard (its handler's {@code applyRenderTransform}), and the passenger of a vehicle inside
+     * one ({@code applyRenderOnMountedEntity}, the ship's rotation).
+     */
+    @Override
+    public boolean drawnWithShipTransform(Entity entity, float partialTick) {
+        if (VSGameUtilsKt.getShipMountedToData(entity, partialTick) != null) return true;
+        Level level = entity.level();
+        if (VSGameUtilsKt.getLoadedShipManagingPos(level, entity.blockPosition()) != null) return true;
+        Entity vehicle = entity.getVehicle();
+        return vehicle != null && VSGameUtilsKt.getLoadedShipManagingPos(level, vehicle.blockPosition()) != null;
+    }
+
     @Override
     public boolean isDraggable(Entity entity) {
         return EntityDragger.isDraggable(entity);

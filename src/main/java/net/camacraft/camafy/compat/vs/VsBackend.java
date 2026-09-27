@@ -133,6 +133,12 @@ public interface VsBackend {
     @Nullable
     ShipRef mountedTo(Entity entity);
 
+    /**
+     * Whether VS's entity renderer hook draws this entity with a ship's render transform: seated
+     * on a ship, living in a shipyard, or riding something that lives in one. Client thread.
+     */
+    boolean drawnWithShipTransform(Entity entity, float partialTick);
+
     boolean isDraggable(Entity entity);
 
     boolean collidingWithUnloadedShips(Entity entity);

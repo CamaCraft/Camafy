@@ -312,6 +312,26 @@ public final class Gravity {
     }
 
     /**
+     * Whether the gravity mod holds the entity fast to the surface it stands on right now:
+     * under Gravity Unbound, standing on gravity plating or clinging with Surface Cling boots.
+     * An anchored entity rides its surface whatever the surface does, so a mod that would throw
+     * it off a deck that stops or swerves (Full Stop's deck momentum) leaves it where it is.
+     * False without a provider.
+     *
+     * @since 0.1.3
+     */
+    public static boolean isAnchored(Entity entity) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return false;
+        try {
+            return p.isAnchored(entity);
+        } catch (Throwable t) {
+            fail(p, "checking whether an entity is anchored", t);
+            return false;
+        }
+    }
+
+    /**
      * Keeps the surface the entity stands on held for another tick. Call every tick while a
      * mechanic pins it in mid-air against a wall (a cling, a wall ride), or the gravity mod
      * lets the hold lapse and drops the frame onto the raw field. A no-op outside a field.

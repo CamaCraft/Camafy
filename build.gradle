@@ -4,6 +4,8 @@ plugins {
     id 'maven-publish'
     id 'net.minecraftforge.gradle' version '[6.0,6.2)'
     id 'org.parchmentmc.librarian.forgegradle' version '1.+'
+    // Camafy's few client mixins (GUI portraits, see camafy.mixins.json) and their refmap.
+    id 'org.spongepowered.mixin' version '0.7.38'
 }
 
 version = mod_version
@@ -69,6 +71,9 @@ repositories {
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
+    // Generates camafy.refmap.json for the client mixins.
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
     // Valkyrien Skies is optional. Only net.camacraft.camafy.compat.vs.impl may name its
     // classes (enforced by checkIsolation below), and only the core *api* is used, never
     // core internals, so a VS update can't break Camafy's linkage.
@@ -84,6 +89,14 @@ dependencies {
     // Dev runs only: lets runClient/runServer exercise the VS code paths.
     runtimeOnly fg.deobf("maven.modrinth:valkyrien-skies:${vs_modrinth_version}") { transitive = false }
     runtimeOnly fg.deobf("maven.modrinth:kotlin-for-forge:${kotlin_for_forge_modrinth_version}") { transitive = false }
+}
+
+// Client-only mixins: every one is in the config's "client" list, so a dedicated server never
+// applies them. The config is not "required": if a future Minecraft or Forge build moves a target,
+// the doll fix is logged as failed instead of crashing every mod that depends on Camafy.
+mixin {
+    add sourceSets.main, 'camafy.refmap.json'
+    config 'camafy.mixins.json'
 }
 
 tasks.named('processResources', ProcessResources).configure {

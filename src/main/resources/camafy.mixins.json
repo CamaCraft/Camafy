@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "net.camacraft.camafy.mixin",
+  "refmap": "camafy.refmap.json",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "client.EntityRenderDispatcherMixin",
+    "client.InventoryScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
