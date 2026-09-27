@@ -52,7 +52,7 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 | `config` | `ConfigUtil` (safe reads before load), `IdMatcher` (ids, `#tags`, wildcards, `/regex/`), `KeyValueList` (`id=value`), `ConfigMigrator` (moves stale defaults forward). | WallJump BlockListMatcher, WeightRS parseMap, Nice Catch ConfigMigrations |
 | `data` | `SavedDataUtil`, `NbtCodecs`, `PlayerSessions` (per-player state cleared on logout and server stop). | Session maps in Better Toss / Nice Catch |
 | `compat` | `ModPresence` (safe at mixin time), `SoftDep` (optional integrations that disable themselves on failure instead of crashing). | About 25 reflection bridges |
-| `compat.vs` | Valkyrien Skies utilities: ships, ship handles, entities riding ships, one shared force queue. See the javadoc. | VS compat in 9 mods |
+| `compat.vs` | Valkyrien Skies utilities: ships, ship handles, entities riding ships, one shared force queue, and `ShipCollisions` (ship-vs-terrain and ship-vs-ship contacts from VS's collision events, delivered on the server thread). See the javadoc. | VS compat in 9 mods |
 | `compat.gravity` | A gravity bridge. Gravity Unbound registers a `GravityProvider`; other mods ask `Gravity`, which falls back to vanilla gravity when no provider is registered. `GravityFrame` does the frame maths. | Full Stop / WallJump / MKW gravity reflection |
 | `weight` | Mass in kg for every entity: hitbox volume × density, overrides, carried items, item and block mass. Configured in `camafy-weight.toml`. | WeightRS's model, Full Stop's EntityWeight |
 | `physics` | `VanillaFall` (vanilla-exact fall speed and damage), `FastRaycast`, `Collisions`, `Impacts` (bounce and closing speed), `EntityStack`. | Full Stop / WallJump / WeightRS copies |
