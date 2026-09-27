@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:fall",
+    "minecraft:fly_into_wall",
+    { "id": "fullstop:kinetic", "required": false },
+    { "id": "fullstop:kinetic_fall", "required": false },
+    { "id": "fullstop:ship", "required": false },
+    { "id": "walljumpunbound:wall_cling", "required": false }
+  ]
+}

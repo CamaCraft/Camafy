@@ -3,8 +3,12 @@ package net.camacraft.camafy.client.gui.hud;
 import net.camacraft.camafy.client.anim.Blink;
 import net.camacraft.camafy.util.color.Argb;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+
+import java.lang.reflect.Field;
 
 /**
  * The one-line coaching text that goes with a bar in the XP slot ("hold to charge", "let go to
@@ -18,12 +22,40 @@ import net.minecraft.network.chat.Component;
 public final class HudHint {
     /** The hint's baseline sits this far above the bottom of the screen. */
     public static final int OFFSET_FROM_BOTTOM = 68;
+    /** How far the hint moves up while vanilla's actionbar message (which uses the same line) shows. */
+    public static final int ACTIONBAR_LIFT = 12;
+
+    // Gui.overlayMessageTime (protected): the actionbar message's remaining ticks.
+    private static final Field OVERLAY_MESSAGE_TIME = findOverlayTime();
 
     private HudHint() {}
 
     public static void draw(GuiGraphics graphics, Component text, int color) {
         graphics.drawCenteredString(Minecraft.getInstance().font, text,
-                graphics.guiWidth() / 2, graphics.guiHeight() - OFFSET_FROM_BOTTOM, color);
+                graphics.guiWidth() / 2, y(graphics), color);
+    }
+
+    /** The hint's y: its usual line, or one line higher while an actionbar message is showing. */
+    public static int y(GuiGraphics graphics) {
+        int y = graphics.guiHeight() - OFFSET_FROM_BOTTOM;
+        return actionbarShowing() ? y - ACTIONBAR_LIFT : y;
+    }
+
+    private static boolean actionbarShowing() {
+        if (OVERLAY_MESSAGE_TIME == null) return false;
+        try {
+            return OVERLAY_MESSAGE_TIME.getInt(Minecraft.getInstance().gui) > 0;
+        } catch (IllegalAccessException e) {
+            return false;
+        }
+    }
+
+    private static Field findOverlayTime() {
+        try {
+            return ObfuscationReflectionHelper.findField(Gui.class, "f_92991_");
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** Draws only while {@code blink} is on at {@code ticks}, for hints that flash for attention. */

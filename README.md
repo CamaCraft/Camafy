@@ -14,8 +14,8 @@ The shared library behind Camawama's mods (Forge 1.20.1). It adds no blocks, ite
    ```
 2. In the mod's `gradle.properties`:
    ```properties
-   camafy_version=0.1.0
-   camafy_version_range=[0.1.0,0.2)
+   camafy_version=0.1.1
+   camafy_version_range=[0.1.1,0.2)
    forge_version_range=[47.4,)
    ```
 3. In the mod's `build.gradle`:
@@ -64,7 +64,16 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 | `client.sound` | `AudioEffects`: live low-pass filtering from several mods at once, where the strongest request wins. | Full Stop AudioFilterManager |
 | `client.camera` | `CameraShake` (trauma model). | Space Events camera shake |
 | `client.anim` | `AnimatedFloat` (frame-rate-independent fades), `Blink`. | |
-| `minigame` | The contract between minigame mods (MKW's race) and a host (Game Start). | MKW ↔ Game Start reflective bridge |
+| `physics` (ownership) | `PhysicsOwnership`: mods claim *aspects* of an entity's physics (IMPACT, G_FORCE, BOUNCE, CONTACT, BLOCKS, MOTION, ENVIRONMENT), either with a standing claim function or a timed per-entity claim. Full Stop checks the claims before acting, and movement mods check them to decide who writes a player's motion. Also `markDiscontinuity` (a move that isn't real velocity) and the `camafy:is_impact` damage tag (`ImpactTags`). | MKW↔Full Stop, GrappleVS↔WallJump, Space Events blasts |
+| `minigame` | The contract between minigame mods (MKW's race) and a host (Game Start), and `MatchPolicies`: the host's rules (in a match? may X harm Y? may this block change?) for mods that act outside normal damage and break events. | MKW ↔ Game Start reflective bridge |
+
+## Cross-mod rules
+
+- **Camera angles:** handlers that *set* yaw/pitch/roll outright run at `HIGH` or above; handlers that *add* to them (shakes, bounces) run at `NORMAL` or below. Camafy's `CameraShake` runs at `LOW`.
+- **XP-bar slot:** claim `XpBarSlot` rather than cancelling vanilla overlays.
+- **Physics:** before scripting an entity's motion, claim the aspects you take over (`PhysicsOwnership`). Before acting on an entity, respect other mods' claims.
+- **Damage rules:** test damage tags (`#minecraft:is_fall`, `#camafy:is_impact`, …), never exact vanilla damage types. Full Stop replaces vanilla fall damage.
+- **Blocks and players outside normal events:** ask `MatchPolicies.mayAlter` / `canHarm` first.
 
 ## Building
 

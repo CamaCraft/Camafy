@@ -115,7 +115,10 @@ public final class CameraShake {
         forgeBus.addListener(EventPriority.NORMAL, false, TickEvent.ClientTickEvent.class, e -> {
             if (e.phase == TickEvent.Phase.END) REGISTERED.values().forEach(r -> r.shake.tick());
         });
-        forgeBus.addListener(EventPriority.NORMAL, false, ViewportEvent.ComputeCameraAngles.class, e -> {
+        // Camera-angle rule for Camawama's mods: handlers that SET angles outright (a kart camera)
+        // run at HIGH or above; handlers that ADD to them (shakes, bounces) run at NORMAL or below.
+        // Shakes are purely additive, so they go last (LOW) and survive any absolute writer.
+        forgeBus.addListener(EventPriority.LOW, false, ViewportEvent.ComputeCameraAngles.class, e -> {
             for (Registered r : REGISTERED.values()) {
                 // Only read the strength (usually a config value) while there is something to shake.
                 if (r.shake.trauma > 0.0F) r.shake.apply(e, (float) r.strength.getAsDouble());
