@@ -14,7 +14,7 @@ The shared library behind Camawama's mods (Forge 1.20.1). It adds no blocks, ite
    ```
 2. In the mod's `gradle.properties`:
    ```properties
-   camafy_version=0.1.4
+   camafy_version=0.1.5
    camafy_version_range=[0.1.1,0.2)
    forge_version_range=[47.4,)
    ```
@@ -85,6 +85,10 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 A player seated on a Valkyrien Skies ship (a helm, a VS or Create seat) is drawn turned with the ship, which is right in the world. VS applies the same turn to the inventory paper doll, so on a tilted or turned ship the doll swung around and over the rest of the inventory. Camafy's client mixin puts the doll's pose back to vanilla's for GUI portraits only, and `GuiEntityRender.active()` tells other mods (Gravity Unbound's gravity poses) when a portrait is being drawn.
 
 The fix edits the pose matrices in place instead of popping and pushing (`client.render.PortraitPose`): other mods push their own poses at the same spot (Pehkui pushes two), and 0.1.3's pop/push undid Pehkui's copy instead of VS's transform whenever Pehkui's callback ran between VS's and Camafy's.
+
+## New in 0.1.5
+
+`physics.Impulses`: velocity changes for entities whose motion another mod scripts. An Automobility kart rewrites its own velocity every tick, so a `setDeltaMovement` from Full Stop (a ship launching it) vanished a tick later. The scripting mod registers a handler (MKW Mobility feeds the kart's own speed fields); everyone else calls `Impulses.add(entity, worldDelta)`, which falls back to adding to `deltaMovement` (in world axes) when no handler takes the entity. A mod that calls it needs `camafy_version_range=[0.1.5,0.2)`.
 
 ## New in 0.1.4
 
