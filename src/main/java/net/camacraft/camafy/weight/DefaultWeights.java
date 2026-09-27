@@ -7,6 +7,9 @@ import java.util.List;
  * tuned. They are WeightRS's tables, plus the non-living entities whose hitbox is far bigger than
  * the thing itself (a 0.5 m arrow hitbox at the default density weighed almost 19 kg, an
  * experience orb the same, and a lingering potion cloud 2.7 tonnes). All weights are in kg.
+ * Ids that aren't registered are simply never matched, so the tables also carry the mobs and boats
+ * Vanilla Backport adds (happy ghast, creaking, armadillo, pale oak boats): without an entry the
+ * 4-block happy ghast weighed about 9.6 tonnes.
  */
 final class DefaultWeights {
     private DefaultWeights() {}
@@ -16,6 +19,7 @@ final class DefaultWeights {
             "minecraft:player=75",
             // passive / small
             "minecraft:allay=0.5",
+            "minecraft:armadillo=5",
             "minecraft:armor_stand=15",
             "minecraft:axolotl=5",
             "minecraft:bat=0.3",
@@ -70,6 +74,8 @@ final class DefaultWeights {
             // heavy
             "minecraft:blaze=25",
             "minecraft:ghast=30",
+            "minecraft:happy_ghast=30",
+            "minecraft:creaking=150",
             "minecraft:camel=450",
             "minecraft:cow=650",
             "minecraft:dolphin=150",
@@ -98,6 +104,8 @@ final class DefaultWeights {
             // vehicles & misc (non-living)
             "minecraft:boat=60",
             "minecraft:chest_boat=110",
+            "minecraft:pale_oak_boat=60",
+            "minecraft:pale_oak_chest_boat=110",
             "minecraft:minecart=180",
             "minecraft:chest_minecart=280",
             "minecraft:hopper_minecart=350",
