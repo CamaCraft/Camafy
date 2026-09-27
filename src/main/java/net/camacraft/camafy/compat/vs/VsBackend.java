@@ -188,6 +188,36 @@ public interface VsBackend {
      */
     Map<ServerLevel, List<ShipCollision>> drainCollisions(MinecraftServer server, double minApproachMps);
 
-    /** Drops whatever is queued; {@code newSession} also forgets the learned normal convention. */
+    /**
+     * Drops whatever is queued; {@code newSession} also forgets the learned normal convention and
+     * the {@link #collisionEventsSeen} count.
+     */
     void clearCollisions(boolean newSession);
+
+    /**
+     * How many collision events VS has fired at Camafy's listeners this session, counted before
+     * any filtering (0 while not listening). Any at all means VS reports collisions natively.
+     */
+    long collisionEventsSeen();
+
+    /**
+     * The physics backend VS's pipeline runs on the server ({@code KRUNCH_CLASSIC},
+     * {@code KRUNCH_PHYSX}, {@code KRUNCH_JOLT}), else the configured one, else null when neither
+     * can be read. Read reflectively: VS doesn't expose it in its api.
+     */
+    @Nullable
+    String physicsBackend(MinecraftServer server);
+
+    /**
+     * One server tick of the collision fallback for backends without collision events: watches
+     * every loaded ship's motion and probes the hulls of those that suddenly slowed. Same record
+     * shape as {@link #drainCollisions}. Server thread, once per tick.
+     */
+    Map<ServerLevel, List<ShipCollision>> fallbackCollisions(MinecraftServer server, double minApproachMps);
+
+    /** Forgets everything the fallback remembers about ships (a new server, or none). */
+    void clearFallback();
+
+    /** The fallback's counters since the last call, for debug logging (resets them). */
+    String fallbackStats();
 }

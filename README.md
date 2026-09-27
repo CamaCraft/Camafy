@@ -14,7 +14,7 @@ The shared library behind Camawama's mods (Forge 1.20.1). It adds no blocks, ite
    ```
 2. In the mod's `gradle.properties`:
    ```properties
-   camafy_version=0.1.1
+   camafy_version=0.1.2
    camafy_version_range=[0.1.1,0.2)
    forge_version_range=[47.4,)
    ```
@@ -52,7 +52,7 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 | `config` | `ConfigUtil` (safe reads before load), `IdMatcher` (ids, `#tags`, wildcards, `/regex/`), `KeyValueList` (`id=value`), `ConfigMigrator` (moves stale defaults forward). | WallJump BlockListMatcher, WeightRS parseMap, Nice Catch ConfigMigrations |
 | `data` | `SavedDataUtil`, `NbtCodecs`, `PlayerSessions` (per-player state cleared on logout and server stop). | Session maps in Better Toss / Nice Catch |
 | `compat` | `ModPresence` (safe at mixin time), `SoftDep` (optional integrations that disable themselves on failure instead of crashing). | About 25 reflection bridges |
-| `compat.vs` | Valkyrien Skies utilities: ships, ship handles, entities riding ships, one shared force queue, and `ShipCollisions` (ship-vs-terrain and ship-vs-ship contacts from VS's collision events, delivered on the server thread). See the javadoc. | VS compat in 9 mods |
+| `compat.vs` | Valkyrien Skies utilities: ships, ship handles, entities riding ships, one shared force queue, and `ShipCollisions` (ship-vs-terrain and ship-vs-ship contacts, delivered on the server thread, on every VS physics backend: see below). See the javadoc. | VS compat in 9 mods |
 | `compat.gravity` | A gravity bridge. Gravity Unbound registers a `GravityProvider`; other mods ask `Gravity`, which falls back to vanilla gravity when no provider is registered. `GravityFrame` does the frame maths. | Full Stop / WallJump / MKW gravity reflection |
 | `weight` | Mass in kg for every entity: hitbox volume × density, overrides, carried items, item and block mass. Configured in `camafy-weight.toml`. | WeightRS's model, Full Stop's EntityWeight |
 | `physics` | `VanillaFall` (vanilla-exact fall speed and damage), `FastRaycast`, `Collisions`, `Impacts` (bounce and closing speed), `EntityStack`. | Full Stop / WallJump / WeightRS copies |
@@ -66,6 +66,17 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 | `client.anim` | `AnimatedFloat` (frame-rate-independent fades), `Blink`. | |
 | `physics` (ownership) | `PhysicsOwnership`: mods claim *aspects* of an entity's physics (IMPACT, G_FORCE, BOUNCE, CONTACT, BLOCKS, MOTION, ENVIRONMENT), either with a standing claim function or a timed per-entity claim. Full Stop checks the claims before acting, and movement mods check them to decide who writes a player's motion. Also `markDiscontinuity` (a move that isn't real velocity) and the `camafy:is_impact` damage tag (`ImpactTags`). | MKW↔Full Stop, GrappleVS↔WallJump, Space Events blasts |
 | `minigame` | The contract between minigame mods (MKW's race) and a host (Game Start), and `MatchPolicies`: the host's rules (in a match? may X harm Y? may this block change?) for mods that act outside normal damage and break events. | MKW ↔ Game Start reflective bridge |
+
+## Ship collisions on every VS backend
+
+`ShipCollisions` hands every subscriber the same contacts, whichever physics backend Valkyrien Skies runs (`physicsBackend` in `<world>/serverconfig/valkyrienskies/vs-core-server.toml`):
+
+- **`KRUNCH_PHYSX`, `KRUNCH_JOLT`:** VS fires collision events, and Camafy passes them on (`ShipCollisions.source() == NATIVE`).
+- **`KRUNCH_CLASSIC`** (VS's default) fires none at all. Camafy's fallback detects the crashes itself (`FALLBACK`): a ship that suddenly loses speed has its surface hull blocks probed for terrain (or another ship's blocks) just ahead of them, and each hit becomes a contact in the same shape as VS's.
+- The backend is read when the server starts, and the choice is logged once. If it can't be read, the fallback runs until VS fires its first event; after that only VS's events are used, so no crash is reported twice.
+- Measured conventions (points, normals, before/after-solver speeds, points per hit) and the fallback's limits are in the `ShipCollisions` javadoc.
+- `-Dcamafy.collisionFallback=auto|off|force|shadow` (default `auto`; `shadow` logs the fallback's contacts next to VS's for comparison), `-Dcamafy.vsPhysicsBackend=KRUNCH_CLASSIC|KRUNCH_PHYSX|KRUNCH_JOLT|unknown` (overrides the detection), `-Dcamafy.debugCollisions=true` (logs every collision, each fallback probe and its cost), `-Dcamafy.vsCollisionNormal=towardA|towardB`.
+- `ShipCollisions.source()` is new in 0.1.2; a mod that calls it needs `camafy_version_range=[0.1.2,0.2)`.
 
 ## Cross-mod rules
 

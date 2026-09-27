@@ -21,6 +21,8 @@ final class VsSupport {
     static final SoftDep.Guard EXTRAS = new SoftDep.Guard("Camafy's Valkyrien Skies raycast/mass/gravity support");
     /** VS's collision events (a beta VS API, so kept apart from everything else). */
     static final SoftDep.Guard COLLISIONS = new SoftDep.Guard("Camafy's Valkyrien Skies ship collision events");
+    /** Camafy's own collision detection for VS backends without collision events. */
+    static final SoftDep.Guard COLLISION_FALLBACK = new SoftDep.Guard("Camafy's Valkyrien Skies ship collision fallback");
 
     private VsSupport() {}
 

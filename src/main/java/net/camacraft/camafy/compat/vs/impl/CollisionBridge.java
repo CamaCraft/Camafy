@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -42,7 +43,9 @@ import java.util.function.Consumer;
  * the normal is under the subscribers' threshold is skipped before anything is allocated
  * (resting ships touch every step); which way it moves is only known later, so both meeting and
  * parting contacts pass here. Contacts of a start event always pass. The queue holds at most
- * {@link #MAX_QUEUED} events; more are counted and dropped.
+ * {@link #MAX_QUEUED} events; more are counted and dropped. Every event heard is counted
+ * before any filtering ({@link #eventsSeen}): the facade's proof that the backend reports
+ * collisions itself.
  *
  * <p><b>Server thread</b> ({@link #drain}). Ids become ships of the event's dimension (an id that
  * isn't one is the dimension's terrain body, see the facade), each normal is turned to point
@@ -64,6 +67,8 @@ final class CollisionBridge {
     private static final ConcurrentLinkedQueue<Raw> QUEUE = new ConcurrentLinkedQueue<>();
     private static final AtomicInteger QUEUED = new AtomicInteger();
     private static final AtomicInteger DROPPED = new AtomicInteger();
+    /** Every event heard this session, before any filtering: proof that the backend reports collisions. */
+    private static final AtomicLong SEEN = new AtomicLong();
     private static final AtomicReference<Throwable> FAILURE = new AtomicReference<>();
     /** The physics-thread filter; NaN while nobody subscribes or after a failure. */
     private static volatile double minApproach = Double.NaN;
@@ -105,12 +110,20 @@ final class CollisionBridge {
     static void clear(boolean newSession) {
         while (QUEUE.poll() != null) QUEUED.decrementAndGet();
         DROPPED.set(0);
-        if (newSession) CONVENTION.reset(); // server lifecycle events: the server thread
+        if (newSession) {
+            CONVENTION.reset(); // server lifecycle events: the server thread
+            SEEN.set(0);
+        }
+    }
+
+    static long eventsSeen() {
+        return SEEN.get();
     }
 
     // ---- physics thread --------------------------------------------------------------------------
 
     private static void onEvent(CollisionEvent event, boolean start) {
+        SEEN.incrementAndGet();
         double min = minApproach;
         if (Double.isNaN(min)) return;
         try {
@@ -378,64 +391,80 @@ final class CollisionBridge {
 
     /**
      * Which body VS's contact normals point toward. VS doesn't document it and its native engine
-     * decides, with three backends (VS's own, PhysX, Jolt) whose own conventions differ, so it is
-     * learned from the collisions: a normal should point roughly from B's centre of mass toward
-     * A's ({@link #evidence}). Once {@link #LOCK_VOTES} clear contacts agree 9 to 1, that answer
-     * holds for the rest of the server session (logged). Until then, and for good if they never
-     * agree, each contact is oriented by its own geometry, which only misjudges contacts where a
-     * ship's centre of mass lies beyond the surface it touches (hooked or hollow hulls).
-     * {@code -Dcamafy.vsCollisionNormal=towardA|towardB} skips the learning. Server thread only.
+     * decides; measured on VS 2.4.11, both backends that fire events (PhysX, where the ship is
+     * body A of a terrain contact, and Jolt, where the terrain is) point it toward body A, so that
+     * is the answer from the first contact on. It is still checked: a normal should point roughly
+     * from B's centre of mass toward A's ({@link #evidence}), and if 9 in 10 of the first
+     * {@link #CHECK_VOTES} clear contacts say B instead, B holds for the rest of the server session
+     * (logged). {@code -Dcamafy.vsCollisionNormal=towardA|towardB} skips the check. Server thread
+     * only.
+     *
+     * <p>(Before, each contact was oriented by its own geometry until 200 clear contacts agreed.
+     * On every contact the ship game tests saw, on both backends, that gave the same answer as
+     * "toward A"; where they would differ, a hooked or hollow hull whose centre of mass lies beyond
+     * the surface it touches, the geometry is the one that is wrong.)
      */
     private static final class NormalConvention {
         private static final int FORCED = forced();
+        private static final boolean DEBUG = Boolean.getBoolean("camafy.debugCollisions");
         /** |cosine| a contact needs to count as a vote. */
         private static final double VOTE = 0.5;
-        /** |cosine| below which a contact's own geometry isn't trusted over the votes so far. */
-        private static final double TRUST = 0.2;
-        private static final int LOCK_VOTES = 200;
-        private static final int GIVE_UP_VOTES = 2000;
+        private static final int CHECK_VOTES = 200;
 
-        /** 1: toward A, -1: toward B, 0 while learning. */
-        private int locked;
-        private boolean gaveUp;
+        /** 1: toward A, -1: toward B. */
+        private int convention = 1;
+        private boolean checked;
         private int votesA;
         private int votesB;
+        /** Debug only. */
+        private int geometryJudged;
+        private int geometryAgainst;
 
         void reset() {
-            locked = 0;
-            gaveUp = false;
+            convention = 1;
+            checked = false;
             votesA = 0;
             votesB = 0;
+            geometryJudged = 0;
+            geometryAgainst = 0;
         }
 
         /** 1 if the raw normal points toward body A, -1 if toward B. */
         double towardA(double evidence) {
             if (FORCED != 0) return FORCED;
-            if (locked != 0) return locked;
-            boolean judged = !Double.isNaN(evidence);
-            if (judged && !gaveUp && Math.abs(evidence) >= VOTE) {
+            if (DEBUG && !Double.isNaN(evidence) && Math.abs(evidence) >= 0.2) {
+                // what orienting each contact by its own geometry (Camafy 0.1.1) would have said
+                geometryJudged++;
+                if (evidence < 0.0) geometryAgainst++;
+            }
+            if (!checked && !Double.isNaN(evidence) && Math.abs(evidence) >= VOTE) {
                 if (evidence > 0.0) votesA++;
                 else votesB++;
-                decide();
-                if (locked != 0) return locked;
+                int total = votesA + votesB;
+                if (DEBUG && (total == 1 || total == 10 || total == 50 || total % 100 == 0)) {
+                    Camafy.LOGGER.info("[camafy.debugCollisions] contact normals vs the bodies' centres of mass: {} of {} "
+                            + "clear contacts point toward body A; geometry alone would have turned {} of {} contacts "
+                            + "toward B", votesA, total, geometryAgainst, geometryJudged);
+                }
+                if (total >= CHECK_VOTES) check(total);
             }
-            if (judged && Math.abs(evidence) >= TRUST) return evidence > 0.0 ? 1.0 : -1.0;
-            return votesB > votesA ? -1.0 : 1.0;
+            return convention;
         }
 
-        private void decide() {
-            int total = votesA + votesB;
-            if (total < LOCK_VOTES) return;
-            int lead = Math.max(votesA, votesB);
-            if (lead * 10L >= total * 9L) {
-                locked = votesA >= votesB ? 1 : -1;
-                Camafy.LOGGER.info("Camafy: Valkyrien Skies contact normals point toward body {} of each collision event "
-                        + "({} of {} clear contacts agreed)", locked > 0 ? "A" : "B", lead, total);
-            } else if (total >= GIVE_UP_VOTES) {
-                gaveUp = true;
+        private void check(int total) {
+            checked = true;
+            if (votesB * 10L >= total * 9L) {
+                convention = -1;
                 LogOnce.warn(Camafy.LOGGER, "camafy:vs:collision-normals",
-                        "Camafy: Valkyrien Skies contact normals follow no single convention ({} of {} clear contacts "
-                                + "agreed); each contact is oriented by the ships' positions instead", lead, total);
+                        "Camafy: Valkyrien Skies' contact normals point toward body B ({} of {} clear contacts), not body A "
+                                + "as measured on VS 2.4.11; following them for this server", votesB, total);
+            } else if (votesA * 10L >= total * 9L) {
+                Camafy.LOGGER.info("Camafy: Valkyrien Skies' contact normals point toward body A of each collision event, "
+                        + "as expected ({} of {} clear contacts agreed)", votesA, total);
+            } else {
+                LogOnce.warn(Camafy.LOGGER, "camafy:vs:collision-normals",
+                        "Camafy: Valkyrien Skies' contact normals follow no single convention ({} of {} clear contacts point "
+                                + "toward body A); keeping body A", votesA, total);
             }
         }
 

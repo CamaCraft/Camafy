@@ -56,7 +56,8 @@ import java.util.function.LongConsumer;
 /**
  * The facade's backend, loaded by name only when VS is present. Thin: the ship logic lives in
  * {@link VsTyped} (shared with the typed tier), forces in {@link CamafyForceQueue}, collision
- * events in {@link CollisionBridge}.
+ * events in {@link CollisionBridge}, the collision fallback for backends without events in
+ * {@link CollisionFallback}, and which backend VS runs in {@link PhysicsBackendProbe}.
  */
 public final class VsBackendImpl implements VsBackend {
     public VsBackendImpl() {}
@@ -523,6 +524,32 @@ public final class VsBackendImpl implements VsBackend {
     @Override
     public void clearCollisions(boolean newSession) {
         CollisionBridge.clear(newSession);
+    }
+
+    @Override
+    public long collisionEventsSeen() {
+        return CollisionBridge.eventsSeen();
+    }
+
+    @Override
+    @Nullable
+    public String physicsBackend(MinecraftServer server) {
+        return PhysicsBackendProbe.name(server);
+    }
+
+    @Override
+    public Map<ServerLevel, List<ShipCollision>> fallbackCollisions(MinecraftServer server, double minApproachMps) {
+        return CollisionFallback.tick(server, minApproachMps);
+    }
+
+    @Override
+    public void clearFallback() {
+        CollisionFallback.clear();
+    }
+
+    @Override
+    public String fallbackStats() {
+        return CollisionFallback.stats();
     }
 
     // ---- internals -----------------------------------------------------------------------------
