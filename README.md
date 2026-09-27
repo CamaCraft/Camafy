@@ -2,7 +2,7 @@
 
 The shared library behind Camawama's mods (Forge 1.20.1). It adds no blocks, items or other content, and it has no network channel of its own. It only holds the code every mod used to carry its own copy of. A bug fixed here is fixed in every mod that uses it.
 
-- **Mod id:** `camafy` · **Package:** `net.camacraft.camafy` · **Licence:** All Rights Reserved
+- **Mod id:** `camafy` · **Package:** `net.camacraft.camafy` · **Licence:** GPL-3.0 (see `LICENSE`)
 - **Needs:** Minecraft 1.20.1, Forge 47.4+. Valkyrien Skies 2.4.11+ is optional; the ship utilities fall back to plain-world behaviour without it.
 - **Sides:** it works on the client only, the server only, or both (`displayTest = IGNORE_ALL_VERSION`). Server-only mods such as Game Start and Lively Lighting need vanilla clients to be able to join.
 
