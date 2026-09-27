@@ -2,6 +2,7 @@ package net.camacraft.camafy.compat.vs.impl;
 
 import net.camacraft.camafy.compat.vs.PhysicsHook;
 import net.camacraft.camafy.compat.vs.PointForce;
+import net.camacraft.camafy.compat.vs.ShipCollision;
 import net.camacraft.camafy.compat.vs.ShipLerp;
 import net.camacraft.camafy.compat.vs.ShipRef;
 import net.camacraft.camafy.compat.vs.Ships;
@@ -30,6 +31,7 @@ import org.valkyrienskies.core.api.ships.ClientShip;
 import org.valkyrienskies.core.api.ships.LoadedServerShip;
 import org.valkyrienskies.core.api.ships.LoadedShip;
 import org.valkyrienskies.core.api.ships.QueryableShipData;
+import org.valkyrienskies.core.api.ships.ServerShip;
 import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.core.api.ships.properties.IShipActiveChunksSet;
 import org.valkyrienskies.core.api.ships.properties.ShipTransform;
@@ -45,6 +47,7 @@ import org.valkyrienskies.mod.common.util.EntityShipCollisionUtils;
 import org.valkyrienskies.mod.common.world.RaycastUtilsKt;
 
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.OptionalDouble;
 import java.util.function.Consumer;
@@ -52,7 +55,8 @@ import java.util.function.LongConsumer;
 
 /**
  * The facade's backend, loaded by name only when VS is present. Thin: the ship logic lives in
- * {@link VsTyped} (shared with the typed tier), forces in {@link CamafyForceQueue}.
+ * {@link VsTyped} (shared with the typed tier), forces in {@link CamafyForceQueue}, collision
+ * events in {@link CollisionBridge}.
  */
 public final class VsBackendImpl implements VsBackend {
     public VsBackendImpl() {}
@@ -231,6 +235,11 @@ public final class VsBackendImpl implements VsBackend {
     public double mass(ShipRef ref) {
         Ship ship = VsTyped.resolve(ref);
         return ship == null ? Double.NaN : VsTyped.mass(ship);
+    }
+
+    @Override
+    public boolean isStatic(ShipRef ref) {
+        return VsTyped.resolve(ref) instanceof ServerShip ship && ship.isStatic();
     }
 
     @Override
@@ -486,6 +495,34 @@ public final class VsBackendImpl implements VsBackend {
     @Override
     public void unregisterHook(ResourceLocation key) {
         ForceHooks.unregister(key);
+    }
+
+    // ---- collisions ------------------------------------------------------------------------
+
+    @Override
+    public void listenForCollisions() {
+        CollisionBridge.listen();
+    }
+
+    @Override
+    public void setCollisionFilter(double minApproachMps) {
+        CollisionBridge.filter(minApproachMps);
+    }
+
+    @Override
+    @Nullable
+    public Throwable collisionFailure() {
+        return CollisionBridge.failure();
+    }
+
+    @Override
+    public Map<ServerLevel, List<ShipCollision>> drainCollisions(MinecraftServer server, double minApproachMps) {
+        return CollisionBridge.drain(server, minApproachMps);
+    }
+
+    @Override
+    public void clearCollisions(boolean newSession) {
+        CollisionBridge.clear(newSession);
     }
 
     // ---- internals -----------------------------------------------------------------------------

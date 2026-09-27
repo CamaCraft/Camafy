@@ -616,6 +616,22 @@ public final class ShipRef {
         }
     }
 
+    /**
+     * Whether VS holds the ship static: pinned where it is, so gravity and forces don't move it,
+     * though other things still collide with it. Server only: false on the client (client ships
+     * don't carry the flag) or when unresolved.
+     */
+    public boolean isStatic() {
+        VsBackend b = backend();
+        if (b == null) return false;
+        try {
+            return b.isStatic(this);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.CORE, t);
+            return false;
+        }
+    }
+
     // ---- snapshot ----------------------------------------------------------------------------
 
     /**

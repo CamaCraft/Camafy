@@ -19,6 +19,8 @@ final class VsSupport {
     static final SoftDep.Guard FORCES = new SoftDep.Guard("Camafy's Valkyrien Skies ship forces");
     /** Raycasts, block mass and dimension gravity. */
     static final SoftDep.Guard EXTRAS = new SoftDep.Guard("Camafy's Valkyrien Skies raycast/mass/gravity support");
+    /** VS's collision events (a beta VS API, so kept apart from everything else). */
+    static final SoftDep.Guard COLLISIONS = new SoftDep.Guard("Camafy's Valkyrien Skies ship collision events");
 
     private VsSupport() {}
 
