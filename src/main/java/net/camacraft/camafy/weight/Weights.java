@@ -23,7 +23,10 @@ import java.util.OptionalDouble;
  *   <li>otherwise hitbox volume × density ({@code entityDensities}, else {@code defaultDensityKgM3}),</li>
  * </ol>
  * then × {@code entityMultipliers} × {@code globalWeightMultiplier}. What it carries (inventory,
- * equipment, cargo) is added on top for the total. See {@code config/camafy-weight.toml}.
+ * equipment, cargo) is added on top for the total, times {@code carriedWeightFraction} and capped at
+ * {@code maxInventoryWeightKg}. A block item weighs a litre of its placed block by default
+ * ({@code itemBlockMassMultiplier}), so a stack of 64 cobblestone is 154 kg rather than 154 tonnes.
+ * See {@code config/camafy-weight.toml}.
  *
  * <p>Entity results are cached per entity for {@code inventoryScanIntervalTicks} (1 s by default),
  * so asking every tick is cheap. Everything here is safe to call from the server and client threads,
@@ -44,14 +47,17 @@ public final class Weights {
 
     /**
      * Mass of the entity itself in kg, without what it carries. Cached. Use this where carried
-     * items shouldn't count, e.g. impact physics tuned for bodies (a stack of VS-weighted stone
-     * blocks can outweigh the player carrying it a hundred times over).
+     * items shouldn't count, e.g. impact physics tuned for bodies.
      */
     public static double bodyMassKg(Entity entity) {
         return measure(entity).bodyKg();
     }
 
-    /** Mass of what the entity carries (inventory, equipment, container contents) in kg. Cached. */
+    /**
+     * Mass of what the entity carries (inventory, equipment, container contents) in kg, as it
+     * counts toward {@link #massKg}: after {@code carriedWeightFraction} and capped at
+     * {@code maxInventoryWeightKg}. Cached.
+     */
     public static double carriedMassKg(Entity entity) {
         return measure(entity).carriedKg();
     }

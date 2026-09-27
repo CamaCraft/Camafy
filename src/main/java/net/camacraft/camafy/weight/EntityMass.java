@@ -5,7 +5,9 @@ package net.camacraft.camafy.weight;
  * ("75 kg body + 12 kg carried, from an override").
  *
  * @param bodyKg    the entity itself, without anything it carries (what Full Stop's impacts use)
- * @param carriedKg its inventory, equipment or cargo; 0 for {@link Basis#PROVIDER}
+ * @param carriedKg its inventory, equipment or cargo as it counts (after
+ *                  {@code carriedWeightFraction}, capped at {@code maxInventoryWeightKg}); 0 for
+ *                  {@link Basis#PROVIDER}
  * @param totalKg   body plus carried, capped at {@code maxEntityWeightKg} (so it can be less than
  *                  the sum)
  * @param basis     which rule decided the body mass

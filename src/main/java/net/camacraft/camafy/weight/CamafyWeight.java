@@ -11,6 +11,8 @@ public final class CamafyWeight {
 
     /** Called once from Camafy's mod constructor. */
     public static void init(FMLJavaModLoadingContext context) {
+        // Before Forge reads the file: a file from an older Camafy gets the retuned defaults.
+        WeightConfig.migrateOldDefaults();
         context.registerConfig(ModConfig.Type.COMMON, WeightConfig.SPEC, WeightConfig.FILE_NAME); // camafy-weight.toml
         IEventBus modBus = context.getModEventBus();
         modBus.addListener(WeightConfig::onLoad);

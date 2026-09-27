@@ -143,8 +143,39 @@ final class DefaultWeights {
     /**
      * Item weight overrides (kg per single item). Block items are normally priced from the block
      * mass source (Valkyrien Skies) instead, so this list is mostly for non-block items.
+     *
+     * <p>They match the block-item price ({@code itemBlockMassMultiplier}, one litre of the block
+     * by default): nine ingots weigh what the storage block they craft into weighs as an item, and
+     * nine nuggets one ingot. With VS's masses (iron block 7850 kg, gold 19300, copper 9000,
+     * netherite 89680, diamond 3500, emerald 2750, coal 1500) an iron ingot is 0.87 kg and an iron
+     * block item 7.85 kg. Netherite scrap is what's left of an ingot after its four gold ingots.
      */
     static final List<String> ITEM_WEIGHTS = List.of(
+            "minecraft:iron_ingot=0.87",
+            "minecraft:copper_ingot=1",
+            "minecraft:gold_ingot=2.14",
+            "minecraft:netherite_ingot=9.96",
+            "minecraft:netherite_scrap=0.35",
+            "minecraft:diamond=0.39",
+            "minecraft:emerald=0.31",
+            "minecraft:coal=0.17",
+            "minecraft:raw_iron=0.87",
+            "minecraft:raw_copper=1",
+            "minecraft:raw_gold=2.14",
+            "minecraft:iron_nugget=0.097",
+            "minecraft:gold_nugget=0.24",
+            "minecraft:ender_pearl=0.2",
+            "minecraft:feather=0.01",
+            "minecraft:paper=0.01",
+            "minecraft:stick=0.1"
+    );
+
+    /**
+     * The {@link #ITEM_WEIGHTS} defaults before 0.1.4 (config version 1), when block items weighed
+     * their whole placed block (an oak log 800 kg) and ingots matched real bars. Entries a config
+     * still holds verbatim are moved to the new values; see {@code WeightConfig}.
+     */
+    static final List<String> ITEM_WEIGHTS_V1 = List.of(
             "minecraft:iron_ingot=4",
             "minecraft:copper_ingot=4",
             "minecraft:gold_ingot=8",

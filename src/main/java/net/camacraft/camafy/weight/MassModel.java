@@ -69,7 +69,8 @@ final class MassModel {
         }
 
         double body = cap(base * rule.multiplier() * s.globalMultiplier, s);
-        double carried = Math.min(carriedKg(entity, s), s.maxInventoryWeightKg) * s.globalMultiplier;
+        // The share of the load that counts, then the cap on it (the cap is on what counts).
+        double carried = Math.min(carriedKg(entity, s) * s.carriedWeightFraction, s.maxInventoryWeightKg) * s.globalMultiplier;
         return new EntityMass(body, carried, cap(body + carried, s), basis);
     }
 

@@ -6,7 +6,8 @@
   "compatibilityLevel": "JAVA_17",
   "client": [
     "client.EntityRenderDispatcherMixin",
-    "client.InventoryScreenMixin"
+    "client.InventoryScreenMixin",
+    "client.PoseStackAccessor"
   ],
   "injectors": {
     "defaultRequire": 1
