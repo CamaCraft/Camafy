@@ -154,7 +154,12 @@ public final class VsBackendImpl implements VsBackend {
     @Override
     @Nullable
     public Vec3 dimensionGravity(Level level) {
-        return VsTyped.vec(VsTyped.dimensionGravity(level));
+        return VsTyped.vec(ShipGravities.dimension(level));
+    }
+
+    @Override
+    public Vec3 shipGravity(Level level) {
+        return VsTyped.vec(ShipGravities.ambient(level));
     }
 
     // ---- one ship --------------------------------------------------------------------------
@@ -241,6 +246,13 @@ public final class VsBackendImpl implements VsBackend {
     @Override
     public boolean isStatic(ShipRef ref) {
         return VsTyped.resolve(ref) instanceof ServerShip ship && ship.isStatic();
+    }
+
+    @Override
+    @Nullable
+    public Vec3 gravity(ShipRef ref) {
+        Ship ship = VsTyped.resolve(ref);
+        return ship == null ? null : VsTyped.vec(ShipGravities.actingOn(ref.level(), ship));
     }
 
     @Override

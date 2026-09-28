@@ -14,7 +14,7 @@ The shared library behind Camawama's mods (Forge 1.20.1). It adds no blocks, ite
    ```
 2. In the mod's `gradle.properties`:
    ```properties
-   camafy_version=0.1.6
+   camafy_version=0.1.7
    camafy_version_range=[0.1.1,0.2)
    forge_version_range=[47.4,)
    ```
@@ -54,7 +54,7 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 | `data` | `SavedDataUtil`, `NbtCodecs`, `PlayerSessions` (per-player state cleared on logout and server stop). | Session maps in Better Toss / Nice Catch |
 | `compat` | `ModPresence` (safe at mixin time), `SoftDep` (optional integrations that disable themselves on failure instead of crashing). | About 25 reflection bridges |
 | `compat.vs` | Valkyrien Skies utilities: ships, ship handles, entities riding ships, one shared force queue, and `ShipCollisions` (ship-vs-terrain and ship-vs-ship contacts, delivered on the server thread, on every VS physics backend: see below). See the javadoc. | VS compat in 9 mods |
-| `compat.gravity` | A gravity bridge. Gravity Unbound registers a `GravityProvider`; other mods ask `Gravity`, which falls back to vanilla gravity when no provider is registered. `GravityFrame` does the frame maths. `Gravity.isAnchored` says whether the gravity mod holds an entity fast to its surface (standing on Gravity Unbound's plating, clinging with Surface Cling). | Full Stop / WallJump / MKW gravity reflection |
+| `compat.gravity` | A gravity bridge. Gravity Unbound registers a `GravityProvider`; other mods ask `Gravity`, which falls back to vanilla gravity when no provider is registered. `GravityFrame` does the frame maths. `Gravity.strength` is the real local gravity (0 in VS Genesis's space and Ad Astra's orbits; see 0.1.7). `Gravity.isAnchored` says whether the gravity mod holds an entity fast to its surface (standing on Gravity Unbound's plating, clinging with Surface Cling). | Full Stop / WallJump / MKW gravity reflection |
 | `compat.scale` | `EntityScale`: an entity's size next to its type's normal size (read generically, so it sees babies, slimes and Pehkui alike), and Pehkui's motion scale, which a mod setting a velocity divides by (`velocityFor`) so a resized entity moves the real distance. | |
 | `weight` | Mass in kg for every entity: hitbox volume × density, overrides, carried items, item and block mass. A block item weighs a litre of its placed block (`itemBlockMassMultiplier`), and `carriedWeightFraction` sets how much of a load counts. Configured in `camafy-weight.toml`. | WeightRS's model, Full Stop's EntityWeight |
 | `physics` | `VanillaFall` (vanilla-exact fall speed and damage), `FastRaycast`, `Collisions`, `Impacts` (bounce and closing speed), `EntityStack`. | Full Stop / WallJump / WeightRS copies |
@@ -86,6 +86,17 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 A player seated on a Valkyrien Skies ship (a helm, a VS or Create seat) is drawn turned with the ship, which is right in the world. VS applies the same turn to the inventory paper doll, so on a tilted or turned ship the doll swung around and over the rest of the inventory. Camafy's client mixin puts the doll's pose back to vanilla's for GUI portraits only, and `GuiEntityRender.active()` tells other mods (Gravity Unbound's gravity poses) when a portrait is being drawn.
 
 The fix edits the pose matrices in place instead of popping and pushing (`client.render.PortraitPose`): other mods push their own poses at the same spot (Pehkui pushes two), and 0.1.3's pop/push undid Pehkui's copy instead of VS's transform whenever Pehkui's callback ran between VS's and Camafy's.
+
+## New in 0.1.7
+
+Zero and low gravity: VS Genesis's space, Ad Astra's orbits and planets, Gravity Unbound's zero-strength fields.
+
+- **`Gravity.strength(entity)` is the real gravity now**, not only the gravity mod's. It multiplies Gravity Unbound's strength by the entity's `forge:entity_gravity` attribute next to its default 0.08 (Gravity Unbound's own modifier left out, so nothing counts twice, and vanilla's slow falling too, which brakes a fall rather than lightening anything), reads 0 for an entity flagged no-gravity (VS Genesis flags every entity in `genesis:great_unknown` and `genesis:subspace`), and applies Ad Astra's planet gravity the way Ad Astra does: it lifts by `1 - fraction` of vanilla gravity and floats living entities outright at 5% of Earth's or less (every orbit is 0). Inside a Gravity Unbound field the field's strength alone counts, as in game. Exactly 1.0 under vanilla gravity; never negative. The old provider-only value is `Gravity.providerStrength`.
+- **New:** `Gravity.acceleration(entity)` (world vector, blocks/tick², `(0, -0.08, 0)` normally, zero in space), `Gravity.accelerationMps2(entity)` (world vector on the weight scale, 1 g = `Units.STANDARD_GRAVITY` 9.81 m/s²), `Gravity.isWeightless(entity)`, `Gravity.isNormal(entity)` (default frame *and* strength 1: `isDefault` is about direction only, so a zero-g dimension has a default frame), `Gravity.ambientStrength(entity)` (the surroundings' gravity, ignoring the entity's own flag and attribute: for ropes tied to it, items it drops, and mobs vanilla flags no-gravity while they fly) and `Gravity.ambientStrength(level, pos)` for things with no entity (a rope span, a knot). `Gravity.preMoveLift(entity)` is the upward speed Ad Astra adds at the start of a living entity's move on a planet (instead of weakening its pull): a mod that writes an entity's whole velocity and applies gravity from `strength` itself (a grapple swing, a wall cling) subtracts it, or the Moon's gravity counts twice.
+- **`GravitySources`** exposes each source on its own (`attributeRatio`, `isGenesisSpace`, `adAstraFraction`), with notes on how each mod makes gravity. Ad Astra and Genesis are read reflectively, never required, and switch themselves off on the first failure.
+- **Ships:** `ShipRef.gravity()` is the gravity actually acting on a ship (VMod's per-ship vector, else the dimension's), `Ships.shipGravity(level)` a dimension's including VLib's correction, and `Ships.dimensionGravity(level)` now reads zero in VS Genesis's space (Genesis zeroes it on VS's physics world, not in VS's table). All in m/s²; mass × gravity is the weight. Moved from Gravity Unbound's `ShipGravity`.
+- **`GravityProvider`** has three new default methods: `ownsGravity(entity)`, `strengthModifierId()` and `ambientStrength(level, pos)`. Gravity Unbound implements them.
+- A mod that calls the new methods needs `camafy_version_range=[0.1.7,0.2)`.
 
 ## New in 0.1.6
 

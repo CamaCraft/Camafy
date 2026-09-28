@@ -67,6 +67,9 @@ public interface VsBackend {
     @Nullable
     Vec3 dimensionGravity(Level level);
 
+    /** Gravity on a ship with none of its own in this dimension, m/s², world axes. */
+    Vec3 shipGravity(Level level);
+
     // ---- one ship --------------------------------------------------------------------------
 
     boolean exists(ShipRef ship);
@@ -96,6 +99,10 @@ public interface VsBackend {
 
     /** VS's static flag on the server; false on the client or when unresolved. */
     boolean isStatic(ShipRef ship);
+
+    /** Gravity acting on this ship, m/s², world axes; null when unresolved. */
+    @Nullable
+    Vec3 gravity(ShipRef ship);
 
     @Nullable
     AABB worldBounds(ShipRef ship);

@@ -632,6 +632,27 @@ public final class ShipRef {
         }
     }
 
+    /**
+     * The gravity acting on this ship, m/s² along world axes: VMod's own vector for the ship
+     * when a player set one, else {@link Ships#shipGravity} for its dimension (VS's parameters,
+     * zero in VS Genesis's space, VLib's correction). Mass times this is the ship's weight;
+     * {@code (0, -10, 0)} with VS's defaults. Null when unresolved. VMod's per-ship vector is
+     * only known on the server.
+     *
+     * @since 0.1.7
+     */
+    @Nullable
+    public Vec3 gravity() {
+        VsBackend b = backend();
+        if (b == null) return null;
+        try {
+            return b.gravity(this);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.CORE, t);
+            return null;
+        }
+    }
+
     // ---- snapshot ----------------------------------------------------------------------------
 
     /**

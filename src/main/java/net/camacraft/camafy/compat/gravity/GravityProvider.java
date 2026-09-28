@@ -2,7 +2,11 @@ package net.camacraft.camafy.compat.gravity;
 
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
 
 /**
  * What a gravity mod tells Camafy, implemented BY the gravity mod (Gravity Unbound's
@@ -48,8 +52,48 @@ public interface GravityProvider {
      */
     Vec3 pullDirection(Entity entity);
 
-    /** Gravity as a multiple of vanilla's 0.08 blocks per tick squared; 1.0 is ordinary gravity. */
+    /**
+     * The provider's own gravity as a multiple of vanilla's 0.08 blocks per tick squared; 1.0 is
+     * ordinary gravity. Only what this mod applies: {@link Gravity#strength} combines it with
+     * the other sources (the Forge attribute, Ad Astra, the no-gravity flag).
+     */
     double strength(Entity entity);
+
+    /**
+     * Whether the provider drives this entity's gravity in full right now, replacing every other
+     * source: then {@link #strength} is the entity's whole gravity, and Camafy doesn't combine it
+     * with the no-gravity flag, the Forge attribute or Ad Astra. Gravity Unbound: inside a field,
+     * where it pulls even no-gravity entities (VS Genesis's space) and vetoes Ad Astra's own
+     * gravity. False by default.
+     *
+     * @since 0.1.7
+     */
+    default boolean ownsGravity(Entity entity) {
+        return false;
+    }
+
+    /**
+     * The id of the {@code forge:entity_gravity} attribute modifier through which the provider
+     * applies {@link #strength} to living entities, or null if it uses none. Camafy leaves that
+     * modifier out when it reads the attribute, so the provider's strength isn't counted twice.
+     *
+     * @since 0.1.7
+     */
+    @Nullable
+    default UUID strengthModifierId() {
+        return null;
+    }
+
+    /**
+     * The provider's gravity strength for things at this position that have no entity (a rope
+     * span, a particle), as a multiple of vanilla's: its per-dimension setting, say. 1.0 by
+     * default. Only the provider's own share; {@link Gravity#ambientStrength} adds the rest.
+     *
+     * @since 0.1.7
+     */
+    default double ambientStrength(Level level, Vec3 pos) {
+        return 1.0;
+    }
 
     /** The cardinal the {@link FrameKind#PHYSICS} frame pulls toward; {@link Direction#DOWN} by default. */
     Direction cardinalDown(Entity entity);

@@ -1,22 +1,34 @@
 package net.camacraft.camafy.compat.gravity;
 
 import net.camacraft.camafy.Camafy;
+import net.camacraft.camafy.util.math.Units;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Which way is down, for any entity, whether or not a gravity mod is installed.
  *
- * <p>Without a provider every method answers for vanilla gravity (world frame, pull straight
- * down, strength 1, vectors passed through unchanged), so a mod can route all its gravity
- * questions through here unconditionally. A gravity mod supplies the real answers by calling
+ * <p>Without a provider every frame question answers for the world (world frame, pull straight
+ * down, vectors passed through unchanged), so a mod can route all its gravity questions through
+ * here unconditionally. A gravity mod supplies the real frames by calling
  * {@link #registerProvider} from its constructor; see {@link GravityProvider} for why the
  * dependency points that way.
+ *
+ * <p>How STRONG gravity is comes from more than the provider: {@link #strength} also reads the
+ * Forge gravity attribute, the no-gravity flag (VS Genesis's space) and Ad Astra's planets, so
+ * it is 0 in zero gravity with or without a provider. Direction and strength are separate
+ * questions: a zero-gravity dimension keeps the world frame ({@link #isDefault} true) with
+ * strength 0. Multiply anything that stands for gravity (a fall, a weight, grip, a rope's sag)
+ * by {@link #strength}, or use {@link #acceleration} / {@link #accelerationMps2}.
  *
  * <p>A provider that throws is switched off: the first exception is logged with its stack
  * trace and every later call gets the vanilla answer for the rest of the session, so a broken
@@ -30,6 +42,11 @@ import java.util.Objects;
  */
 public final class Gravity {
     private static final Vec3 WORLD_DOWN = new Vec3(0, -1, 0);
+
+    /** Vanilla gravity for living entities, blocks per tick squared; {@link #acceleration} is this times {@link #strength}. */
+    public static final double VANILLA_ACCEL = GravitySources.VANILLA_ACCEL;
+    /** {@link #isWeightless} below this {@link #strength}. */
+    public static final double WEIGHTLESS_BELOW = 1.0E-3;
 
     @Nullable
     private static volatile GravityProvider provider;
@@ -96,7 +113,9 @@ public final class Gravity {
     /**
      * Whether the entity's frame of this kind is exactly the world's. Pick the kind by what is
      * about to happen: MOVEMENT before converting velocities or asking "which way is up",
-     * RENDER before touching a camera or model, PHYSICS for block-collision boxes.
+     * RENDER before touching a camera or model, PHYSICS for block-collision boxes. About the
+     * direction only: an entity in zero gravity has a default frame. Use {@link #isNormal} for
+     * "vanilla gravity in every respect".
      */
     public static boolean isDefault(Entity entity, FrameKind kind) {
         GravityProvider p = provider;
@@ -138,11 +157,69 @@ public final class Gravity {
     }
 
     /**
-     * Gravity strength as a multiple of vanilla's; exactly 1.0 by default, so callers can
-     * multiply unconditionally. Not gated on the frame: a core straight overhead leaves the
-     * frame upright and the strength changed. A non-finite answer reads as 1.0.
+     * The gravity actually pulling this entity, as a multiple of vanilla's (0.08 blocks per tick
+     * squared for living entities): exactly 1.0 under plain vanilla gravity, so callers can
+     * multiply unconditionally, and 0 in zero gravity. Never negative.
+     *
+     * <p>Since 0.1.7 this combines every source, not just the gravity mod's (that is
+     * {@link #providerStrength}):
+     * <ul>
+     * <li>the provider's strength (Gravity Unbound's fields, potions, per-dimension setting);</li>
+     * <li>the entity's {@code forge:entity_gravity} attribute next to its default (how other
+     *     low-gravity mods do it), leaving out the provider's own modifier and vanilla's slow
+     *     falling, which brakes a descent rather than lightening anything;</li>
+     * <li>0 for an entity flagged no-gravity (VS Genesis's space dimensions flag every entity;
+     *     vanilla also flags bees, parrots and allays while they fly, and they read 0 then: use
+     *     {@link #ambientStrength(Entity)} for the gravity of the place instead);</li>
+     * <li>Ad Astra's planet or orbit gravity, applied the way Ad Astra applies it: it lifts by
+     *     {@code 1 - fraction} of vanilla gravity, and floats a living entity outright at 5% of
+     *     Earth's or less.</li>
+     * </ul>
+     * While the provider {@linkplain GravityProvider#ownsGravity owns} the entity's gravity (a
+     * Gravity Unbound field), its strength alone is the answer. Ad Astra's correction reaches
+     * only some entity types (see {@link GravitySources}); its fraction is still reported for
+     * the others, since a mod scripting their motion should follow the planet.
+     *
+     * <p>Not gated on the frame: a core straight overhead leaves the frame upright and the
+     * strength changed; a zero-gravity dimension leaves the frame at world up and the strength
+     * at 0. So {@link #isDefault} says nothing about strength; {@link #isNormal} checks both.
+     * Cost: the provider's lookup, one attribute read and, with Ad Astra, its gravity query.
      */
     public static double strength(Entity entity) {
+        if (entity == null) return 1.0;
+        GravityProvider p = provider;
+        double own = 1.0;
+        UUID modifier = null;
+        if (p != null) {
+            try {
+                own = p.strength(entity);
+                if (!Double.isFinite(own)) own = 1.0;
+                if (p.ownsGravity(entity)) return Math.max(0.0, own);
+                modifier = p.strengthModifierId();
+            } catch (Throwable t) {
+                fail(p, "reading the gravity strength", t);
+                own = 1.0;
+                modifier = null;
+            }
+        }
+        if (entity.isNoGravity()) return 0.0;
+        double strength = own * GravitySources.attributeRatio(entity, modifier);
+        float planet = GravitySources.adAstraFraction(entity);
+        if (planet != 1.0F) {
+            if (planet <= GravitySources.AD_ASTRA_ZERO_G && entity instanceof LivingEntity) return 0.0;
+            strength -= 1.0 - planet;
+        }
+        return strength > 0.0 ? strength : 0.0;
+    }
+
+    /**
+     * The gravity mod's own strength for the entity, as a multiple of vanilla's: 1.0 without
+     * one. Before 0.1.7 this was what {@link #strength} returned; use it only where the other
+     * sources are already accounted for. A non-finite answer reads as 1.0.
+     *
+     * @since 0.1.7
+     */
+    public static double providerStrength(Entity entity) {
         GravityProvider p = provider;
         if (p == null || entity == null) return 1.0;
         try {
@@ -152,6 +229,132 @@ public final class Gravity {
             fail(p, "reading the gravity strength", t);
             return 1.0;
         }
+    }
+
+    /**
+     * The entity's gravity as a world vector in blocks per tick squared: the
+     * {@linkplain #pullDirection pull} times {@link #VANILLA_ACCEL} times {@link #strength}.
+     * {@code (0, -0.08, 0)} under vanilla gravity, zero in zero gravity. What moves it.
+     *
+     * @since 0.1.7
+     */
+    public static Vec3 acceleration(Entity entity) {
+        double strength = strength(entity);
+        if (strength == 0.0) return Vec3.ZERO;
+        return pullDirection(entity).scale(VANILLA_ACCEL * strength);
+    }
+
+    /**
+     * The entity's gravity as a world vector in m/s² on the weight scale: 1 g is
+     * {@link Units#STANDARD_GRAVITY} (9.81), along the pull. {@code (0, -9.81, 0)} under vanilla
+     * gravity, zero in space. For weights, grip and felt acceleration; mass times this is the
+     * entity's weight in newtons. (Minecraft's falls are 0.08 blocks per tick squared, 32 m/s²,
+     * but the weight system and Full Stop treat ordinary gravity as one real g; use
+     * {@link #acceleration} for motion.)
+     *
+     * @since 0.1.7
+     */
+    public static Vec3 accelerationMps2(Entity entity) {
+        double strength = strength(entity);
+        if (strength == 0.0) return Vec3.ZERO;
+        return pullDirection(entity).scale(Units.STANDARD_GRAVITY * strength);
+    }
+
+    /**
+     * Speed (blocks per tick, along the entity's {@code deltaMovement} y) that another mod adds to
+     * this living entity at the start of its move this tick to lower its gravity: Ad Astra on a
+     * planet lifts by {@code 0.08 × (1 - fraction)} before the move rather than weakening the
+     * pull. A mod that writes an entity's whole velocity each tick and applies gravity itself
+     * from {@link #strength} (a grapple swing, a wall cling) subtracts this from what it writes,
+     * or the planet's low gravity counts twice and the entity creeps upward. 0 without Ad Astra
+     * and in every case where it doesn't lift (orbit, water, gliding, slow falling, flight,
+     * Gravity Unbound's fields).
+     *
+     * @since 0.1.7
+     */
+    public static double preMoveLift(Entity entity) {
+        return entity == null ? 0.0 : GravitySources.adAstraLift(entity);
+    }
+
+    /**
+     * Whether nothing pulls the entity: {@link #strength} below {@link #WEIGHTLESS_BELOW}. True in
+     * VS Genesis's space, an Ad Astra orbit, a Gravity Unbound zero-strength field, or for any
+     * entity flagged no-gravity.
+     *
+     * @since 0.1.7
+     */
+    public static boolean isWeightless(Entity entity) {
+        return strength(entity) < WEIGHTLESS_BELOW;
+    }
+
+    /**
+     * Whether the entity has plain vanilla gravity in every respect: its MOVEMENT frame is the
+     * world's and its {@link #strength} is exactly 1. The fast path for mods that skip all
+     * gravity handling otherwise; {@link #isDefault} alone misses low and zero gravity.
+     *
+     * @since 0.1.7
+     */
+    public static boolean isNormal(Entity entity) {
+        return isDefault(entity, FrameKind.MOVEMENT) && strength(entity) == 1.0;
+    }
+
+    /**
+     * The gravity of the entity's surroundings, as a multiple of vanilla's: {@link #strength}
+     * without the entity's own no-gravity flag or gravity attribute. The provider's strength
+     * (Gravity Unbound's fields reach it), 0 in VS Genesis's space dimensions, and Ad Astra's
+     * planet or orbit gravity where it stands (smoothly, without Ad Astra's float-outright
+     * threshold). For what hangs off or leaves the entity (a rope tied to it, a dropped item,
+     * a fish it tosses) and for entities vanilla flags no-gravity for its own reasons (a flying
+     * bee, parrot or allay reads 0 from {@link #strength} but hangs a rope like anything else).
+     *
+     * @since 0.1.7
+     */
+    public static double ambientStrength(Entity entity) {
+        if (entity == null) return 1.0;
+        double strength = 1.0;
+        GravityProvider p = provider;
+        if (p != null) {
+            try {
+                strength = p.strength(entity);
+                if (!Double.isFinite(strength)) strength = 1.0;
+                if (p.ownsGravity(entity)) return Math.max(0.0, strength);
+            } catch (Throwable t) {
+                fail(p, "reading the gravity strength", t);
+                strength = 1.0;
+            }
+        }
+        if (GravitySources.isGenesisSpace(entity.level())) return 0.0;
+        float planet = GravitySources.adAstraFraction(entity);
+        if (planet != 1.0F) strength -= 1.0 - planet;
+        return strength > 0.0 ? strength : 0.0;
+    }
+
+    /**
+     * Gravity at a place, for things there that have no entity of their own (a rope span, a
+     * knot, a particle), as a multiple of vanilla's: 1.0 normally, 0 in VS Genesis's space
+     * dimensions and Ad Astra's orbits, Ad Astra's planet gravity (its Gravity Normalizer
+     * included on the server) and the gravity mod's per-dimension setting otherwise. Its
+     * direction is world down: fields that turn gravity act on entities, not on places.
+     *
+     * @since 0.1.7
+     */
+    public static double ambientStrength(Level level, Vec3 pos) {
+        if (level == null || pos == null) return 1.0;
+        if (GravitySources.isGenesisSpace(level)) return 0.0;
+        double strength = 1.0;
+        GravityProvider p = provider;
+        if (p != null) {
+            try {
+                strength = p.ambientStrength(level, pos);
+                if (!Double.isFinite(strength)) strength = 1.0;
+            } catch (Throwable t) {
+                fail(p, "reading the ambient gravity", t);
+                strength = 1.0;
+            }
+        }
+        float planet = GravitySources.adAstraFraction(level, BlockPos.containing(pos));
+        if (planet != 1.0F) strength -= 1.0 - planet;
+        return strength > 0.0 ? strength : 0.0;
     }
 
     /** The cardinal the PHYSICS frame pulls toward (block collision, debug readouts); DOWN by default. */

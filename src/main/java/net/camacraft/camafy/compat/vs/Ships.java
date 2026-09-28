@@ -352,9 +352,12 @@ public final class Ships {
     }
 
     /**
-     * The gravity VS applies to ships in this level's dimension, m/s² along world axes (VS's
-     * per-dimension parameters, or its default of (0, -10, 0)). Null without VS. Authoritative
-     * on the server; other mods (VMod, Genesis) may still override it per ship.
+     * The gravity VS's physics world applies to ships in this level's dimension, m/s² along
+     * world axes: VS's per-dimension parameters (or its default of (0, -10, 0)), and zero in VS
+     * Genesis's space dimensions, which Genesis zeroes on the physics world directly (since
+     * 0.1.7; before, this read VS's table, which still says -10 there). Null without VS. Other
+     * mods may still change it per dimension (VLib) or per ship (VMod): {@link #shipGravity}
+     * and {@link ShipRef#gravity} include those.
      */
     @Nullable
     public static Vec3 dimensionGravity(Level level) {
@@ -363,6 +366,27 @@ public final class Ships {
         if (b == null) return null;
         try {
             return b.dimensionGravity(level);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.EXTRAS, t);
+            return null;
+        }
+    }
+
+    /**
+     * The gravity a ship without gravity of its own feels in this dimension, m/s² along world
+     * axes: {@link #dimensionGravity} plus VLib's per-dimension correction. Zero in VS Genesis's
+     * space. Null without VS. For one ship (VMod gives ships their own), use
+     * {@link ShipRef#gravity}.
+     *
+     * @since 0.1.7
+     */
+    @Nullable
+    public static Vec3 shipGravity(Level level) {
+        Objects.requireNonNull(level, "level");
+        VsBackend b = VsSupport.ready(VsSupport.EXTRAS);
+        if (b == null) return null;
+        try {
+            return b.shipGravity(level);
         } catch (Throwable t) {
             VsSupport.fail(VsSupport.EXTRAS, t);
             return null;
