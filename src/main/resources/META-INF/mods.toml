@@ -9,9 +9,9 @@ version="${mod_version}"
 displayName="${mod_name}"
 authors="${mod_authors}"
 description='''${mod_description}'''
-# Camafy is a library with no content and no network channel of its own, so it can sit on
-# the client only, the server only, or both. Server-only mods (Game Start, Lively Lighting)
-# rely on vanilla clients being able to join.
+# Camafy is a library with no content, so it can sit on the client only, the server only, or
+# both. Its one network channel (camafy:weather) is optional on both sides: server-only mods
+# (Game Start, Lively Lighting) rely on vanilla clients being able to join.
 displayTest="IGNORE_ALL_VERSION"
 
 [[dependencies.${mod_id}]]

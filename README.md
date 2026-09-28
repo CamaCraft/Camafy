@@ -1,6 +1,6 @@
 # Camafy
 
-The shared library behind Camawama's mods (Forge 1.20.1). It adds no blocks, items or other content, and it has no network channel of its own. It only holds the code every mod used to carry its own copy of. A bug fixed here is fixed in every mod that uses it.
+The shared library behind Camawama's mods (Forge 1.20.1). It adds no blocks, items or other content, and its one network channel carries local weather. It only holds the code every mod used to carry its own copy of. A bug fixed here is fixed in every mod that uses it.
 
 - **Mod id:** `camafy` · **Package:** `net.camacraft.camafy` · **Licence:** GPL-3.0 (see `LICENSE`)
 - **Needs:** Minecraft 1.20.1, Forge 47.4+. Valkyrien Skies 2.4.11+ is optional; the ship utilities fall back to plain-world behaviour without it.
@@ -39,8 +39,8 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 ## Ground rules (the build enforces the first two)
 
 - Only `compat/vs/impl/` may reference Valkyrien Skies classes. The `checkIsolation` task fails the build otherwise.
-- Nothing under `util/` may reference client classes, because some of it runs on dedicated servers.
-- Camafy's mixins (`camafy.mixins.json`, package `mixin`) are client-only and few: they exist only where no event can do the job. The config is not `required`, so a moved target is logged, not fatal.
+- Nothing under `util/` or `weather/` may reference client classes, because they run on dedicated servers (the weather's client half is `client/weather`).
+- Camafy's mixins (`camafy.mixins.json`, package `mixin`) are few: they exist only where no event can do the job. Most are client-only; the weather ones in `mixin/weather` also run on servers (vanilla's weather getters have no event). The config is not `required`, so a moved target is logged, not fatal.
 - Client-only code lives under `client/` and is only reached from client-side code.
 - Code joins Camafy when a second mod needs it, or when it fixes a bug that exists in two or more copies.
 - Versioning is SemVer. While Camafy is 0.x, a minor bump (0.1 → 0.2) may break the API, so consumers declare `[0.1.0,0.2)`.
@@ -49,7 +49,7 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 
 | Package | What it's for | Replaces |
 |---|---|---|
-| `network` | `CamafyChannel` registers every message with the direction it may travel, and its send helpers are named for exactly who receives. Also `Packets` (main-thread handling and the handled flag), `NetValidate` (NaN-safe clamping of client input) and `Codecs`. | Nine hand-rolled channels; missing-direction and NaN bugs |
+| `network` | `CamafyChannel` registers every message with the direction it may travel, and its send helpers are named for exactly who receives (`createOptional` for a channel neither side must have). Also `Packets` (main-thread handling and the handled flag), `NetValidate` (NaN-safe clamping of client input) and `Codecs`. | Nine hand-rolled channels; missing-direction and NaN bugs |
 | `config` | `ConfigUtil` (safe reads before load), `IdMatcher` (ids, `#tags`, wildcards, `/regex/`), `KeyValueList` (`id=value`), `ConfigMigrator` (moves stale defaults forward). | WallJump BlockListMatcher, WeightRS parseMap, Nice Catch ConfigMigrations |
 | `data` | `SavedDataUtil`, `NbtCodecs`, `PlayerSessions` (per-player state cleared on logout and server stop). | Session maps in Better Toss / Nice Catch |
 | `compat` | `ModPresence` (safe at mixin time), `SoftDep` (optional integrations that disable themselves on failure instead of crashing). | About 25 reflection bridges |
@@ -68,6 +68,8 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 | `client.render` | `GuiEntityRender`: whether an entity is being drawn as a GUI portrait (the inventory paper doll and every screen using `InventoryScreen.renderEntityInInventory`). Camafy keeps portraits of entities seated on Valkyrien Skies ships upright; mods that turn models in the world check it. | Gravity Unbound's GuiRenderState |
 | `client.anim` | `AnimatedFloat` (frame-rate-independent fades), `Blink`. | |
 | `physics` (ownership) | `PhysicsOwnership`: mods claim *aspects* of an entity's physics (IMPACT, G_FORCE, BOUNCE, CONTACT, BLOCKS, MOTION, ENVIRONMENT), either with a standing claim function or a timed per-entity claim. Full Stop checks the claims before acting, and movement mods check them to decide who writes a player's motion. Also `markDiscontinuity` (a move that isn't real velocity) and the `camafy:is_impact` damage tag (`ImpactTags`). | MKW↔Full Stop, Grapple Unbound↔WallJump, Space Events blasts |
+| `weather` | Local weather: weather types, cells in places (priority layering, drift, lifetimes), per-position queries (`Weathers.at`), vanilla's rain, thunder, snow, lightning and sleeping made local, the wind field (`Wind`), `Shelter`, natural spawning, `/weather` additions. See **Custom weather**. | |
+| `client.weather` | How weather looks and sounds: `WeatherRenderer` hooks (sky, clouds, light, fog, precipitation, particles, world rendering, overlay, post effect, ambient loop), `PrecipitationSheet`, `ShaderPacks`. | |
 | `minigame` | The contract between minigame mods (MKW's race) and a host (Game Start), and `MatchPolicies`: the host's rules (in a match? may X harm Y? may this block change?) for mods that act outside normal damage and break events. | MKW ↔ Game Start reflective bridge |
 
 ## Ship collisions on every VS backend
@@ -86,6 +88,87 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 A player seated on a Valkyrien Skies ship (a helm, a VS or Create seat) is drawn turned with the ship, which is right in the world. VS applies the same turn to the inventory paper doll, so on a tilted or turned ship the doll swung around and over the rest of the inventory. Camafy's client mixin puts the doll's pose back to vanilla's for GUI portraits only, and `GuiEntityRender.active()` tells other mods (Gravity Unbound's gravity poses) when a portrait is being drawn.
 
 The fix edits the pose matrices in place instead of popping and pushing (`client.render.PortraitPose`): other mods push their own poses at the same spot (Pehkui pushes two), and 0.1.3's pop/push undid Pehkui's copy instead of VS's transform whenever Pehkui's callback ran between VS's and Camafy's.
+
+## Custom weather
+
+Local weather in vanilla's style: a thunderstorm over one valley while the next is sunny, a sandstorm in the desert, a blizzard in the mountains. Camafy is the framework; the weathers come from a weather mod.
+
+**Model.** A `WeatherType` has *cells*: circles in the world (every height, or a band of heights) with an intensity (fade × strength × a smooth falloff across the outer part of the radius), a lifetime with fade-in and fade-out, and an optional drift (random, or with the wind). A dimension holds any number of them. They are saved with it, indexed on a 128-block grid (a position query reads one bucket), and sent to the players near them. Where cells overlap they are layered by priority: each one replaces what is below it (blended by its intensity), or adds to it for `overlay()` types, so the highest priority wins at full strength. Wherever no cell is, vanilla's global clear/rain/thunder cycle is the *background*. `Weathers.setBackgroundMode(BackgroundMode.OFF)` stops that cycle from starting weather on its own, so all natural weather comes from cells.
+
+**Vanilla follows the cells.** `isRainingAt(pos)` is answered for its position. Vanilla's position-less getters (`getRainLevel`, `getThunderLevel`, and through them `isRaining` and `isThundering`) are answered for the *weather context*:
+
+| Where | Context | So, locally |
+|---|---|---|
+| Server, ticking a chunk | its centre | lightning strikes only under thunder (lightning rods, skeleton traps), snow layers, ice and cauldrons follow the local weather, and mobs spawn in local thunder's dark |
+| Server, ticking an entity | its position | bees and foxes, trident channeling, and through `isRainingAt`: `isInRain`, riptide, endermen, fire on entities, fishing bites, farmland |
+| Server, scheduled block tick | the block | fire burns out in local rain |
+| Server, nothing ticking (vanilla's weather cycle, sleeping, login packets, other mods' level-wide checks) | none: the **background** | ask `Weathers.at(level, pos)`, or wrap vanilla calls in `Weathers.withContext(level, pos, …)` |
+| Client | the camera | sky, clouds, fog colour, lightmap and sun/moon/stars darken by the cell's *sky darkening* (so rain can fall under a blue sky), shader packs' `rainStrength`, and any mod asking the client "is it raining?" |
+
+Vanilla's rain and snow sheet, splashes and rain sounds are drawn per position whenever a cell is within reach of them. That uses vanilla's textures and snow in cold biomes, and cells fade out across their edges. Elsewhere vanilla's own code runs untouched. A `Precipitation.SNOW` cell (a blizzard) also settles snow and freezes water in biomes too warm for vanilla snow, at vanilla's rate and by vanilla's rules. **Sleeping:** where a cell covers the bed, the bed's own weather decides whether it is dark enough to sleep (vanilla's `isDay` sum with the local rain and thunder). Sleeping through the night resets the background as vanilla does, and ends the cells covering a sleeper whose type is `clearedBySleep` (by default the ones that rain or thunder). Storms nobody slept under carry on.
+
+**Registering a weather (both sides, mod construction or common setup):**
+```java
+public static final WeatherType BLIZZARD = Weathers.register(WeatherType.builder(id("blizzard"))
+        .rain(1).precipitation(Precipitation.SNOW)          // counts as rain; snow falls and settles
+        .skyDarkening(1.5F)                                   // 0 none, 1 like rain, 2 like a thunderstorm
+        .priority(10)                                         // wins where it overlaps lower priorities
+        .radius(96, 192).falloff(0.3F).duration(6000, 12000).fade(300, 400)
+        .drift(3, 8, WeatherType.Drift.WITH_WIND)             // m/s
+        .wind(CellWind.vortex(14, 3))                         // adds to Wind.at inside the cell
+        .windEffects(WindEffects.vanillaDrag())               // pushes arrows, items, boats, players
+        .entityEffect(LivingEntity.class, 20, (level, entity, cell, intensity) -> {
+            if (Shelter.isExposed(entity)) entity.setTicksFrozen(entity.getTicksFrozen() + (int) (40 * intensity));
+        })
+        .spawns(SpawnRules.builder().perDay(1.5).biomes(BiomeTags.IS_MOUNTAIN).surfaceHeight(90, 320).build())
+        .build());
+```
+**Its look (client only, e.g. `FMLClientSetupEvent`):**
+```java
+ClientWeathers.register(BLIZZARD.id(), new WeatherRenderer() {
+    public void fog(WeatherView view, ViewportEvent.RenderFog event) {
+        event.setFarPlaneDistance(Mth.lerp(view.intensity(), event.getFarPlaneDistance(), 20F));   // denser toward the core
+    }
+    public Vec3 skyColor(WeatherView view, Vec3 color) { return color.lerp(new Vec3(0.85, 0.9, 1.0), view.intensity() * 0.5); }
+    public AmbientSound ambientSound() { return new AmbientSound(MySounds.BLIZZARD_WIND.get(), 0.9F, 1F, 128); }   // heard 128 blocks out
+});
+```
+Every `WeatherRenderer` hook defaults to nothing. *At the camera* (called while inside a cell, with its intensity there): `skyColor`, `cloudColor`, `skyBrightness` (the lightmap), `fogColor`, `fog`, `renderOverlay`, `renderPostEffect` (heat haze; never called while a shader pack is on). *Near the camera* (cells within `range()`): `renderPrecipitation` (inside vanilla's weather pass; `PrecipitationSheet` draws a vanilla-style sheet with your texture), `tickPrecipitation` (with vanilla's rain particles), `renderLevelStage` (every `RenderLevelStageEvent` stage: mirages, distant rain curtains), `clientTick`, `ambientSound`. Set `replacesVanillaPrecipitation()` when the type draws its own precipitation (hail): vanilla's rain then fades out across the cell's edge.
+
+**Queries (both sides):** `Weathers.at(level, pos)` returns a `LocalWeather`: the background, the cells there with their intensities, the rain and thunder levels, what falls, `isRaining` / `isThundering` / `isSnowing`, whether the spot is out under the sky, and the wind. There is also `Weathers.intensity(level, pos, type)`, `rainLevelAt`, `isThunderingAt`, `isSnowingAt`, `cells`, `cellsNear`, `withContext` and `withoutContext`. On the server: `spawn(level, CellSpec.of(type).at(x, z).radius(r).duration(t))`, `endAll`, `endAt`, `serverCells`, and each `ServerWeatherCell`'s controls (`end`, `moveTo`, `setVelocity`, `setStrength`, `data()`). Events on the Forge bus: `WeatherEvent.CellStart` (cancelable), `CellEnd`, `BackgroundChange`.
+
+**Wind.** `Wind.at(level, pos)` is the wind in m/s: the base wind plus every cell's `CellWind` there (`uniform`, `alongDrift`, `outflow`, `vortex`, or your own function). A weather mod sets the base wind with `Wind.setBaseProvider((level, x, y, z) -> …)`. Camafy doesn't sync it, so compute it from what both sides know: the dimension, the position, game time and day time. Full Stop, Better Toss, Nice Catch or a boat mod can read `Wind.at` directly. `Wind.perTick` converts to blocks per tick.
+
+**Shelter.** `Shelter.isExposed(entity)` and `isExposed(level, pos)` test vanilla's rain rule: nothing motion-blocking overhead, so leaves and glass shelter. They also count a Valkyrien Skies ship hull above (a box test, then one ray only when a ship is overhead). They never load a chunk.
+
+**Natural spawning.** Every 200 ticks, with `doWeatherCycle` on, each 512-block region with a player rolls each type with `SpawnRules`: `perDay` cells per in-game day per region, however many players are in it. The centre is placed `distance` blocks from a player in a loaded chunk, and must pass the dimension, biome, surface-height and `when` rules, `maxPerDimension` and `minSpacing`. With `doWeatherCycle` off nothing spawns, and cells neither age nor drift (they do finish fading in or out).
+
+**Commands** extend vanilla's `/weather`, at the same op level 2:
+```
+/weather clear|rain|thunder [duration]       vanilla, unchanged: the background weather
+/weather <type> [duration] [pos] [radius]     start a cell (default: at you, the type's own size and life); a bare path works when unique
+/weather here                                 the weather at your position (background, cells, levels, wind, shelter)
+/weather list                                 this dimension's cells, nearest first
+/weather clear here | all [type]              end the cells at your position, or all of them (of a type)
+```
+`/weather clear` with or without a duration only clears the background; cells keep going.
+
+**Shader packs (Oculus/Iris).** Checked against Oculus 1.20.1's source.
+- Will show: Oculus's `rainStrength` uniform is `level.getRainLevel(tickDelta)`, which Camafy answers for the camera, so local rain gives wet surfaces and puddles. Oculus switches to its weather phase inside `renderSnowAndRain`, right after the dimension's own weather renderer, and ends it at the method's return. Camafy draws the per-position rain and snow, and every `renderPrecipitation`, inside that phase without cancelling anything, so packs draw them with their `gbuffers_weather` program, like vanilla rain.
+- Won't show: `renderPostEffect` is skipped while a pack is on.
+- May or may not show: fog distance and the sky, fog and cloud colours reach a pack only through vanilla's uniforms, and many packs draw their own sky and fog.
+
+**Next to other mods.**
+- **Space Events:** its sky events fade with the rain level at the camera, so they fade under a local storm and show next to it. Its server-side conditions (`raining`, `not_raining`) and its eclipses' weather clearing act on the background only: an eclipse clears global rain but not cells.
+- **Backported Clouds:** reads `ClientLevel.getCloudColor`, so its clouds darken with the local sky darkening and take `cloudColor` tints.
+- **Serene Seasons and other biome-precipitation changes:** apply outside cells and under `BIOME` cells, but not inside cells that force what falls.
+- **Mods that ask the server `level.isRaining()` with nothing being ticked:** they get the background. Point them at `Weathers.at`.
+
+A dev-only example (two local weathers side by side, `dev_sandstorm` and `dev_storm`) and the gametests live in `src/weatherTest`, which is compiled in only with `-PweatherTests` (publishing is refused while the flag is on): `gradlew runGameTestServer -PweatherTests`, or `gradlew runClient -PweatherTests` and then `/weather dev_storm`.
+
+## New in 0.1.9
+
+Local weather (see **Custom weather**): the `weather` and `client.weather` packages, the `camafy:weather` network channel (optional on both sides, so vanilla clients and servers without Camafy still connect), `CamafyChannel.createOptional`, and the `/weather` additions. Common mixins make vanilla's weather getters local (`mixin/weather`: `Level`, `ServerLevel`, `NaturalSpawner`), and client mixins do the same for the sky, fog, light, clouds and rain rendering. With no weather type registered and no cell started, nothing changes: every hook returns vanilla's value after a null check. A mod that uses the weather API needs `camafy_version_range=[0.1.9,0.2)`.
 
 ## New in 0.1.7
 
