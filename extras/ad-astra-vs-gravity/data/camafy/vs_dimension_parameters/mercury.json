@@ -1,0 +1,7 @@
+{
+  "dimensionId": "minecraft:dimension:ad_astra:mercury",
+  "maxYPos": 962,
+  "seaLevel": 62,
+  "gravity": [0.0, -3.7728, 0.0],
+  "priority": -1
+}

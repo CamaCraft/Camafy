@@ -70,6 +70,20 @@ public interface VsBackend {
     /** Gravity on a ship with none of its own in this dimension, m/s², world axes. */
     Vec3 shipGravity(Level level);
 
+    /**
+     * Server start, before the levels exist: gives VS's dimensions Ad Astra's gravity (see
+     * {@code impl.AdAstraShipGravity}). Returns the line to log, or null.
+     */
+    @Nullable
+    String syncAdAstraGravity(MinecraftServer server);
+
+    /** After a datapack reload: puts the synced entries back. Returns a line to log, or null. */
+    @Nullable
+    String resyncAdAstraGravity();
+
+    /** Server stopped: forgets the synced entries. */
+    void clearAdAstraGravity();
+
     // ---- one ship --------------------------------------------------------------------------
 
     boolean exists(ShipRef ship);

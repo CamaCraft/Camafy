@@ -1,8 +1,10 @@
 package net.camacraft.camafy.compat.vs;
 
+import net.camacraft.camafy.CamafyConfig;
 import net.camacraft.camafy.compat.ModPresence;
 import net.camacraft.camafy.weight.WeightSources;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
@@ -26,6 +28,12 @@ public final class CamafyVs {
         MinecraftForge.EVENT_BUS.addListener(ShipCollisions::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(ShipCollisions::onServerAboutToStart);
         MinecraftForge.EVENT_BUS.addListener(ShipCollisions::onServerStopped);
+        // Ad Astra's gravity for ships: VS reads its dimension table while the levels are built,
+        // just after ServerAboutToStart. LOWEST, so an entry any other mod adds then is kept.
+        CamafyConfig.register(context); // camafy-common.toml, whose one setting is this
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, ShipGravitySync::onServerAboutToStart);
+        MinecraftForge.EVENT_BUS.addListener(ShipGravitySync::onDatapackSync);
+        MinecraftForge.EVENT_BUS.addListener(ShipGravitySync::onServerStopped);
     }
 
     private static void onCommonSetup(FMLCommonSetupEvent event) {

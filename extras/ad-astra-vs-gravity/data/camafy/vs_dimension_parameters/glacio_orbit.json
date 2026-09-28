@@ -1,0 +1,7 @@
+{
+  "dimensionId": "minecraft:dimension:ad_astra:glacio_orbit",
+  "maxYPos": 962,
+  "seaLevel": 62,
+  "gravity": [0.0, 0.0, 0.0],
+  "priority": -1
+}

@@ -3,6 +3,7 @@ package net.camacraft.camafy.compat.vs.impl;
 import net.camacraft.camafy.Camafy;
 import net.camacraft.camafy.compat.ModPresence;
 import net.camacraft.camafy.compat.gravity.GravitySources;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
@@ -13,6 +14,7 @@ import org.valkyrienskies.core.api.ships.Ship;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.Map;
 
 /**
  * The gravity Valkyrien Skies, and the mods layered on it in the user's pack, actually apply to
@@ -24,8 +26,9 @@ import java.lang.invoke.MethodType;
  *     physics world ({@code updateDimension} with a zero vector when the server starts),
  *     bypassing VS's parameter table, which still says (0, -10, 0) there;</li>
  * <li><b>VS</b>'s per-dimension parameters (datapack {@code vs_dimension_parameters}), else its
- *     default (0, -10, 0). Ad Astra ships none, so VS ships fall at 10 m/s² in its orbits
- *     unless a datapack says otherwise;</li>
+ *     default (0, -10, 0). Ad Astra ships none; since 0.1.8 Camafy adds Ad Astra's gravity for
+ *     its orbits and planets ({@link AdAstraShipGravity}), and on a dedicated server's client,
+ *     whose table is empty, mirrors that rule;</li>
  * </ol>
  * plus <b>VLib</b>'s per-ship listener, which lifts every ship by {@code (1 - multiplier) × 10}
  * m/s² where a dimension's settings ask it to. Moved here from Gravity Unbound's
@@ -35,9 +38,16 @@ import java.lang.invoke.MethodType;
 public final class ShipGravities {
     private ShipGravities() {}
 
-    /** The dimension's gravity on VS's physics world: its parameter table, or zero in VS Genesis's space. A fresh vector. */
+    /**
+     * The dimension's gravity on VS's physics world: its parameter table (Camafy's Ad Astra
+     * entries included), or zero in VS Genesis's space. A fresh vector.
+     */
     public static Vector3d dimension(Level level) {
         if (GravitySources.isGenesisSpace(level)) return new Vector3d();
+        if (level.isClientSide() && !VsTyped.hasParameters(level)) {
+            Vector3d mirrored = AdAstraShipGravity.clientMirror(level.dimension());
+            if (mirrored != null) return mirrored;
+        }
         return VsTyped.dimensionGravity(level);
     }
 
@@ -58,11 +68,14 @@ public final class ShipGravities {
     }
 
     /** VLib's dimension settings: a ship-gravity multiplier its physics listener applies as an upward force. */
-    private static final class VLib {
+    static final class VLib {
         @Nullable
         static final Object MANAGER;
         @Nullable
         static final MethodHandle SETTINGS_FOR;
+        /** {@code getModifiedDimensions()}: the dimensions with settings, by plain dimension id. */
+        @Nullable
+        static final MethodHandle MODIFIED;
         @Nullable
         static final MethodHandle GRAVITY;
         @Nullable
@@ -71,7 +84,7 @@ public final class ShipGravities {
 
         static {
             Object manager = null;
-            MethodHandle settingsFor = null, gravity = null, shouldApply = null;
+            MethodHandle settingsFor = null, modified = null, gravity = null, shouldApply = null;
             if (ModPresence.isLoaded("vlib")) {
                 try {
                     Class<?> managerClass = Class.forName("g_mungus.vlib.dimension.DimensionSettingsManager");
@@ -79,6 +92,7 @@ public final class ShipGravities {
                     MethodHandles.Lookup lookup = MethodHandles.publicLookup();
                     manager = managerClass.getField("INSTANCE").get(null);
                     settingsFor = lookup.findVirtual(managerClass, "getSettingsForLevel", MethodType.methodType(settings, String.class));
+                    modified = lookup.findVirtual(managerClass, "getModifiedDimensions", MethodType.methodType(Map.class));
                     gravity = lookup.findVirtual(settings, "getGravity", MethodType.methodType(double.class));
                     shouldApply = lookup.findVirtual(settings, "getShouldApplyGravity", MethodType.methodType(boolean.class));
                 } catch (Throwable t) {
@@ -88,8 +102,25 @@ public final class ShipGravities {
             }
             MANAGER = manager;
             SETTINGS_FOR = settingsFor;
+            MODIFIED = modified;
             GRAVITY = gravity;
             SHOULD_APPLY = shouldApply;
+        }
+
+        /**
+         * Whether VLib has settings for this dimension (its {@code vlib/dimension-settings}
+         * data: VS Genesis's space, Cosmos's planets); Camafy's Ad Astra sync leaves those alone.
+         */
+        static boolean manages(ResourceLocation dimension) {
+            if (MANAGER == null || failed) return false;
+            try {
+                Map<?, ?> modified = (Map<?, ?>) MODIFIED.invoke(MANAGER);
+                return modified != null && modified.containsKey(dimension.toString());
+            } catch (Throwable t) {
+                failed = true;
+                Camafy.LOGGER.error("Reading VLib's dimension settings failed; ship gravity ignores them for this session", t);
+                return false;
+            }
         }
 
         /** Adds the per-mass force VLib's listener gives every ship in this VS dimension. */

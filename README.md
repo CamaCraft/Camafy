@@ -14,7 +14,7 @@ The shared library behind Camawama's mods (Forge 1.20.1). It adds no blocks, ite
    ```
 2. In the mod's `gradle.properties`:
    ```properties
-   camafy_version=0.1.7
+   camafy_version=0.1.8
    camafy_version_range=[0.1.1,0.2)
    forge_version_range=[47.4,)
    ```
@@ -86,6 +86,24 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 A player seated on a Valkyrien Skies ship (a helm, a VS or Create seat) is drawn turned with the ship, which is right in the world. VS applies the same turn to the inventory paper doll, so on a tilted or turned ship the doll swung around and over the rest of the inventory. Camafy's client mixin puts the doll's pose back to vanilla's for GUI portraits only, and `GuiEntityRender.active()` tells other mods (Gravity Unbound's gravity poses) when a portrait is being drawn.
 
 The fix edits the pose matrices in place instead of popping and pushing (`client.render.PortraitPose`): other mods push their own poses at the same spot (Pehkui pushes two), and 0.1.3's pop/push undid Pehkui's copy instead of VS's transform whenever Pehkui's callback ran between VS's and Camafy's.
+
+## New in 0.1.8
+
+**Valkyrien Skies ships feel Ad Astra's gravity.** VS gives every dimension without a `vs_dimension_parameters` datapack entry Earth's gravity, (0, -10, 0) m/s² (VS's 10 = 1 g), and Ad Astra ships none, so ships fell at full Earth gravity in its orbits and on the Moon.
+
+- **When:** when the server starts. The datapacks are loaded by then and the levels aren't built yet.
+- **How:** Camafy adds an entry to VS's dimension table for every dimension in Ad Astra's planet data, addon planets included. VS then applies it the same way it applies a datapack entry. Each entry is `(0, -10 × g / 9.807, 0)`: every orbit 0, the Moon -1.654, Mars and Glacio -3.794, Mercury -3.773, Venus -9.045. VS's default sea level (62) and air height (962) are kept, so only gravity changes.
+- **Left alone:**
+  - a dimension that already has an entry from any datapack (VS's own for the overworld, which is Ad Astra's Earth);
+  - VS Genesis's space;
+  - dimensions VLib has settings for.
+- **Kept in sync:** the entries go back in after `/reload`, which gives VS a fresh table, while VS's physics keeps what it was given. They are removed when the server stops. So `Ships.dimensionGravity`, `Ships.shipGravity` and `ShipRef.gravity()` always read what VS applies. On a dedicated server's clients, whose table is empty, the same rule is mirrored.
+- **Log:** the server log lists what was set and what was left alone, once per start.
+- **Switch:** `valkyrienSkies.adAstraShipGravity` (default true) in the new `config/camafy-common.toml`. It takes effect at the next server start. Ad Astra's own `disableGravity` also turns the sync off.
+- **Without Camafy's sync:** a static datapack with the same entries for the built-in dimensions is in `extras/ad-astra-vs-gravity/`.
+- **Also new:** `GravitySources.adAstraDimensionFraction(dimension)` and `GravitySources.isGenesisSpace(dimension)`, which work before a level exists. In the typed tier: `VsTyped.dimensionId(ResourceKey)` and `VsTyped.hasParameters(level)`.
+- **Test:** `./gradlew runGameTestServer -PadAstra` puts Ad Astra next to VS on the dev runtime. It checks VS's table, then drops real ships in the overworld, Earth orbit and on the Moon, then checks the table after a `/reload`. Publishing is refused while the flag is on.
+- **Consumers:** no mod needs to change. Nothing in the API was removed.
 
 ## New in 0.1.7
 

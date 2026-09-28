@@ -23,6 +23,8 @@ final class VsSupport {
     static final SoftDep.Guard COLLISIONS = new SoftDep.Guard("Camafy's Valkyrien Skies ship collision events");
     /** Camafy's own collision detection for VS backends without collision events. */
     static final SoftDep.Guard COLLISION_FALLBACK = new SoftDep.Guard("Camafy's Valkyrien Skies ship collision fallback");
+    /** Ad Astra's gravity for VS ships (VS's parameter table). */
+    static final SoftDep.Guard SHIP_GRAVITY_SYNC = new SoftDep.Guard("Camafy's Ad Astra gravity for Valkyrien Skies ships");
 
     private VsSupport() {}
 

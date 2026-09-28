@@ -162,6 +162,23 @@ public final class VsBackendImpl implements VsBackend {
         return VsTyped.vec(ShipGravities.ambient(level));
     }
 
+    @Override
+    @Nullable
+    public String syncAdAstraGravity(MinecraftServer server) {
+        return AdAstraShipGravity.apply(server);
+    }
+
+    @Override
+    @Nullable
+    public String resyncAdAstraGravity() {
+        return AdAstraShipGravity.reapply();
+    }
+
+    @Override
+    public void clearAdAstraGravity() {
+        AdAstraShipGravity.clear();
+    }
+
     // ---- one ship --------------------------------------------------------------------------
 
     @Override
