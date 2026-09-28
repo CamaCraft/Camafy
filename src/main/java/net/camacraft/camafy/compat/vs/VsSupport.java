@@ -25,6 +25,8 @@ final class VsSupport {
     static final SoftDep.Guard COLLISION_FALLBACK = new SoftDep.Guard("Camafy's Valkyrien Skies ship collision fallback");
     /** Ad Astra's gravity for VS ships (VS's parameter table). */
     static final SoftDep.Guard SHIP_GRAVITY_SYNC = new SoftDep.Guard("Camafy's Ad Astra gravity for Valkyrien Skies ships");
+    /** Joints between ships (VS's joint classes live in its core's internal package). */
+    static final SoftDep.Guard JOINTS = new SoftDep.Guard("Camafy's Valkyrien Skies ship joints");
 
     private VsSupport() {}
 

@@ -28,6 +28,9 @@ public final class CamafyVs {
         MinecraftForge.EVENT_BUS.addListener(ShipCollisions::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(ShipCollisions::onServerAboutToStart);
         MinecraftForge.EVENT_BUS.addListener(ShipCollisions::onServerStopped);
+        // Ship joints: activations, tears and drops settled at the end of each server tick.
+        MinecraftForge.EVENT_BUS.addListener(ShipJoints::onServerTick);
+        MinecraftForge.EVENT_BUS.addListener(ShipJoints::onServerStopped);
         // Ad Astra's gravity for ships: VS reads its dimension table while the levels are built,
         // just after ServerAboutToStart. LOWEST, so an entry any other mod adds then is kept.
         CamafyConfig.register(context); // camafy-common.toml, whose one setting is this

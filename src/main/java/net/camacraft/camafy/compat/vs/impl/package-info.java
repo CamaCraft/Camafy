@@ -13,6 +13,8 @@
  *
  * <p>Linkage policy: VS core <em>api</em> types and the VS mod's public helpers only; nothing
  * from VS core's internal or impl packages is named, so VS updates that keep the api stable
- * can't break Camafy's linkage.
+ * can't break Camafy's linkage. One exception: VS 2.4.11 has joints only in core's
+ * {@code internal.joints} package (there is no api for them), so {@code ShipJointRegistry}
+ * names those, and only it; the facade guards it with a switch of its own.
  */
 package net.camacraft.camafy.compat.vs.impl;

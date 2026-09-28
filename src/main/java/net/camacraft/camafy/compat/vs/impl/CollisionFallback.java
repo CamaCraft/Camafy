@@ -218,7 +218,7 @@ final class CollisionFallback {
             Track prev = frame.track;
             if (!prev.hasFrame || !frame.hasBlocks) continue;
             STATS.frames++;
-            Vector3d g = gravity.computeIfAbsent(frame.level, VsTyped::dimensionGravity);
+            Vector3d g = gravity.computeIfAbsent(frame.level, ShipGravities::dimension);
             double loss = deceleration(prev, frame, g);
             if (loss < trigger) continue;
             STATS.triggers++;
