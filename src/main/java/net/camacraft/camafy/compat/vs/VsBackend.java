@@ -151,6 +151,8 @@ public interface VsBackend {
 
     void releaseRiding(Entity entity);
 
+    boolean letGo(Entity entity, long ifShipId, boolean keepMomentum);
+
     @Nullable
     ShipRef mountedTo(Entity entity);
 

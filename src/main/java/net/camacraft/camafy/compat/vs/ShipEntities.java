@@ -193,6 +193,43 @@ public final class ShipEntities {
         }
     }
 
+    /**
+     * Makes Valkyrien Skies stop carrying the entity with its ship now, rather than for up to
+     * 25 ticks after it last stood on the deck (the window VS keeps dragging jumpers and
+     * anything knocked off, turning them with a spinning ship all the while). On its next drag
+     * pass VS instead gives the entity, as velocity, the motion the ship gave it over the last
+     * tick, so it leaves with the deck's momentum and flies straight. Landing on a deck again
+     * registers it again as usual (and VS takes that deck's motion back out of its velocity).
+     * Call it on the side that simulates the entity: the server for mobs and items, the
+     * player's own client for a player.
+     *
+     * @return true if VS was carrying the entity and has let go
+     * @since 0.1.12
+     */
+    public static boolean letGo(Entity entity) {
+        return letGo(entity, ShipRef.NO_ID, true);
+    }
+
+    /**
+     * As {@link #letGo(Entity)}, but only if the ship carrying the entity is {@code ship}
+     * ({@link ShipRef#NO_ID}: any). {@code keepMomentum} false drops VS's hand-off: for a body
+     * whose new velocity was just set by whatever struck it (a hull hit), which the deck's
+     * motion must not be added to.
+     *
+     * @since 0.1.12
+     */
+    public static boolean letGo(Entity entity, long ship, boolean keepMomentum) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return false;
+        try {
+            return b.letGo(entity, ship, keepMomentum);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return false;
+        }
+    }
+
     /** The ship the entity's vehicle (seat) is mounted on, or null. */
     @Nullable
     public static ShipRef mountedTo(Entity entity) {

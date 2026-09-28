@@ -535,6 +535,25 @@ public final class Gravity {
     }
 
     /**
+     * Whether the gravity mod holds the entity in a field mounted on a Valkyrien Skies ship (Gravity
+     * Unbound's plating or core on a ship): it keeps VS carrying the entity with that ship itself,
+     * jumping or not, so a mod that would make VS let go of a rider leaving the deck leaves this one
+     * alone. False without a provider.
+     *
+     * @since 0.1.12
+     */
+    public static boolean ridesShipField(Entity entity) {
+        GravityProvider p = provider;
+        if (p == null || entity == null) return false;
+        try {
+            return p.ridesShipField(entity);
+        } catch (Throwable t) {
+            fail(p, "checking whether an entity rides a ship's field", t);
+            return false;
+        }
+    }
+
+    /**
      * Keeps the surface the entity stands on held for another tick. Call every tick while a
      * mechanic pins it in mid-air against a wall (a cling, a wall ride), or the gravity mod
      * lets the hold lapse and drops the frame onto the raw field. A no-op outside a field.

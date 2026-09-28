@@ -102,9 +102,15 @@ public final class CamafyChannel {
         return this;
     }
 
-    /** Whether the player's client has this channel (always true unless created optional). */
+    /**
+     * Whether the player's client has this channel (always true unless created optional). False for a
+     * player with no network connection (a fake player some mod put in the level's player list).
+     */
     public boolean hasChannel(ServerPlayer player) {
-        return player.connection != null && channel.isRemotePresent(player.connection.connection);
+        if (player instanceof net.minecraftforge.common.util.FakePlayer) return false;
+        if (player.connection == null || player.connection.connection == null
+                || player.connection.connection.channel() == null) return false;
+        return channel.isRemotePresent(player.connection.connection);
     }
 
     public void toServer(Object message) {

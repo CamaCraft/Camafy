@@ -131,6 +131,18 @@ public interface GravityProvider {
      */
     void sustainHeldSurface(Entity entity);
 
+    /**
+     * Whether the entity is inside a gravity field mounted on a Valkyrien Skies ship right now
+     * (Gravity Unbound's plating or core on a ship). The gravity mod then keeps VS carrying the
+     * entity with that ship itself, airborne or not, so nothing else should make VS let go of it.
+     * False by default.
+     *
+     * @since 0.1.12
+     */
+    default boolean ridesShipField(Entity entity) {
+        return false;
+    }
+
     /** Points the entity's base gravity toward {@code down}. */
     void setBaseDirection(Entity entity, Direction down);
 

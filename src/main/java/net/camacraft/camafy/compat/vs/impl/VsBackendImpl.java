@@ -373,6 +373,24 @@ public final class VsBackendImpl implements VsBackend {
     }
 
     @Override
+    public boolean letGo(Entity entity, long ifShipId, boolean keepMomentum) {
+        EntityDraggingInformation info = VsTyped.dragInfo(entity);
+        if (info == null) return false;
+        Long current = info.getLastShipStoodOn();
+        if (current == null) return false;
+        if (ifShipId != ShipRef.NO_ID && current != ifShipId) return false;
+        // No ship: VS's next drag pass skips the carry and pushes the entity by the motion the
+        // ship gave it last tick instead (its hand-off), then forgets that motion - unless that
+        // motion is dropped here. The counter at the window's end keeps a stale id from reviving
+        // the carry.
+        if (!keepMomentum) info.setAddedMovementLastTick(new org.joml.Vector3d());
+        info.setLastShipStoodOn(null);
+        info.setTicksSinceStoodOnShip(EntityDraggingInformation.TICKS_TO_DRAG_ENTITIES);
+        info.setIgnoreNextGroundStand(false);
+        return true;
+    }
+
+    @Override
     @Nullable
     public ShipRef mountedTo(Entity entity) {
         LoadedShip ship = VSGameUtilsKt.getShipMountedTo(entity);

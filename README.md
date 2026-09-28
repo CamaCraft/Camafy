@@ -14,7 +14,7 @@ The shared library behind Cama's mods (Forge 1.20.1). It adds no blocks, items o
    ```
 2. In the mod's `gradle.properties`:
    ```properties
-   camafy_version=0.1.11
+   camafy_version=0.1.12
    camafy_version_range=[0.1.1,0.2)
    forge_version_range=[47.4,)
    ```
@@ -165,6 +165,13 @@ Every `WeatherRenderer` hook defaults to nothing. *At the camera* (called while 
 - **Mods that ask the server `level.isRaining()` with nothing being ticked:** they get the background. Point them at `Weathers.at`.
 
 A dev-only example (two local weathers side by side, `dev_sandstorm` and `dev_storm`) and the gametests live in `src/weatherTest`, which is compiled in only with `-PweatherTests` (publishing is refused while the flag is on): `gradlew runGameTestServer -PweatherTests`, or `gradlew runClient -PweatherTests` and then `/weather dev_storm`.
+
+## New in 0.1.12
+
+- **`ShipEntities.letGo(entity)`** / **`letGo(entity, shipId, keepMomentum)`**: Valkyrien Skies stops carrying an entity with its ship now, instead of for up to 25 ticks after it last stood on the deck (the window in which VS swings a jumper round a spinning rotor, and curves anything a rotor knocked away). With `keepMomentum` VS then hands the entity, as velocity, the motion the deck gave it last tick, so it leaves with the deck's momentum; without it that motion is dropped (for a body whose new velocity was just set by whatever struck it). Call it on the side that simulates the entity (a player's own client). Landing on a deck registers it again as usual, and VS takes that deck's motion back out of its velocity. Full Stop uses it to let go of players leaving a deck and of anything a hull strikes.
+- **`Gravity.ridesShipField(entity)`** (and `GravityProvider.ridesShipField`, default false): whether the gravity mod holds the entity in a field mounted on a VS ship (Gravity Unbound's plating or core on a ship). Such an entity is kept riding by the gravity mod through jumps, so nothing else should make VS let go of it.
+- A mod that calls either needs `camafy_version_range=[0.1.12,0.2)`. Nothing was removed.
+- Fixed: the local-weather sync crashed the server when a mod put a fake player (no network connection) in a level's player list. `CamafyChannel.hasChannel` is now false for a fake player or one without a connection.
 
 ## New in 0.1.11
 
