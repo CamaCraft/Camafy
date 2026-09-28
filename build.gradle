@@ -93,6 +93,20 @@ repositories {
     }
 }
 
+// WEATHER TESTS, OPT-IN: gradlew runGameTestServer -PweatherTests (or runClient -PweatherTests to
+// see the two dev-only example weathers). src/weatherTest joins the main source set only with the
+// flag, so the published jar never carries the examples or the tests; publishing is refused
+// while the flag is on.
+if (project.hasProperty('weatherTests')) {
+    sourceSets.main.java.srcDir 'src/weatherTest/java'
+    sourceSets.main.resources.srcDir 'src/weatherTest/resources'
+    gradle.taskGraph.whenReady { graph ->
+        if (graph.allTasks.any { it.name.startsWith('publish') }) {
+            throw new GradleException('-PweatherTests compiles the dev weathers and gametests into the jar: publish without it')
+        }
+    }
+}
+
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
@@ -186,10 +200,12 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-// Two rules keep Camafy safe to load everywhere:
+// Three rules keep Camafy safe to load everywhere:
 //  1. Nothing outside compat/vs/impl may reference Valkyrien Skies (it's optional).
 //  2. Nothing under util/ may reference client-only classes (Full Stop and Space Events
 //     use Camafy's colour and maths code on dedicated servers).
+//  3. Nothing under weather/ may reference client-only classes either (its client half is
+//     client/weather).
 tasks.register('checkIsolation') {
     group = 'verification'
     description = 'Fails the build if optional or client-only classes leak where they must not.'
@@ -206,6 +222,10 @@ tasks.register('checkIsolation') {
             }
             if (rel.startsWith('util/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d/) {
                 problems << "${rel}: util/ must stay dist-neutral (no client classes)"
+            }
+            // The weather API runs on dedicated servers too; its client half lives in client/weather.
+            if (rel.startsWith('weather/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
+                problems << "${rel}: weather/ must stay dist-neutral (client code belongs in client/weather)"
             }
         }
         if (!problems.isEmpty()) throw new GradleException('Isolation check failed:\n  ' + problems.join('\n  '))

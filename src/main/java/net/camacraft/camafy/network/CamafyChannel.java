@@ -60,10 +60,25 @@ public final class CamafyChannel {
      * them anything, which {@link #hasChannel(ServerPlayer)} checks.
      */
     public static CamafyChannel createOptionalOnClient(ResourceLocation name, String protocolVersion) {
+        // Forge tests clientAcceptedVersions on the client (against the server's version) and
+        // serverAcceptedVersions on the server (against the client's): it is the server that must
+        // accept a client without the channel.
+        return new CamafyChannel(NetworkRegistry.newSimpleChannel(name,
+                () -> protocolVersion,
+                protocolVersion::equals,
+                NetworkRegistry.acceptMissingOr(protocolVersion)));
+    }
+
+    /**
+     * A channel neither side has to have: clients without it may join (vanilla clients of a server
+     * running a server-only mod), and clients with it may join servers without it. Send only to
+     * players that have it ({@link #hasChannel(ServerPlayer)}). Camafy's weather channel is one.
+     */
+    public static CamafyChannel createOptional(ResourceLocation name, String protocolVersion) {
         return new CamafyChannel(NetworkRegistry.newSimpleChannel(name,
                 () -> protocolVersion,
                 NetworkRegistry.acceptMissingOr(protocolVersion),
-                protocolVersion::equals));
+                NetworkRegistry.acceptMissingOr(protocolVersion)));
     }
 
     /** The underlying Forge channel, for anything not covered here. */

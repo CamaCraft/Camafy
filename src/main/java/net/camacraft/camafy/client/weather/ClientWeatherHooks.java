@@ -1,0 +1,373 @@
+package net.camacraft.camafy.client.weather;
+
+import net.camacraft.camafy.Camafy;
+import net.camacraft.camafy.client.gui.hud.HudOverlays;
+import net.camacraft.camafy.util.log.LogOnce;
+import net.camacraft.camafy.weather.Shelter;
+import net.camacraft.camafy.weather.impl.CellSyncPacket;
+import net.camacraft.camafy.weather.impl.LevelWeatherSlot;
+import net.camacraft.camafy.weather.impl.WeatherEffects;
+import net.camacraft.camafy.weather.impl.WeatherHooks;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.client.event.ViewportEvent;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.level.LevelEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The client side of local weather: keeps each client level's cells, sets the camera as the
+ * default weather context, and calls the registered {@link WeatherRenderer}s from Camafy's client
+ * mixins and Forge's render events. Render thread only.
+ */
+public final class ClientWeatherHooks {
+    private static final Map<ResourceLocation, WeatherView> VIEWS = new HashMap<>();
+    private static final Map<WeatherView, WeatherRenderer> RENDERER_OF = new HashMap<>();
+    private static final List<WeatherView> ACTIVE = new ArrayList<>();
+    private static final Map<ResourceLocation, WeatherSoundLoop> SOUNDS = new HashMap<>();
+    private static final LocalPrecipitation PRECIPITATION = new LocalPrecipitation();
+    private static final Comparator<WeatherView> BY_PRIORITY = Comparator.comparingInt(v -> v.cells.get(0).profile().priority());
+
+    private static long frame, viewsKey = Long.MIN_VALUE;
+    private static int ticks;
+    private static boolean cameraExposed = true;
+
+    private ClientWeatherHooks() {}
+
+    /** Called once from Camafy's client setup. */
+    public static void init(IEventBus forgeBus, IEventBus modBus) {
+        WeatherHooks.clientCamera = ClientWeatherHooks::cameraPosition;
+        CellSyncPacket.clientHandler = ClientWeatherHooks::onPacket;
+        forgeBus.addListener(ClientWeatherHooks::onLevelLoad);
+        forgeBus.addListener(ClientWeatherHooks::onLevelUnload);
+        forgeBus.addListener(ClientWeatherHooks::onClientTick);
+        forgeBus.addListener(ClientWeatherHooks::onRenderTick);
+        forgeBus.addListener(ClientWeatherHooks::onFogColor);
+        forgeBus.addListener(ClientWeatherHooks::onFog);
+        forgeBus.addListener(ClientWeatherHooks::onRenderStage);
+        modBus.addListener((RegisterGuiOverlaysEvent event) ->
+                HudOverlays.above(event, VanillaGuiOverlay.VIGNETTE, "weather", (gui, graphics, partialTick, width, height) ->
+                        renderOverlays(graphics, partialTick, width, height)));
+    }
+
+    static int ticks() {
+        return ticks;
+    }
+
+    static void renderersChanged() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && WeatherHooks.source(mc.level) instanceof ClientWeatherState state) {
+            mc.execute(state::refreshRenderers);
+        }
+    }
+
+    // ---- state ----------------------------------------------------------------------------------
+
+    static @Nullable ClientWeatherState state() {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) return null;
+        return WeatherHooks.source(level) instanceof ClientWeatherState s ? s : attach(level);
+    }
+
+    private static ClientWeatherState attach(ClientLevel level) {
+        ClientWeatherState state = new ClientWeatherState(level);
+        WeatherHooks.slot(level).source = state;
+        return state;
+    }
+
+    private static void onLevelLoad(LevelEvent.Load event) {
+        if (event.getLevel() instanceof ClientLevel level && !(WeatherHooks.source(level) instanceof ClientWeatherState)) attach(level);
+    }
+
+    private static void onLevelUnload(LevelEvent.Unload event) {
+        if (!(event.getLevel() instanceof ClientLevel level)) return;
+        LevelWeatherSlot slot = WeatherHooks.slot(level);
+        slot.source = null;
+        slot.clearContext();
+        for (WeatherSoundLoop loop : SOUNDS.values()) loop.end();
+        SOUNDS.clear();
+    }
+
+    private static void onPacket(CellSyncPacket packet) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null || !level.dimension().location().equals(packet.dimension())) return;
+        ClientWeatherState state = state();
+        if (state != null) state.apply(packet);
+    }
+
+    private static @Nullable Vec3 cameraPosition(Level level) {
+        Minecraft mc = Minecraft.getInstance();
+        if (level != mc.level) return null;
+        Camera camera = mc.gameRenderer.getMainCamera();
+        if (camera.isInitialized()) return camera.getPosition();
+        Entity e = mc.getCameraEntity();
+        return e == null ? null : e.position();
+    }
+
+    // ---- views ------------------------------------------------------------------------------------
+
+    /** The types near the camera, ascending priority; recomputed once per frame (or tick). */
+    private static List<WeatherView> views(float partialTick, @Nullable Camera camera) {
+        long key = camera == null ? -1L - ticks : frame;
+        if (key == viewsKey) return ACTIVE;
+        viewsKey = key;
+        for (WeatherView v : ACTIVE) v.cells.clear();
+        ACTIVE.clear();
+        RENDERER_OF.clear();
+        ClientWeatherState state = state();
+        if (state == null || state.cells.isEmpty()) return ACTIVE;
+        Minecraft mc = Minecraft.getInstance();
+        Vec3 cam = camera != null && camera.isInitialized() ? camera.getPosition()
+                : mc.getCameraEntity() != null ? mc.getCameraEntity().getEyePosition() : null;
+        if (cam == null) return ACTIVE;
+        for (ClientCell c : state.cells) {
+            WeatherRenderer r = c.renderer;
+            if (r == null) continue;
+            double dx = cam.x - c.x(partialTick), dz = cam.z - c.z(partialTick);
+            double edge = Math.sqrt(dx * dx + dz * dz) - c.radius();
+            if (edge > r.range()) continue;
+            WeatherView v = VIEWS.computeIfAbsent(c.typeId, WeatherView::new);
+            if (v.cells.isEmpty()) {
+                ACTIVE.add(v);
+                RENDERER_OF.put(v, r);
+                v.type = c.type();
+                v.level = state.level;
+                v.camera = camera;
+                v.cameraPos = cam;
+                v.partialTick = partialTick;
+                v.intensity = 0;
+                v.nearestEdge = Double.POSITIVE_INFINITY;
+                v.exposed = cameraExposed;
+            }
+            v.cells.add(c);
+            v.intensity = Math.max(v.intensity, c.intensityAt(cam.x, cam.y, cam.z, partialTick));
+            v.nearestEdge = Math.min(v.nearestEdge, edge);
+        }
+        for (WeatherView v : ACTIVE) {
+            if (v.cells.size() > 1) v.cells.sort(Comparator.comparingDouble(c -> -c.insideBy(cam.x, cam.z)));
+        }
+        if (ACTIVE.size() > 1) ACTIVE.sort(BY_PRIORITY);
+        return ACTIVE;
+    }
+
+    private static Camera mainCamera() {
+        return Minecraft.getInstance().gameRenderer.getMainCamera();
+    }
+
+    static float intensityAtCamera(ResourceLocation typeId) {
+        for (WeatherView v : views(Minecraft.getInstance().getFrameTime(), mainCamera())) {
+            if (v.typeId.equals(typeId)) return v.intensity;
+        }
+        return 0.0F;
+    }
+
+    /** Calls {@code hook} for each view (at the camera: only those the camera is inside), catching and logging failures once per type. */
+    private static void each(List<WeatherView> views, boolean insideOnly, String hookName, ViewHook hook) {
+        for (int i = 0; i < views.size(); i++) {
+            WeatherView v = views.get(i);
+            if (insideOnly && v.intensity <= 0.0F) continue;
+            WeatherRenderer r = RENDERER_OF.get(v);
+            if (r == null) continue;
+            try {
+                hook.call(r, v);
+            } catch (RuntimeException e) {
+                LogOnce.error(Camafy.LOGGER, "weather-renderer:" + v.typeId + ":" + hookName,
+                        "Weather renderer for {} failed in {}; only this is logged once", v.typeId, hookName, e);
+            }
+        }
+    }
+
+    @FunctionalInterface
+    private interface ViewHook {
+        void call(WeatherRenderer renderer, WeatherView view);
+    }
+
+    // ---- mixin entry points -------------------------------------------------------------------------
+
+    public static Vec3 skyColor(ClientLevel level, Vec3 color, float partialTick) {
+        if (level != Minecraft.getInstance().level) return color;
+        Vec3[] out = {color};
+        each(views(partialTick, mainCamera()), true, "skyColor", (r, v) -> out[0] = r.skyColor(v, out[0]));
+        return out[0];
+    }
+
+    public static Vec3 cloudColor(ClientLevel level, Vec3 color, float partialTick) {
+        if (level != Minecraft.getInstance().level) return color;
+        Vec3[] out = {color};
+        each(views(partialTick, mainCamera()), true, "cloudColor", (r, v) -> out[0] = r.cloudColor(v, out[0]));
+        return out[0];
+    }
+
+    public static float skyBrightness(ClientLevel level, float brightness, float partialTick) {
+        if (level != Minecraft.getInstance().level) return brightness;
+        float[] out = {brightness};
+        each(views(partialTick, mainCamera()), true, "skyBrightness", (r, v) -> out[0] = r.skyBrightness(v, out[0]));
+        return out[0];
+    }
+
+    /**
+     * Inside {@code renderSnowAndRain}, just before vanilla reads its rain level (after the dimension's
+     * own weather renderer declined, and after Oculus/Iris switched to its weather phase): the types'
+     * own precipitation, then vanilla's rain and snow per position when a cell is near, in which case
+     * vanilla's single-level sheet is told the rain level is 0 and draws nothing. Nothing is cancelled,
+     * so every other mod's hooks in the method (Oculus's end of the weather phase) still run.
+     */
+    public static void renderPrecipitation(LightTexture light, float partialTick, double camX, double camY, double camZ) {
+        ClientWeatherState state = state();
+        if (state == null || state.cells.isEmpty()) return;
+        List<WeatherView> views = views(partialTick, mainCamera());
+        for (WeatherView v : views) v.lightTexture = light;
+        try {
+            each(views, false, "renderPrecipitation", WeatherRenderer::renderPrecipitation);
+        } finally {
+            for (WeatherView v : views) v.lightTexture = null;
+        }
+        if (!PRECIPITATION.active(state, camX, camZ)) return;
+        PRECIPITATION.render(state, light, partialTick, camX, camY, camZ, ticks);
+        WeatherHooks.slot(state.level).suppressRainOnce = true;
+    }
+
+    /** Start of {@code tickRain}. True cancels vanilla's splashes and rain sounds. */
+    public static boolean tickPrecipitation(Camera camera) {
+        ClientWeatherState state = state();
+        if (state == null || state.cells.isEmpty()) return false;
+        each(views(1.0F, null), false, "tickPrecipitation", WeatherRenderer::tickPrecipitation);
+        Vec3 cam = camera.getPosition();
+        if (!PRECIPITATION.active(state, cam.x, cam.z)) return false;
+        PRECIPITATION.tick(state, camera, ticks);
+        return true;
+    }
+
+    // ---- events -----------------------------------------------------------------------------------
+
+    private static void onRenderTick(TickEvent.RenderTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) return;
+        frame++;
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level != null) {
+            LevelWeatherSlot slot = WeatherHooks.slot(level);
+            slot.darkDepth = 0;
+            slot.suppressRainOnce = false;
+        }
+    }
+
+    private static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.isPaused()) return;
+        ticks++;
+        ClientWeatherState state = state();
+        if (state == null) return;
+        state.tick();
+        Entity camEntity = mc.getCameraEntity();
+        if (camEntity != null && ticks % 5 == 0) cameraExposed = Shelter.isExposed(camEntity);
+        if (state.cells.isEmpty()) {
+            fadeOutSounds();
+            return;
+        }
+        WeatherEffects.windPush(mc.level, state.cells, true);
+        each(views(1.0F, null), false, "clientTick", WeatherRenderer::clientTick);
+        updateSounds(state, camEntity);
+    }
+
+    private static void updateSounds(ClientWeatherState state, @Nullable Entity camEntity) {
+        Map<ResourceLocation, Float> targets = new HashMap<>();
+        if (camEntity != null) {
+            Vec3 cam = camEntity.getEyePosition();
+            for (ClientCell c : state.cells) {
+                AmbientSound sound = c.renderer == null ? null : c.renderer.ambientSound();
+                if (sound == null) continue;
+                float inside = c.intensityAt(cam.x, cam.y, cam.z);
+                float t;
+                if (inside > 0.0F) {
+                    t = inside;
+                } else {
+                    double edge = -c.insideBy(cam.x, cam.z);
+                    t = edge < sound.hearingRange() && sound.hearingRange() > 0
+                            ? (float) (c.peakIntensity() * 0.5 * (1.0 - edge / sound.hearingRange())) : 0.0F;
+                }
+                if (!cameraExposed) t *= 0.5F;
+                targets.merge(c.typeId, t, Math::max);
+            }
+        }
+        Minecraft mc = Minecraft.getInstance();
+        for (Map.Entry<ResourceLocation, Float> e : targets.entrySet()) {
+            WeatherSoundLoop loop = SOUNDS.get(e.getKey());
+            if (e.getValue() > 0.01F && (loop == null || loop.isStopped())) {
+                ClientCell any = null;
+                for (ClientCell c : state.cells) if (c.typeId.equals(e.getKey())) { any = c; break; }
+                AmbientSound sound = any == null || any.renderer == null ? null : any.renderer.ambientSound();
+                if (sound == null) continue;
+                loop = new WeatherSoundLoop(sound);
+                SOUNDS.put(e.getKey(), loop);
+                mc.getSoundManager().play(loop);
+            }
+            if (loop != null) loop.setTarget(e.getValue());
+        }
+        for (Iterator<Map.Entry<ResourceLocation, WeatherSoundLoop>> it = SOUNDS.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<ResourceLocation, WeatherSoundLoop> e = it.next();
+            if (!targets.containsKey(e.getKey())) e.getValue().setTarget(0.0F);
+            if (e.getValue().isStopped()) it.remove();
+        }
+    }
+
+    private static void fadeOutSounds() {
+        for (Iterator<WeatherSoundLoop> it = SOUNDS.values().iterator(); it.hasNext(); ) {
+            WeatherSoundLoop loop = it.next();
+            loop.setTarget(0.0F);
+            if (loop.isStopped()) it.remove();
+        }
+    }
+
+    private static void onFogColor(ViewportEvent.ComputeFogColor event) {
+        List<WeatherView> views = views((float) event.getPartialTick(), event.getCamera());
+        if (views.isEmpty()) return;
+        each(views, true, "fogColor", (r, v) -> r.fogColor(v, event));
+    }
+
+    private static void onFog(ViewportEvent.RenderFog event) {
+        List<WeatherView> views = views((float) event.getPartialTick(), event.getCamera());
+        if (views.isEmpty()) return;
+        float near = event.getNearPlaneDistance(), far = event.getFarPlaneDistance();
+        var shape = event.getFogShape();
+        each(views, true, "fog", (r, v) -> r.fog(v, event));
+        if (near != event.getNearPlaneDistance() || far != event.getFarPlaneDistance() || shape != event.getFogShape()) {
+            // Forge applies RenderFog's changes only when the event is cancelled.
+            event.setCanceled(true);
+        }
+    }
+
+    private static void onRenderStage(RenderLevelStageEvent event) {
+        List<WeatherView> views = views(event.getPartialTick(), event.getCamera());
+        if (views.isEmpty()) return;
+        each(views, false, "renderLevelStage", (r, v) -> r.renderLevelStage(v, event));
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL && !ShaderPacks.inUse()) {
+            each(views, true, "renderPostEffect", WeatherRenderer::renderPostEffect);
+            Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
+        }
+    }
+
+    private static void renderOverlays(GuiGraphics graphics, float partialTick, int width, int height) {
+        List<WeatherView> views = views(partialTick, mainCamera());
+        if (views.isEmpty()) return;
+        each(views, true, "renderOverlay", (r, v) -> r.renderOverlay(v, graphics, partialTick, width, height));
+    }
+}

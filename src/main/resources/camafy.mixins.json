@@ -4,9 +4,17 @@
   "package": "net.camacraft.camafy.mixin",
   "refmap": "camafy.refmap.json",
   "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "weather.LevelWeatherMixin",
+    "weather.NaturalSpawnerWeatherMixin",
+    "weather.ServerLevelWeatherMixin"
+  ],
   "client": [
+    "client.ClientLevelWeatherMixin",
     "client.EntityRenderDispatcherMixin",
+    "client.FogRendererWeatherMixin",
     "client.InventoryScreenMixin",
+    "client.LevelRendererWeatherMixin",
     "client.PoseStackAccessor"
   ],
   "injectors": {
