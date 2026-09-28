@@ -14,7 +14,7 @@ The shared library behind Camawama's mods (Forge 1.20.1). It adds no blocks, ite
    ```
 2. In the mod's `gradle.properties`:
    ```properties
-   camafy_version=0.1.7
+   camafy_version=0.1.11
    camafy_version_range=[0.1.1,0.2)
    forge_version_range=[47.4,)
    ```
@@ -53,7 +53,7 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 | `config` | `ConfigUtil` (safe reads before load), `IdMatcher` (ids, `#tags`, wildcards, `/regex/`), `KeyValueList` (`id=value`), `ConfigMigrator` (moves stale defaults forward). | WallJump BlockListMatcher, WeightRS parseMap, Nice Catch ConfigMigrations |
 | `data` | `SavedDataUtil`, `NbtCodecs`, `PlayerSessions` (per-player state cleared on logout and server stop). | Session maps in Better Toss / Nice Catch |
 | `compat` | `ModPresence` (safe at mixin time), `SoftDep` (optional integrations that disable themselves on failure instead of crashing). | About 25 reflection bridges |
-| `compat.vs` | Valkyrien Skies utilities: ships, ship handles, entities riding ships, one shared force queue, and `ShipCollisions` (ship-vs-terrain and ship-vs-ship contacts, delivered on the server thread, on every VS physics backend: see below). See the javadoc. | VS compat in 9 mods |
+| `compat.vs` | Valkyrien Skies utilities: ships, ship handles, entities riding ships, one shared force queue, `ShipCollisions` (ship-vs-terrain and ship-vs-ship contacts, delivered on the server thread, on every VS physics backend: see below) and `ShipJoints` (glue: a ship held to the ground or to another ship until pulled apart, see 0.1.10). See the javadoc. | VS compat in 9 mods |
 | `compat.gravity` | A gravity bridge. Gravity Unbound registers a `GravityProvider`; other mods ask `Gravity`, which falls back to vanilla gravity when no provider is registered. `GravityFrame` does the frame maths. `Gravity.strength` is the real local gravity (0 in VS Genesis's space and Ad Astra's orbits; see 0.1.7). `Gravity.isAnchored` says whether the gravity mod holds an entity fast to its surface (standing on Gravity Unbound's plating, clinging with Surface Cling). | Full Stop / WallJump / MKW gravity reflection |
 | `compat.scale` | `EntityScale`: an entity's size next to its type's normal size (read generically, so it sees babies, slimes and Pehkui alike), and Pehkui's motion scale, which a mod setting a velocity divides by (`velocityFor`) so a resized entity moves the real distance. | |
 | `weight` | Mass in kg for every entity: hitbox volume × density, overrides, carried items, item and block mass. A block item weighs a litre of its placed block (`itemBlockMassMultiplier`), and `carriedWeightFraction` sets how much of a load counts. Configured in `camafy-weight.toml`. | WeightRS's model, Full Stop's EntityWeight |
@@ -166,9 +166,44 @@ Every `WeatherRenderer` hook defaults to nothing. *At the camera* (called while 
 
 A dev-only example (two local weathers side by side, `dev_sandstorm` and `dev_storm`) and the gametests live in `src/weatherTest`, which is compiled in only with `-PweatherTests` (publishing is refused while the flag is on): `gradlew runGameTestServer -PweatherTests`, or `gradlew runClient -PweatherTests` and then `/weather dev_storm`.
 
-## New in 0.1.9
+## New in 0.1.11
 
-Local weather (see **Custom weather**): the `weather` and `client.weather` packages, the `camafy:weather` network channel (optional on both sides, so vanilla clients and servers without Camafy still connect), `CamafyChannel.createOptional`, and the `/weather` additions. Common mixins make vanilla's weather getters local (`mixin/weather`: `Level`, `ServerLevel`, `NaturalSpawner`), and client mixins do the same for the sky, fog, light, clouds and rain rendering. With no weather type registered and no cell started, nothing changes: every hook returns vanilla's value after a null check. A mod that uses the weather API needs `camafy_version_range=[0.1.9,0.2)`.
+Local weather, developed on its own branch as 0.1.9 and first released here together with 0.1.10's ship joints.
+
+Local weather (see **Custom weather**): the `weather` and `client.weather` packages, the `camafy:weather` network channel (optional on both sides, so vanilla clients and servers without Camafy still connect), `CamafyChannel.createOptional`, and the `/weather` additions. Common mixins make vanilla's weather getters local (`mixin/weather`: `Level`, `ServerLevel`, `NaturalSpawner`), and client mixins do the same for the sky, fog, light, clouds and rain rendering. With no weather type registered and no cell started, nothing changes: every hook returns vanilla's value after a null check. A mod that uses the weather API needs `camafy_version_range=[0.1.11,0.2)`.
+
+Also fixed: `CamafyChannel.createOptionalOnClient` had its two version checks swapped. Forge runs a channel's client check on the client (against the server's version) and its server check on the server (against the client's), so the helper let clients join servers without the channel but refused vanilla clients, the opposite of what it promises. No mod used it yet.
+
+## New in 0.1.10
+
+(Local weather, worked on as 0.1.9, is released in 0.1.11.)
+
+**Ship joints: `compat.vs.ShipJoints`.** `ShipJoints.glue(level, ship, other, worldPoint, settings)` holds a Valkyrien Skies ship to another ship, or to the ground (`ShipJoints.GROUND`), exactly as the two are now, at one point, with a fixed joint in VS's own physics, and returns a `ShipJoint` handle: `state()` (PENDING, ACTIVE, then TORN, REMOVED, DROPPED or FAILED), `isValid()`, `remove()`, `stretch()`, `twist()`, `load()`, `endReason()`. `ShipJoints.Settings.breakingAt(newtons)` tears it at that pull (or that force at 1 m of twist), `unbreakable()` only when it is dragged 0.25 m or wrenched 0.35 rad apart. Full Stop's honey glue is the first user.
+
+- **VS's joint API** (2.4.11) lives in its core's `internal.joints` package (`VSFixedJoint`, `VSJointPose`, `VSJointMaxForceTorque`) and is used through the VS mod's `GameToPhysicsAdapter` per dimension (`ValkyrienSkiesMod.getOrCreateGTPA`), as VS's own test hinge and Clockwork's bearings do: queued on the server thread, made at the next physics step, the id called back on the physics thread. A ship's anchor is in its shipyard space; a null ship is the ground, anchored in world space. `impl.ShipJointRegistry` is the only Camafy class that names those classes, behind its own failure guard, so a VS update that moves them switches joints off and nothing else.
+- **What VS does not do**, and Camafy does instead: VS reports no joint forces, and nothing in VS reads PhysX's list of broken joints. The backends also differ: the classic one honours a joint's compliance but not a break force, PhysX the break force but not compliance, Jolt neither (measured with a raft glued under its middle and pulled at up to 400 kN). And a joint beside a resting contact takes an arbitrary share of the ship's weight, so its own force isn't the pull that should break it. So a joint holds what it held when it set, and tears when the pull on it has changed by more than its break force: on the classic backend read from its stretch and compliance every physics step; on PhysX and Jolt by letting go of it for one physics step twice a second and reading how fast the anchors start to part (times the pair's effective mass there), then joining it again at its original anchors. On PhysX the engine also gets the break force plus the weight the joint may hold as its own break force, so a sudden blow tears it at once. Stretch and twist are watched every step (a joint dragged 0.25 m apart has let go).
+- **Measured** (Full Stop's glue tests, a 4.5 t raft glued under its middle, let go, then pulled up harder and harder): it hangs from the joint without sagging a centimetre on all three backends; an unbreakable joint holds 400 kN; one set to 100 kN lets go when the pull has grown by about 100 kN.
+- **Lifetime:** VS drops every joint of a ship it takes out of the physics world (unloaded, deleted, disassembled): the handle turns DROPPED. Camafy never saves joints (VS would restore a saved one only if both ships' voxels were loaded by then); a mod that wants its glue back after a restart keeps its own record and glues again (Full Stop does). Everything is forgotten when the server stops.
+- `CollisionFallback` (the classic backend's crash detection) now allows for gravity from `ShipGravities.dimension`, so it knows VS Genesis's space has none (it read VS's table, which says 10 m/s² down there).
+- A mod that calls `ShipJoints` needs `camafy_version_range=[0.1.10,0.2)`. Nothing was removed.
+
+## New in 0.1.8
+
+**Valkyrien Skies ships feel Ad Astra's gravity.** VS gives every dimension without a `vs_dimension_parameters` datapack entry Earth's gravity, (0, -10, 0) m/s² (VS's 10 = 1 g), and Ad Astra ships none, so ships fell at full Earth gravity in its orbits and on the Moon.
+
+- **When:** when the server starts. The datapacks are loaded by then and the levels aren't built yet.
+- **How:** Camafy adds an entry to VS's dimension table for every dimension in Ad Astra's planet data, addon planets included. VS then applies it the same way it applies a datapack entry. Each entry is `(0, -10 × g / 9.807, 0)`: every orbit 0, the Moon -1.654, Mars and Glacio -3.794, Mercury -3.773, Venus -9.045. VS's default sea level (62) and air height (962) are kept, so only gravity changes.
+- **Left alone:**
+  - a dimension that already has an entry from any datapack (VS's own for the overworld, which is Ad Astra's Earth);
+  - VS Genesis's space;
+  - dimensions VLib has settings for.
+- **Kept in sync:** the entries go back in after `/reload`, which gives VS a fresh table, while VS's physics keeps what it was given. They are removed when the server stops. So `Ships.dimensionGravity`, `Ships.shipGravity` and `ShipRef.gravity()` always read what VS applies. On a dedicated server's clients, whose table is empty, the same rule is mirrored.
+- **Log:** the server log lists what was set and what was left alone, once per start.
+- **Switch:** `valkyrienSkies.adAstraShipGravity` (default true) in the new `config/camafy-common.toml`. It takes effect at the next server start. Ad Astra's own `disableGravity` also turns the sync off.
+- **Without Camafy's sync:** a static datapack with the same entries for the built-in dimensions is in `extras/ad-astra-vs-gravity/`.
+- **Also new:** `GravitySources.adAstraDimensionFraction(dimension)` and `GravitySources.isGenesisSpace(dimension)`, which work before a level exists. In the typed tier: `VsTyped.dimensionId(ResourceKey)` and `VsTyped.hasParameters(level)`.
+- **Test:** `./gradlew runGameTestServer -PadAstra` puts Ad Astra next to VS on the dev runtime. It checks VS's table, then drops real ships in the overworld, Earth orbit and on the Moon, then checks the table after a `/reload`. Publishing is refused while the flag is on.
+- **Consumers:** no mod needs to change. Nothing in the API was removed.
 
 ## New in 0.1.7
 

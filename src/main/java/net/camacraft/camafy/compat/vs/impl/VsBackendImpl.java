@@ -3,6 +3,8 @@ package net.camacraft.camafy.compat.vs.impl;
 import net.camacraft.camafy.compat.vs.PhysicsHook;
 import net.camacraft.camafy.compat.vs.PointForce;
 import net.camacraft.camafy.compat.vs.ShipCollision;
+import net.camacraft.camafy.compat.vs.ShipJoint;
+import net.camacraft.camafy.compat.vs.ShipJoints;
 import net.camacraft.camafy.compat.vs.ShipLerp;
 import net.camacraft.camafy.compat.vs.ShipRef;
 import net.camacraft.camafy.compat.vs.Ships;
@@ -160,6 +162,23 @@ public final class VsBackendImpl implements VsBackend {
     @Override
     public Vec3 shipGravity(Level level) {
         return VsTyped.vec(ShipGravities.ambient(level));
+    }
+
+    @Override
+    @Nullable
+    public String syncAdAstraGravity(MinecraftServer server) {
+        return AdAstraShipGravity.apply(server);
+    }
+
+    @Override
+    @Nullable
+    public String resyncAdAstraGravity() {
+        return AdAstraShipGravity.reapply();
+    }
+
+    @Override
+    public void clearAdAstraGravity() {
+        AdAstraShipGravity.clear();
     }
 
     // ---- one ship --------------------------------------------------------------------------
@@ -578,6 +597,35 @@ public final class VsBackendImpl implements VsBackend {
     @Override
     public String fallbackStats() {
         return CollisionFallback.stats();
+    }
+
+    // ---- joints ----------------------------------------------------------------------------
+
+    @Override
+    @Nullable
+    public JointHandle glue(ServerLevel level, long ship, long other, Vec3 worldPoint, ShipJoints.Settings settings,
+                            Vec3[] anchorsOut) {
+        return ShipJointRegistry.glue(level, ship, other, worldPoint, settings, anchorsOut);
+    }
+
+    @Override
+    public void removeJoint(JointHandle handle) {
+        ShipJointRegistry.remove(handle);
+    }
+
+    @Override
+    public List<ShipJoint> jointsOf(ServerLevel level, long ship) {
+        return ShipJointRegistry.jointsOf(level, ship);
+    }
+
+    @Override
+    public void tickJoints(MinecraftServer server) {
+        ShipJointRegistry.tick(server);
+    }
+
+    @Override
+    public void clearJoints() {
+        ShipJointRegistry.clear();
     }
 
     // ---- internals -----------------------------------------------------------------------------

@@ -355,7 +355,9 @@ public final class Ships {
      * The gravity VS's physics world applies to ships in this level's dimension, m/s² along
      * world axes: VS's per-dimension parameters (or its default of (0, -10, 0)), and zero in VS
      * Genesis's space dimensions, which Genesis zeroes on the physics world directly (since
-     * 0.1.7; before, this read VS's table, which still says -10 there). Null without VS. Other
+     * 0.1.7; before, this read VS's table, which still says -10 there). Since 0.1.8 VS's table
+     * holds Ad Astra's gravity for its orbits (0) and planets (the Moon (0, -1.654, 0)), which
+     * Camafy gives VS when the server starts (see {@code ShipGravitySync}). Null without VS. Other
      * mods may still change it per dimension (VLib) or per ship (VMod): {@link #shipGravity}
      * and {@link ShipRef#gravity} include those.
      */

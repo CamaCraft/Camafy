@@ -14,6 +14,8 @@
  *   physics hook.</li>
  *   <li>{@link net.camacraft.camafy.compat.vs.ShipCollisions}: what ships hit (terrain, other
  *   ships) as VS's physics reports it, gathered once per server tick for every mod.</li>
+ *   <li>{@link net.camacraft.camafy.compat.vs.ShipJoints}: glue, a ship held to the ground or to
+ *   another ship by a joint in VS's physics until it is pulled apart hard enough.</li>
  * </ul>
  *
  * <h2>Rules every method follows</h2>

@@ -1,0 +1,7 @@
+{
+  "dimensionId": "minecraft:dimension:ad_astra:moon",
+  "maxYPos": 962,
+  "seaLevel": 62,
+  "gravity": [0.0, -1.6539, 0.0],
+  "priority": -1
+}

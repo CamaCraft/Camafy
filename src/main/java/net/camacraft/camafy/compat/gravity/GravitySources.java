@@ -121,16 +121,25 @@ public final class GravitySources {
      * have none). Answered once per dimension.
      */
     public static boolean isGenesisSpace(Level level) {
-        if (!GENESIS || level == null) return false;
-        ResourceKey<Level> key = level.dimension();
-        Boolean known = GENESIS_SPACE.get(key);
+        return level != null && isGenesisSpace(level.dimension());
+    }
+
+    /**
+     * {@link #isGenesisSpace(Level)} by dimension key, for when the level doesn't exist yet
+     * (server start, before the levels are built).
+     *
+     * @since 0.1.8
+     */
+    public static boolean isGenesisSpace(ResourceKey<Level> dimension) {
+        if (!GENESIS || dimension == null) return false;
+        Boolean known = GENESIS_SPACE.get(dimension);
         if (known != null) return known;
-        boolean space = askGenesis(level);
-        GENESIS_SPACE.put(key, space);
+        boolean space = askGenesis(dimension);
+        GENESIS_SPACE.put(dimension, space);
         return space;
     }
 
-    private static boolean askGenesis(Level level) {
+    private static boolean askGenesis(ResourceKey<Level> dimension) {
         if (!genesisLooked) {
             genesisLooked = true;
             try {
@@ -140,7 +149,7 @@ public final class GravitySources {
                 Camafy.LOGGER.info("VS Genesis: GenesisMod.isMiniScale is unavailable ({}); using its known space dimensions", t.toString());
             }
         }
-        ResourceLocation id = level.dimension().location();
+        ResourceLocation id = dimension.location();
         MethodHandle handle = genesisMiniScale;
         if (handle != null) {
             try {
@@ -180,6 +189,23 @@ public final class GravitySources {
     }
 
     /**
+     * The gravity Ad Astra gives a whole dimension, as a fraction of Earth's: its planet data
+     * (Moon 1.622 / 9.807, Mars 3.72076 / 9.807, every orbit 0, addon planets included), read
+     * through its {@code PlanetApi} and {@code GravityApi}. NaN where Ad Astra gives the
+     * dimension none: no planet or orbit in its data is that dimension, Ad Astra isn't
+     * installed, its {@code disableGravity} setting is on (then everything is Earth gravity), or
+     * its API couldn't be read. Gravity Normalizers and the per-entity event don't enter into
+     * it. Needs only the planet data, which Ad Astra loads with the datapacks (and syncs to
+     * clients), so it works before the dimension's level exists.
+     *
+     * @since 0.1.8
+     */
+    public static double adAstraDimensionFraction(ResourceKey<Level> dimension) {
+        if (!AdAstra.READY || dimension == null) return Double.NaN;
+        return AdAstra.dimensionFraction(dimension);
+    }
+
+    /**
      * The upward speed (blocks per tick, added to {@code deltaMovement.y}) Ad Astra's travel hook
      * gives this living entity at the START of its move this tick, before the move and before
      * vanilla's own gravity: {@code 0.08 × (1 - fraction)} on a planet, which nets vanilla's
@@ -210,6 +236,12 @@ public final class GravitySources {
         static final MethodHandle DATA_GRAVITY;
         @Nullable
         static final Field DISABLE_GRAVITY;
+        /** {@code PlanetApi.API.getPlanet(ResourceKey)} and {@code GravityApi.API.getGravity(ResourceKey)}. */
+        @Nullable
+        static final MethodHandle PLANET;
+        @Nullable
+        static final MethodHandle DIMENSION;
+        static volatile boolean dimensionFailed;
 
         // client-only bits, looked up the first time the local player asks
         @Nullable
@@ -228,7 +260,7 @@ public final class GravitySources {
 
         static {
             boolean ready = false;
-            MethodHandle entity = null, at = null, fire = null, dataGravity = null;
+            MethodHandle entity = null, at = null, fire = null, dataGravity = null, planet = null, dimension = null;
             Field disable = null;
             if (ModPresence.isLoaded("ad_astra")) {
                 try {
@@ -251,6 +283,18 @@ public final class GravitySources {
                     } catch (Throwable t) {
                         disable = null;
                     }
+                    try {
+                        Class<?> planets = Class.forName("earth.terrarium.adastra.api.planets.PlanetApi");
+                        planet = lookup.findVirtual(planets, "getPlanet", MethodType.methodType(
+                                        Class.forName("earth.terrarium.adastra.api.planets.Planet"), ResourceKey.class))
+                                .bindTo(planets.getField("API").get(null))
+                                .asType(MethodType.methodType(Object.class, ResourceKey.class));
+                        dimension = lookup.findVirtual(api, "getGravity", MethodType.methodType(float.class, ResourceKey.class)).bindTo(instance);
+                    } catch (Throwable t) {
+                        planet = null;
+                        dimension = null;
+                        Camafy.LOGGER.info("Ad Astra: its per-dimension gravity can't be read ({}); ships keep Valkyrien Skies' gravity there", t.toString());
+                    }
                     ready = true;
                     Camafy.LOGGER.info("Ad Astra detected: gravity readings include its planets and orbits");
                 } catch (Throwable t) {
@@ -263,6 +307,25 @@ public final class GravitySources {
             FIRE_EVENT = fire;
             DATA_GRAVITY = dataGravity;
             DISABLE_GRAVITY = disable;
+            PLANET = planet;
+            DIMENSION = dimension;
+        }
+
+        static double dimensionFraction(ResourceKey<Level> dimension) {
+            if (PLANET == null || DIMENSION == null || dimensionFailed || disabled()) return Double.NaN;
+            try {
+                // GravityApi.getGravity(key) is the planet's gravity / 9.807, or 1.0 for a
+                // dimension without one; only a dimension in its planet data counts as set.
+                if ((Object) PLANET.invokeExact(dimension) == null) return Double.NaN;
+                float fraction = (float) DIMENSION.invokeExact(dimension);
+                return Float.isFinite(fraction) && fraction >= 0.0F ? fraction : Double.NaN;
+            } catch (Throwable t) {
+                if (!dimensionFailed) {
+                    dimensionFailed = true;
+                    Camafy.LOGGER.error("Reading Ad Astra's planet gravity failed; ships keep Valkyrien Skies' gravity in its dimensions", t);
+                }
+                return Double.NaN;
+            }
         }
 
         static float fraction(Entity entity) {

@@ -70,6 +70,20 @@ public interface VsBackend {
     /** Gravity on a ship with none of its own in this dimension, m/s², world axes. */
     Vec3 shipGravity(Level level);
 
+    /**
+     * Server start, before the levels exist: gives VS's dimensions Ad Astra's gravity (see
+     * {@code impl.AdAstraShipGravity}). Returns the line to log, or null.
+     */
+    @Nullable
+    String syncAdAstraGravity(MinecraftServer server);
+
+    /** After a datapack reload: puts the synced entries back. Returns a line to log, or null. */
+    @Nullable
+    String resyncAdAstraGravity();
+
+    /** Server stopped: forgets the synced entries. */
+    void clearAdAstraGravity();
+
     // ---- one ship --------------------------------------------------------------------------
 
     boolean exists(ShipRef ship);
@@ -233,4 +247,54 @@ public interface VsBackend {
 
     /** The fallback's counters since the last call, for debug logging (resets them). */
     String fallbackStats();
+
+    // ---- joints ----------------------------------------------------------------------------
+
+    /**
+     * Hands VS a fixed joint holding {@code ship} to {@code other} (a ship id or
+     * {@link ShipJoints#GROUND}) as they are now, at a world point. Fills {@code anchorsOut} with
+     * the two anchors (ship space; world space on the ground). Null when a ship isn't loaded.
+     */
+    @Nullable
+    JointHandle glue(ServerLevel level, long ship, long other, Vec3 worldPoint, ShipJoints.Settings settings, Vec3[] anchorsOut);
+
+    /** Removes a joint from VS, or cancels it while pending. */
+    void removeJoint(JointHandle handle);
+
+    /** The live joints with {@code ship} at either end. */
+    List<ShipJoint> jointsOf(ServerLevel level, long ship);
+
+    /** Server tick end: activations, tears, drops. */
+    void tickJoints(MinecraftServer server);
+
+    /** Server stopped: forgets every joint (VS's physics world is gone with them). */
+    void clearJoints();
+
+    /**
+     * The live side of a {@link ShipJoint}: state and measurements, written by the backend (the
+     * measurements on the physics thread) and read by the facade without locking.
+     */
+    interface JointHandle {
+        /** Called once, right after the facade wrapped the handle. */
+        void bind(ShipJoint joint);
+
+        ShipJoint.State state();
+
+        int vsId();
+
+        double stretch();
+
+        double twist();
+
+        double separatingSpeed();
+
+        double load();
+
+        double peakLoad();
+
+        String endReason();
+
+        /** How the load is known: "compliance", "native" or "probe". */
+        String loadMode();
+    }
 }

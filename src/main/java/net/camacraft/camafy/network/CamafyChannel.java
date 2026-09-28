@@ -60,10 +60,13 @@ public final class CamafyChannel {
      * them anything, which {@link #hasChannel(ServerPlayer)} checks.
      */
     public static CamafyChannel createOptionalOnClient(ResourceLocation name, String protocolVersion) {
+        // Forge tests clientAcceptedVersions on the client (against the server's version) and
+        // serverAcceptedVersions on the server (against the client's): it is the server that must
+        // accept a client without the channel.
         return new CamafyChannel(NetworkRegistry.newSimpleChannel(name,
                 () -> protocolVersion,
-                NetworkRegistry.acceptMissingOr(protocolVersion),
-                protocolVersion::equals));
+                protocolVersion::equals,
+                NetworkRegistry.acceptMissingOr(protocolVersion)));
     }
 
     /**

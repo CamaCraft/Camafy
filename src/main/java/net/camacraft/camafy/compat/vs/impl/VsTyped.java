@@ -1,6 +1,7 @@
 package net.camacraft.camafy.compat.vs.impl;
 
 import net.camacraft.camafy.compat.vs.ShipRef;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -68,6 +69,16 @@ public final class VsTyped {
     /** VS's id string for the level's dimension (cached by VS on the level). */
     public static String dimensionId(Level level) {
         return VSGameUtilsKt.getDimensionId(level);
+    }
+
+    /**
+     * VS's id string for a dimension that may have no level yet: its registry and id, as VS
+     * builds it for a level ({@code "minecraft:dimension:ad_astra:moon"}).
+     *
+     * @since 0.1.8
+     */
+    public static String dimensionId(ResourceKey<Level> dimension) {
+        return dimension.registry() + ":" + dimension.location();
     }
 
     /** Whether the ship lives in this level's dimension. */
@@ -304,13 +315,25 @@ public final class VsTyped {
 
     /**
      * The gravity VS applies to ships in this level's dimension, m/s², world axes: VS's
-     * per-dimension parameters, else its default (0, -10, 0). A fresh vector.
+     * per-dimension parameters (datapacks, and since 0.1.8 Camafy's entries for Ad Astra's
+     * dimensions: see {@link AdAstraShipGravity}), else its default (0, -10, 0). A fresh vector.
+     * Doesn't know VS Genesis's space; {@link ShipGravities#dimension} does.
      */
     public static Vector3d dimensionGravity(Level level) {
         DimensionParametersResolver.Parameters parameters =
                 DimensionParametersResolver.INSTANCE.getDimensionMap().get(dimensionId(level));
         Vector3dc gravity = parameters != null ? parameters.getGravity() : null;
         return new Vector3d(gravity != null ? gravity : McMathUtilKt.getDEFAULT_WORLD_GRAVITY());
+    }
+
+    /**
+     * Whether VS's parameter table lists the level's dimension. Always false on a dedicated
+     * server's clients: VS fills the table from server datapacks.
+     *
+     * @since 0.1.8
+     */
+    public static boolean hasParameters(Level level) {
+        return DimensionParametersResolver.INSTANCE.getDimensionMap().containsKey(dimensionId(level));
     }
 
     // ---- entities ----------------------------------------------------------------------------
