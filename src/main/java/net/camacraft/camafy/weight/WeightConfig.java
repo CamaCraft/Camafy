@@ -126,7 +126,8 @@ public final class WeightConfig {
                         "so a calf weighs an eighth of a cow and a big phantom more than a small one. Size mods count too:",
                         "a player shrunk to 1/16 with Pehkui weighs 1/4096 of 75 kg, one grown to 2 weighs 600 kg.",
                         "If false, an override is the same for every size. Weights from entityDensities / defaultDensityKgM3 are",
-                        "hitbox volume * density, so they always follow size (that is how every slime size gets its weight).")
+                        "hitbox volume * density, so they always follow size (that is how every slime size gets its weight).",
+                        "What a resized entity carries is scaled the same way (a 1/16 player's inventory weighs 1/4096 as much).")
                 .define("scaleOverridesBySize", true));
         MIN_SIZE_FACTOR = scalar(b.comment("Smallest size factor (volume relative to normal size) an override is scaled by.",
                         "1.0E-6 = a hundredth of the normal size each way; anything smaller weighs the same as that.")

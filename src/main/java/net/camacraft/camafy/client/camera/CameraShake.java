@@ -25,8 +25,9 @@ import java.util.function.DoubleSupplier;
  * {@code ViewportEvent.ComputeCameraAngles}), or {@link #register} one and Camafy does both,
  * and clears it on disconnect.
  *
- * <p>Not for shakes driven by a mod's own clock rather than by hits (Better Toss's aim wobble,
- * Nice Catch's rod strain): those are plain functions of their own timers and stay in the mod.
+ * <p>Not for shakes driven by a mod's own clock rather than by hits: a charge held too long
+ * trembles in the hand ({@code client.charge.HandTremor}), and Nice Catch's rod strain while a
+ * fish runs is a plain function of its fight timer and stays in the mod.
  */
 public final class CameraShake {
     private static final Map<ResourceLocation, Registered> REGISTERED = new ConcurrentHashMap<>();

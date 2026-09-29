@@ -438,13 +438,39 @@ public final class ShipRef {
      */
     public List<ShipContact> contacts(AABB worldBox) {
         List<ShipContact> out = new ArrayList<>();
-        scanContacts(worldBox, out, false);
+        scanContacts(worldBox, out, false, null);
         return out;
     }
 
     /** Whether any ship block's collision shape overlaps the world box (see {@link #contacts}). */
     public boolean touchesBlock(AABB worldBox) {
-        return scanContacts(worldBox, null, true);
+        return scanContacts(worldBox, null, true, null);
+    }
+
+    /**
+     * {@link #contacts(AABB)} with the ship posed by {@code worldToShip} (a world-to-ship transform: one of
+     * {@link #worldToShip}'s, or one in between two of its poses) instead of this tick's pose. Just as exact: the
+     * world box goes into ship space as an oriented box. The normals are in the world as that pose has them.
+     *
+     * @since 0.1.13
+     */
+    public List<ShipContact> contacts(AABB worldBox, org.joml.Matrix4dc worldToShip) {
+        Objects.requireNonNull(worldToShip, "worldToShip");
+        List<ShipContact> out = new ArrayList<>();
+        scanContacts(worldBox, out, false, worldToShip);
+        return out;
+    }
+
+    /**
+     * {@link #touchesBlock(AABB)} with the ship posed by {@code worldToShip} (see {@link #contacts(AABB, org.joml.Matrix4dc)}):
+     * whether a box meets the hull where the ship was at some moment between two ticks, without widening the box to
+     * axis-aligned bounds of it turned (which on a fast rotor made a near miss by a fifth of a block a hit).
+     *
+     * @since 0.1.13
+     */
+    public boolean touchesBlock(AABB worldBox, org.joml.Matrix4dc worldToShip) {
+        Objects.requireNonNull(worldToShip, "worldToShip");
+        return scanContacts(worldBox, null, true, worldToShip);
     }
 
     /**
@@ -527,7 +553,7 @@ public final class ShipRef {
      * Visits every block of the ship that {@code filter} accepts, in ship space. Walks the
      * ship's bounds section by section and skips sections that are all air or whose palette has
      * nothing the filter accepts, so it stays cheap on large, mostly empty hulls. Only chunks
-     * that are currently loaded are read.
+     * that are fully loaded right now are read: one still loading is skipped, not waited for.
      */
     public void forEachBlock(Predicate<BlockState> filter, BlockVisitor visitor) {
         Objects.requireNonNull(filter, "filter");
@@ -538,7 +564,7 @@ public final class ShipRef {
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         for (int chunkX = bounds.minX() >> 4; chunkX <= bounds.maxX() >> 4; chunkX++) {
             for (int chunkZ = bounds.minZ() >> 4; chunkZ <= bounds.maxZ() >> 4; chunkZ++) {
-                LevelChunk chunk = lvl.getChunkSource().getChunk(chunkX, chunkZ, false);
+                LevelChunk chunk = lvl.getChunkSource().getChunkNow(chunkX, chunkZ);
                 if (chunk == null) continue;
                 int baseX = SectionPos.sectionToBlockCoord(chunkX);
                 int baseZ = SectionPos.sectionToBlockCoord(chunkZ);
@@ -794,17 +820,20 @@ public final class ShipRef {
 
     /**
      * The contact scan behind {@link #contacts} and {@link #touchesBlock}. Collects into
-     * {@code out} (may be null) and, when {@code firstOnly}, stops at the first contact.
+     * {@code out} (may be null) and, when {@code firstOnly}, stops at the first contact. The ship
+     * is posed by {@code pose} (world to ship), or this tick's pose when null.
      */
-    private boolean scanContacts(AABB worldBox, @Nullable List<ShipContact> out, boolean firstOnly) {
+    private boolean scanContacts(AABB worldBox, @Nullable List<ShipContact> out, boolean firstOnly,
+                                 @Nullable org.joml.Matrix4dc pose) {
         Objects.requireNonNull(worldBox, "worldBox");
         Level lvl = level();
         if (lvl == null) return false;
         BoundingBox blocks = shipyardBlocks();
         if (blocks == null) return false;
-        Matrix4d worldToShip = matrix(Pose.TICK, false);
-        Matrix4d shipToWorld = worldToShip == null ? null : matrix(Pose.TICK, true);
-        if (shipToWorld == null) return false;
+        Matrix4d worldToShip = pose != null ? new Matrix4d(pose) : matrix(Pose.TICK, false);
+        Matrix4d shipToWorld = worldToShip == null ? null
+                : pose != null ? new Matrix4d(pose).invert() : matrix(Pose.TICK, true);
+        if (shipToWorld == null || !Double.isFinite(shipToWorld.determinant())) return false;
 
         Vector3d center = worldToShip.transformPosition(new Vector3d(
                 (worldBox.minX + worldBox.maxX) * 0.5, (worldBox.minY + worldBox.maxY) * 0.5,

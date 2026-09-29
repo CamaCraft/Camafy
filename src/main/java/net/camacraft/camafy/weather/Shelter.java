@@ -33,8 +33,10 @@ public final class Shelter {
     /** Whether rain would fall at the point (ignoring whether it rains). */
     public static boolean isExposed(Level level, double x, double y, double z) {
         int bx = Mth.floor(x), by = Mth.floor(y), bz = Mth.floor(z);
-        if (!level.hasChunkAt(bx, bz)) return false;
-        if (level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz) > by) return false;
+        // only a chunk loaded right now: hasChunkAt passes one still loading, and reading it then waits for it
+        net.minecraft.world.level.chunk.LevelChunk chunk = level.getChunkSource().getChunkNow(bx >> 4, bz >> 4);
+        if (chunk == null) return false;
+        if (chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, bx & 15, bz & 15) + 1 > by) return false;
         return !underShip(level, x, y, z);
     }
 

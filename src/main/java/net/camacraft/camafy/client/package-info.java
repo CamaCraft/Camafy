@@ -10,6 +10,9 @@
  *       No Conflict reroutes keys ({@code Keys}, {@code KeyResolver}).</li>
  *   <li>{@code sound}: live effects on game audio, shared between mods ({@code AudioEffects}).</li>
  *   <li>{@code camera}: trauma-model camera shake ({@code CameraShake}).</li>
+ *   <li>{@code charge}: the client half of the shared hold-to-charge mechanic: the tremble of a hand
+ *       that has held a charge too long ({@code HandTremor}) and the sweeping charge bar
+ *       ({@code ChargeBar}).</li>
  *   <li>{@code render}: whether an entity is being drawn as a GUI portrait, such as the inventory
  *       paper doll ({@code GuiEntityRender}), so world-space model turns can stand down.</li>
  * </ul>

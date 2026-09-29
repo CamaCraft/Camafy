@@ -205,7 +205,8 @@ tasks.withType(JavaCompile).configureEach {
 //  2. Nothing under util/ may reference client-only classes (Full Stop and Space Events
 //     use Camafy's colour and maths code on dedicated servers).
 //  3. Nothing under weather/ may reference client-only classes either (its client half is
-//     client/weather).
+//     client/weather), and nor may anything under charge/ (the servers of Better Toss and Nice
+//     Catch time holds and scatter releases with it; its client half is client/charge).
 tasks.register('checkIsolation') {
     group = 'verification'
     description = 'Fails the build if optional or client-only classes leak where they must not.'
@@ -226,6 +227,9 @@ tasks.register('checkIsolation') {
             // The weather API runs on dedicated servers too; its client half lives in client/weather.
             if (rel.startsWith('weather/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
                 problems << "${rel}: weather/ must stay dist-neutral (client code belongs in client/weather)"
+            }
+            if (rel.startsWith('charge/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
+                problems << "${rel}: charge/ must stay dist-neutral (client code belongs in client/charge)"
             }
         }
         if (!problems.isEmpty()) throw new GradleException('Isolation check failed:\n  ' + problems.join('\n  '))

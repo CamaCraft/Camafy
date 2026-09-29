@@ -14,7 +14,7 @@ The shared library behind Cama's mods (Forge 1.20.1). It adds no blocks, items o
    ```
 2. In the mod's `gradle.properties`:
    ```properties
-   camafy_version=0.1.12
+   camafy_version=0.1.14
    camafy_version_range=[0.1.1,0.2)
    forge_version_range=[47.4,)
    ```
@@ -39,7 +39,7 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 ## Ground rules (the build enforces the first two)
 
 - Only `compat/vs/impl/` may reference Valkyrien Skies classes. The `checkIsolation` task fails the build otherwise.
-- Nothing under `util/` or `weather/` may reference client classes, because they run on dedicated servers (the weather's client half is `client/weather`).
+- Nothing under `util/`, `weather/` or `charge/` may reference client classes, because they run on dedicated servers (the weather's client half is `client/weather`, the charge mechanic's is `client/charge`).
 - Camafy's mixins (`camafy.mixins.json`, package `mixin`) are few: they exist only where no event can do the job. Most are client-only; the weather ones in `mixin/weather` also run on servers (vanilla's weather getters have no event). The config is not `required`, so a moved target is logged, not fatal.
 - Client-only code lives under `client/` and is only reached from client-side code.
 - Code joins Camafy when a second mod needs it, or when it fixes a bug that exists in two or more copies.
@@ -70,6 +70,8 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 | `physics` (ownership) | `PhysicsOwnership`: mods claim *aspects* of an entity's physics (IMPACT, G_FORCE, BOUNCE, CONTACT, BLOCKS, MOTION, ENVIRONMENT), either with a standing claim function or a timed per-entity claim. Full Stop checks the claims before acting, and movement mods check them to decide who writes a player's motion. Also `markDiscontinuity` (a move that isn't real velocity) and the `camafy:is_impact` damage tag (`ImpactTags`). | MKW↔Full Stop, Grapple Unbound↔WallJump, Space Events blasts |
 | `weather` | Local weather: weather types, cells in places (priority layering, drift, lifetimes), per-position queries (`Weathers.at`), vanilla's rain, thunder, snow, lightning and sleeping made local, the wind field (`Wind`), `Shelter`, natural spawning, `/weather` additions. See **Custom weather**. | |
 | `client.weather` | How weather looks and sounds: `WeatherRenderer` hooks (sky, clouds, light, fog, precipitation, particles, world rendering, overlay, post effect, ambient loop), `PrecipitationSheet`, `ShaderPacks`. | |
+| `charge` | The hold-to-charge mechanic, both sides: `HoldStrain` (how unsteady a held charge has become: steady at first, shakier the longer it is held) and `AimScatter` (the random aim error of a release). See 0.1.13. | Better Toss's spread |
+| `client.charge` | Its client half: `HandTremor` (the first-person tremble of a hand that has held a charge too long) and `ChargeBar` (the sweeping charge bar, drawn from a mod's `XpBarSlot` claim). | Better Toss's and Nice Catch's hand shakes and bar sweeps |
 | `minigame` | The contract between minigame mods (MKW's race) and a host (Game Start), and `MatchPolicies`: the host's rules (in a match? may X harm Y? may this block change?) for mods that act outside normal damage and break events. | MKW ↔ Game Start reflective bridge |
 
 ## Ship collisions on every VS backend
@@ -165,6 +167,26 @@ Every `WeatherRenderer` hook defaults to nothing. *At the camera* (called while 
 - **Mods that ask the server `level.isRaining()` with nothing being ticked:** they get the background. Point them at `Weathers.at`.
 
 A dev-only example (two local weathers side by side, `dev_sandstorm` and `dev_storm`) and the gametests live in `src/weatherTest`, which is compiled in only with `-PweatherTests` (publishing is refused while the flag is on): `gradlew runGameTestServer -PweatherTests`, or `gradlew runClient -PweatherTests` and then `/weather dev_storm`.
+
+## New in 0.1.14
+
+- **What a resized entity carries is resized with it** (`weight`). With `scaleOverridesBySize` on (the default), the carried share of an entity's weight is scaled by its size factor, as its body already was: a player shrunk to 1/16 with Pehkui (everything in VS Genesis's space is) carries 1/4096 of the weight of what it holds. Before, a 1/16 player with a full inventory weighed its whole load up to `maxInventoryWeightKg` (two tonnes), and landing on a light ship, or standing on its plating, hit it like a car. No API change; mods don't need to be rebuilt.
+
+## New in 0.1.13
+
+**The hold-to-charge mechanic Better Toss and Nice Catch share** (`charge`, both sides, and `client.charge`). Hold to charge a throw or a cast and a bar sweeps up and down; release on it. Held too long, the charge gets shaky, like a spear held out too long in newer Minecraft: the hand is steady at first, then trembles more and more, and the release lands further off the aim.
+
+- **`HoldStrain(steadyTicks, shakyTicks)`**: how unsteady a hold has become. 0 up to `steadyTicks`, a smoothstep up to 1 at `shakyTicks`, then 1 (`at(holdTicks)`, or `HoldStrain.at(holdTicks, steady, shaky)` for values read from a config each time). `HoldStrain.DEFAULT` is 40 and 100 ticks: steady for 2 s, fully shaky at 5 s, so the first sweep of a 30-tick bar is clean and the second (4.5 s in) is shaky. Pure arithmetic, safe on a dedicated server.
+- **`AimScatter.scatter(direction, random, degrees)`** and `scatterVelocity`: the random aim error of a release, a triangular distribution in yaw and in pitch (yaw drawn first), pitch kept within ±89.9°. Better Toss's own spread moved here unchanged (within 0.01° of its float version, same random draws).
+- **`client.charge.HandTremor`**: the first-person tremble for an *amount* (strain × the player's strength setting): a slow drift that a faster shake grows into, about 0.007 blocks and 1.8° about the hand at amount 1, roughly twice the vanilla bow's full-draw shake. `apply(pose, amount, t, arm)` from a `RenderHandEvent` after the mod's own pose, or `offset(...)` for an `Offset` with `applyTo`, `undo` (for a mod that undoes its main-hand transforms before the off hand draws, as vanilla renders both on one pose stack) and `applyAtHand` (for a pose already at the hand). `wave(t, channel, amount)` is the same signal for a third-person arm.
+- **`client.charge.ChargeBar`**: the charge bar, one look for both mods. `oscillate(ticks, sweepTicks)` (up, then back down) or `ramp`, and `draw(graphics, x, y, value, [reach,] color)`: the XP bar's frame and bevelled fill, with the part past `reach` shaded (Better Toss's heavy stacks). Call it from the mod's own `XpBarSlot` claim. `tremble(t, strain)` is an optional pixel of shiver. Pixel-identical to the bars the two mods drew before.
+- **Using it:** time the hold (on the server where it can be, as Better Toss does; Nice Catch has the client report it with the cast), turn it into a strain with `HoldStrain`, scatter the release with `AimScatter`, and tremble the hand with `HandTremor` on the same strain, so what the player sees shaking is what lands off target. Each mod keeps its own timing and strength in its config.
+- A mod that uses the new classes needs `camafy_version_range=[0.1.13,0.2)`. Nothing was removed. The build's isolation check now covers `charge/` too.
+
+**Ships:**
+
+- **`ShipRef.contacts(worldBox, worldToShip)`** and **`touchesBlock(worldBox, worldToShip)`**: the hull tests with the ship posed by an explicit world-to-ship matrix (one of `worldToShip(pose)`'s, or one in between two poses) instead of this tick's. Just as exact as the plain ones: the world box goes into ship space as an oriented box, never widened to the bounds of it turned. Full Stop sweeps a player against a rotor as the rotor turned from last tick's pose to this one's with them; widening the box to axis-aligned bounds at each step made a near miss by a fifth of a block a hit.
+- **Chunk reads never wait.** Everything Camafy reads from the world for a ship or a weather scan (`LoadedBlocks`, `ShipRef.forEachBlock`, the weather's exposure and spawn checks) now takes a chunk only if it is already loaded (`getChunkNow`). On the server `getChunk(x, z, false)` waits for a chunk that is still being loaded, and near ships, whose shipyard chunks VS loads and unloads as players come and go, those waits showed up as stalls in the owner's spark profiles.
 
 ## New in 0.1.12
 

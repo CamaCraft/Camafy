@@ -69,8 +69,12 @@ final class MassModel {
         }
 
         double body = cap(base * rule.multiplier() * s.globalMultiplier, s);
-        // The share of the load that counts, then the cap on it (the cap is on what counts).
-        double carried = Math.min(carriedKg(entity, s) * s.carriedWeightFraction, s.maxInventoryWeightKg) * s.globalMultiplier;
+        // The share of the load that counts, then the cap on it (the cap is on what counts). What a resized body
+        // carries is resized with it (Pehkui shrinks the items a shrunk player holds): a player shrunk to 1/16 with a full
+        // inventory weighed its whole load, up to the cap - two tonnes - and landing on a ship hit it like a car.
+        double load = carriedKg(entity, s) * s.carriedWeightFraction;
+        if (s.scaleOverridesBySize) load *= sizeFactor(entity, volume, s);
+        double carried = Math.min(load, s.maxInventoryWeightKg) * s.globalMultiplier;
         return new EntityMass(body, carried, cap(body + carried, s), basis);
     }
 

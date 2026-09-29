@@ -371,8 +371,10 @@ public final class LevelWeather extends SavedData implements WeatherSource {
         double angle = random.nextDouble() * Math.PI * 2;
         double dist = rules.minDistance() + random.nextDouble() * (rules.maxDistance() - rules.minDistance());
         int bx = Mth.floor(anchor.x + Math.cos(angle) * dist), bz = Mth.floor(anchor.z + Math.sin(angle) * dist);
-        if (!level.hasChunkAt(bx, bz)) return null;
-        int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+        // a chunk loaded right now, never one that is still on its way in (reading it would wait for it)
+        net.minecraft.world.level.chunk.LevelChunk chunk = level.getChunkSource().getChunkNow(bx >> 4, bz >> 4);
+        if (chunk == null) return null;
+        int surfaceY = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, bx & 15, bz & 15) + 1;
         if (!rules.allowsSurface(surfaceY)) return null;
         BlockPos surface = new BlockPos(bx, surfaceY, bz);
         Holder<Biome> biome = level.getBiome(surface);

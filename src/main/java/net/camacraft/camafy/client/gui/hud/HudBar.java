@@ -109,7 +109,8 @@ public final class HudBar {
 
     /**
      * A sideways shake in whole pixels, {@code round(sin(t * frequency) * amplitude)}; add it to x.
-     * Better Toss's unsteady-aim wobble is {@code jitter(ticks + partialTick, 2.6, 2.5, 1 - focus)}.
+     * A strained charge's shiver ({@code client.charge.ChargeBar.tremble}) is
+     * {@code jitter(holdTicks, 1.9, 1.5, strain)}.
      */
     public static int jitter(double t, double frequency, double amplitude) {
         return (int) Math.round(Math.sin(t * frequency) * amplitude);
