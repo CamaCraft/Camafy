@@ -111,6 +111,10 @@ public interface VsBackend {
     /** Kilograms on the server, NaN on the client or when unresolved. */
     double mass(ShipRef ship);
 
+    /** The ship's slug (its name as VS keeps it), or null when unresolved or it has none. */
+    @Nullable
+    String slug(ShipRef ship);
+
     /** VS's static flag on the server; false on the client or when unresolved. */
     boolean isStatic(ShipRef ship);
 

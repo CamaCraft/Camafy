@@ -14,7 +14,7 @@ The shared library behind Cama's mods (Forge 1.20.1). It adds no blocks, items o
    ```
 2. In the mod's `gradle.properties`:
    ```properties
-   camafy_version=0.1.14
+   camafy_version=0.1.15
    camafy_version_range=[0.1.1,0.2)
    forge_version_range=[47.4,)
    ```
@@ -167,6 +167,15 @@ Every `WeatherRenderer` hook defaults to nothing. *At the camera* (called while 
 - **Mods that ask the server `level.isRaining()` with nothing being ticked:** they get the background. Point them at `Weathers.at`.
 
 A dev-only example (two local weathers side by side, `dev_sandstorm` and `dev_storm`) and the gametests live in `src/weatherTest`, which is compiled in only with `-PweatherTests` (publishing is refused while the flag is on): `gradlew runGameTestServer -PweatherTests`, or `gradlew runClient -PweatherTests` and then `/weather dev_storm`.
+
+## New in 0.1.15
+
+- **`client.sound.AudioEffects` is the one arbiter of OpenAL low-pass filters** for every mod. Besides a request on all sound (`setLowPass`, unchanged), a mod can now ask for a low-pass on one playing sound: `setChannelLowPass(channel, owner, gain, gainHf)` from its `PlaySoundSourceEvent` listener (More Weathers' distant thunder), `clearChannel`, and `isLive(channel)`. A source gets the product of every request on it, so Full Stop's muffle of everything and More Weathers' muffle of a thunder combine instead of taking turns. Gains ease toward their target over a few ticks; a starting sound takes its value at once. `isStandingDown()`: another mod's muffle owns this dimension.
+  - **Why the clicks:** VS Genesis 0.7.3 resets every playing source's direct filter every sound-engine tick (to none outside its space, its own filter inside), so anything Camafy or More Weathers wrote at another moment was undone for part of each tick, heard as clicks and bursts of unmuffled sound. Camafy now writes each muffled source again from the engine's own tick, right after Genesis's reset (`client.SoundEngineTickMixin`, the one mixin here), and stands down where another mod muffles wholesale: `config/camafy-client.toml`, `audio.foreignMuffledDimensions`, default `genesis:great_unknown` (Genesis muffles its space; Full Stop's drowning muffle used to fight it there).
+- **`Weathers.skyDarkeningAt(level, x, y, z, partialTick)`**: how much the sky darkens at a position, in vanilla's units (0 none, 1 like rain, 2 a thunderstorm on top): the local weather's sky darkening blended over vanilla's own rain and thunder, what vanilla's sun, moon, stars, sky, fog and light go by under Camafy. For a mod that draws its own sky bodies (Space Events fades VS Genesis's star and planets by it).
+- A mod that uses the new calls needs `camafy_version_range=[0.1.15,0.2)`. Nothing was removed; `AudioEffects.isFiltering()` still answers for requests on all sound.
+
+- **`ShipRef.slug()` and `ShipRef.customName()`** (`compat.vs`): a ship's name as VS keeps it, and the name someone gave it with `/vs rename` - null while it still has the random nouns VS made up for it (`Ships.isGeneratedName`, checked against VS's own noun list). Full Stop's death messages name a renamed ship ("was hit by Large Wooden Door") and keep "was hit by a ship" for a `delivery-doe-leg`.
 
 ## New in 0.1.14
 

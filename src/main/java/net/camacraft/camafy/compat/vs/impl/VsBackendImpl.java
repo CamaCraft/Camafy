@@ -263,6 +263,12 @@ public final class VsBackendImpl implements VsBackend {
     }
 
     @Override
+    public String slug(ShipRef ref) {
+        Ship ship = VsTyped.resolve(ref);
+        return ship == null ? null : ship.getSlug();
+    }
+
+    @Override
     public boolean isStatic(ShipRef ref) {
         return VsTyped.resolve(ref) instanceof ServerShip ship && ship.isStatic();
     }

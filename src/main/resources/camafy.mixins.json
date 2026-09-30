@@ -15,7 +15,8 @@
     "client.FogRendererWeatherMixin",
     "client.InventoryScreenMixin",
     "client.LevelRendererWeatherMixin",
-    "client.PoseStackAccessor"
+    "client.PoseStackAccessor",
+    "client.SoundEngineTickMixin"
   ],
   "injectors": {
     "defaultRequire": 1

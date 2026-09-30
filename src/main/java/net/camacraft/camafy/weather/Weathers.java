@@ -200,6 +200,29 @@ public final class Weathers {
         }
     }
 
+    /**
+     * How much the sky darkens at a position, in vanilla's units: 0 not at all, 1 like rain (the
+     * sun and moon gone behind cloud), 2 like a thunderstorm on top. The local weather's sky
+     * darkening ({@link WeatherType.Builder#skyDarkening}) blended over vanilla's own rain and
+     * thunder: what vanilla's sky, fog, light, sun, moon and stars go by under Camafy (a sun shower
+     * rains under a blue sky: 0). For a mod that draws its own sky bodies (VS Genesis's star and
+     * planets) and would otherwise draw them through a storm.
+     *
+     * @since 0.1.15
+     */
+    public static float skyDarkeningAt(Level level, double x, double y, double z, float partialTick) {
+        LevelWeatherSlot s = WeatherHooks.slot(level);
+        boolean suppressed = s.suppressRainOnce;
+        s.suppressRainOnce = false;
+        WeatherHooks.beginDarkening(level);
+        try {
+            return withContext(level, x, y, z, () -> level.getRainLevel(partialTick) + level.getThunderLevel(partialTick));
+        } finally {
+            WeatherHooks.endDarkening(level);
+            s.suppressRainOnce = suppressed;
+        }
+    }
+
     // ---- server control -----------------------------------------------------------------------
 
     /**

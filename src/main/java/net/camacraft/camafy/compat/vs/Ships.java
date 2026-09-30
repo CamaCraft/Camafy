@@ -18,7 +18,16 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.OptionalDouble;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
 
 /**
@@ -41,6 +50,54 @@ public final class Ships {
     /** Whether VS is installed and Camafy's ship support is working. */
     public static boolean available() {
         return VsSupport.ready(VsSupport.CORE) != null;
+    }
+
+    // ---- names -----------------------------------------------------------------------------
+
+    /** VS's noun list (its {@code nounlist.txt}), read once; empty when it can't be found. */
+    @Nullable
+    private static volatile Set<String> generatedNouns;
+    private static final Pattern HYPHENATED_WORDS = Pattern.compile("^[A-Za-z]+(-[A-Za-z]+){1,3}$");
+
+    /**
+     * Whether {@code slug} is a name Valkyrien Skies made up. VS names every new ship with three
+     * random nouns from its list joined by hyphens ({@code delivery-doe-leg}); {@code /vs rename}
+     * replaces that with whatever the player typed. Two to four hyphenated words all on VS's list
+     * count as made up; should the list be unreadable (another VS build), any two to four hyphenated
+     * words do. See {@link ShipRef#customName()}.
+     */
+    public static boolean isGeneratedName(@Nullable String slug) {
+        if (slug == null || !HYPHENATED_WORDS.matcher(slug).matches()) return false;
+        Set<String> nouns = nouns();
+        if (nouns.isEmpty()) return true;
+        for (String word : slug.split("-")) {
+            if (!nouns.contains(word) && !nouns.contains(word.toLowerCase(Locale.ROOT))) return false;
+        }
+        return true;
+    }
+
+    private static Set<String> nouns() {
+        Set<String> nouns = generatedNouns;
+        if (nouns != null) return nouns;
+        nouns = new HashSet<>();
+        // VS core's list sits at the root of its jar (its NounListNameGenerator reads it
+        // the same way); the mod class loader serves every mod jar's resources
+        ClassLoader loader = Ships.class.getClassLoader();
+        try (InputStream in = loader != null ? loader.getResourceAsStream("nounlist.txt") : null) {
+            if (in != null) {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        line = line.trim();
+                        if (!line.isEmpty()) nouns.add(line);
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            nouns.clear();
+        }
+        generatedNouns = nouns;
+        return nouns;
     }
 
     // ---- which ship ------------------------------------------------------------------------

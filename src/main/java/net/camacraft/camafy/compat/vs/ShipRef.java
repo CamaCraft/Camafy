@@ -643,6 +643,35 @@ public final class ShipRef {
     }
 
     /**
+     * The ship's name as Valkyrien Skies keeps it (its slug, what {@code /vs} commands take): the
+     * random nouns VS gives a new ship ({@code delivery-doe-leg}) or whatever it was renamed to.
+     * Null when unresolved or the ship has none.
+     */
+    @Nullable
+    public String slug() {
+        VsBackend b = backend();
+        if (b == null) return null;
+        try {
+            return b.slug(this);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.CORE, t);
+            return null;
+        }
+    }
+
+    /**
+     * The name someone gave the ship ({@code /vs rename}), or null while it still has the name VS
+     * made up for it ({@link Ships#isGeneratedName}) or has none. For messages that name a ship:
+     * "hit by Large Wooden Door", never "hit by delivery-doe-leg".
+     */
+    @Nullable
+    public String customName() {
+        String slug = slug();
+        if (slug == null || slug.isBlank() || Ships.isGeneratedName(slug)) return null;
+        return slug;
+    }
+
+    /**
      * Whether VS holds the ship static: pinned where it is, so gravity and forces don't move it,
      * though other things still collide with it. Server only: false on the client (client ships
      * don't carry the flag) or when unresolved.

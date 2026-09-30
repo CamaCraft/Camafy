@@ -19,7 +19,7 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
  *   <li>{@link XpBarSlot}: draws the winning XP-bar claim and cancels vanilla's XP and jump bars
  *       while one is showing (nothing happens until a mod claims the slot);</li>
  *   <li>{@link AudioEffects}: applies requested low-pass muffling to game audio (nothing is touched
- *       until a mod requests it);</li>
+ *       until a mod requests it; {@link CamafyClientConfig} says where it stands down);</li>
  *   <li>{@link CameraShake}: ticks and applies shakes registered with it;</li>
  *   <li>{@link GuiEntityRender}: its portrait count is cleared at the start of every frame (the
  *       count itself is kept by Camafy's client mixins, see {@code camafy.mixins.json});</li>
@@ -37,6 +37,7 @@ public final class CamafyClient {
     public static void init(FMLJavaModLoadingContext context) {
         IEventBus forgeBus = MinecraftForge.EVENT_BUS;
         IEventBus modBus = context.getModEventBus();
+        CamafyClientConfig.register(context);
         XpBarSlot.bootstrap(forgeBus);
         AudioEffects.bootstrap(forgeBus, modBus);
         CameraShake.bootstrap(forgeBus);
