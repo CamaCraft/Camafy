@@ -245,7 +245,7 @@ tasks.register('checkIsolation') {
             if (!f.name.endsWith('.java')) return
             def rel = root.toPath().relativize(f.toPath()).toString().replace('\\', '/')
             def text = f.getText('UTF-8')
-            if (!rel.startsWith('compat/vs/impl/') && text =~ /org\.valkyrienskies/) {
+            if (!rel.startsWith('compat/vs/impl/') && !rel.startsWith('mixin/vs/') && text =~ /org\.valkyrienskies/) {
                 problems << "${rel}: references org.valkyrienskies outside compat/vs/impl"
             }
             if (rel.startsWith('util/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d/) {

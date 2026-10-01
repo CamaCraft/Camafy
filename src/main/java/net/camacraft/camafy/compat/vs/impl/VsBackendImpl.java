@@ -650,6 +650,31 @@ public final class VsBackendImpl implements VsBackend {
     }
 
     @Override
+    public long[] connectedShips(ServerLevel level, long ship) {
+        // VS's per-dimension adapter keeps every joint made through it (Clockwork's bearings, VMod's
+        // constraints, Camafy's ShipJoints) by ship, and walks the joint graph itself
+        org.valkyrienskies.mod.common.util.GameToPhysicsAdapter adapter =
+                org.valkyrienskies.mod.common.ValkyrienSkiesMod.getOrCreateGTPA(VsTyped.dimensionId(level));
+        java.util.Set<Integer> direct = adapter.getJointsFromShip(ship);
+        if (direct == null || direct.isEmpty()) return NO_IDS;
+        java.util.List<Long> group = adapter.getAllConnectedShips(ship);
+        if (group == null || group.isEmpty()) return NO_IDS;
+        long[] out = new long[group.size()];
+        int n = 0;
+        for (Long id : group) {
+            if (id != null && id != ship) out[n++] = id;
+        }
+        return n == 0 ? NO_IDS : java.util.Arrays.copyOf(out, n);
+    }
+
+    private static final long[] NO_IDS = new long[0];
+
+    @Override
+    public void registerBlockStateFixes() {
+        MovingPistonPhysics.register();
+    }
+
+    @Override
     public void tickJoints(MinecraftServer server) {
         ShipJointRegistry.tick(server);
     }

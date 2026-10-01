@@ -60,9 +60,9 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
     /** The ship's shipyard box (blocks), refreshed by the server thread for scaled ships. */
     volatile double hullX = 1.0, hullY = 1.0, hullZ = 1.0;
     /**
-     * What mods applied to the ship through Camafy since the governor last judged a step (continuous forces,
-     * impulses, physics hooks): the impulse (N s) and the angular impulse about the centre of mass (N m s), world
-     * axes. Deliberate work, credited to the step instead of judged.
+     * What was applied to the ship as forces in the step being judged, by anyone (mods through Camafy or straight
+     * to VS, VS's own aerodynamics; {@link ForceLedger}): the impulse (N s) and the angular impulse about the centre
+     * of mass (N m s), world axes. Deliberate work, credited to the step instead of judged.
      */
     final org.joml.Vector3d pushLinear = new org.joml.Vector3d();
     final org.joml.Vector3d pushAngular = new org.joml.Vector3d();
@@ -73,6 +73,10 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
     final org.joml.Vector3d prevPos = new org.joml.Vector3d();
     /** The velocity the last step really started with, before any correction: what moved the ship in that step. */
     final org.joml.Vector3d prevRawV = new org.joml.Vector3d();
+    /** Debug only: judged steps still to log after a correction. */
+    int debugSteps;
+    /** Whether the governor switched VS's fluid drag off for this step (ContactGovernor; back on next step). */
+    boolean fluidDragSuspended;
     long governorLoggedAt;
     /** Set by the server thread (ContactProximity): the ship is in reach of something until this game tick. */
     volatile long inReachUntilTick = Long.MIN_VALUE;
@@ -232,10 +236,8 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
                 if (f[i + 6] != 0.0) {
                     Vector3d at = new Vector3d(f[i + 3], f[i + 4], f[i + 5]);
                     ScaledShipPhysics.applyAtShipPos(ship, force, at);
-                    ContactGovernor.credit(this, ship, force, at, dt);
                 } else {
                     ship.applyWorldForceToBodyPos(force, new Vector3d()); // body origin = centre of mass
-                    ContactGovernor.credit(this, ship, force, null, dt);
                 }
             }
         }
@@ -262,17 +264,14 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
                     if (shot.hasPoint()) {
                         Vector3d at = new Vector3d(shot.px(), shot.py(), shot.pz());
                         ScaledShipPhysics.applyAtShipPos(ship, force, at);
-                        ContactGovernor.credit(this, ship, force, at, dt);
                     } else {
                         ship.applyWorldForceToBodyPos(force, new Vector3d()); // body origin = centre of mass
-                        ContactGovernor.credit(this, ship, force, null, dt);
                     }
                 }
                 case OneShot.ANGULAR_IMPULSE -> {
                     Vector3d torque = new Vector3d(shot.x() / dt, shot.y() / dt, shot.z() / dt);
                     if (PhysBodyImpl.finite(torque, "angular impulse")) {
                         ship.applyWorldTorque(torque);
-                        ContactGovernor.creditTorque(this, torque, dt);
                     }
                 }
                 case OneShot.DAMP_SPIN -> keepSpin *= 1.0 - Math.max(0.0, Math.min(1.0, shot.x()));

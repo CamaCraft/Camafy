@@ -122,6 +122,20 @@ public final class ShipRef {
         return includeUnloaded;
     }
 
+    /**
+     * The ships Valkyrien Skies' joints hold to this one, directly or through others (a phys-bearing rotor and the
+     * ship it turns in, welded or roped ships, Camafy's joints): see {@link Ships#connected}. Empty on a client.
+     */
+    public it.unimi.dsi.fastutil.longs.LongSet connectedShips() {
+        Level l = level.get();
+        return l == null ? it.unimi.dsi.fastutil.longs.LongSets.EMPTY_SET : Ships.connected(l, id);
+    }
+
+    /** Whether Valkyrien Skies' joints hold this ship and {@code other} together (see {@link Ships#joined(ShipRef, ShipRef)}). */
+    public boolean joinedTo(ShipRef other) {
+        return Ships.joined(this, other);
+    }
+
     // ---- existence ---------------------------------------------------------------------------
 
     /** Whether the ship can be found right now (in this ref's scope). */

@@ -43,9 +43,10 @@ public final class CamafyClientConfig {
         b.pop();
         b.comment("Rendering.").push("render");
         SHIP_SHADOWS = b.comment(
-                        "Valkyrien Skies ships cast a blob shadow on the ground under them, like entities do: sized to the",
-                        "hull, fading with the ship's height over a distance that grows with its size. Vanilla's own",
-                        "entity-shadows option turns these off as well.")
+                        "Valkyrien Skies ships cast a shadow on the ground under them, in the style of entities' shadows:",
+                        "shaped by the hull's own blocks (see-through ones like glass, light blocks and barriers cast none),",
+                        "fading with each part's height over the ground and with the camera's distance from the ship.",
+                        "Vanilla's own entity-shadows option turns these off as well.")
                 .define("shipShadows", true);
         SHIP_SHADOW_STRENGTH = b.comment("How dark a ship's shadow is at its darkest (vanilla's entity shadows are 1).")
                 .defineInRange("shipShadowStrength", 0.9, 0.0, 2.0);

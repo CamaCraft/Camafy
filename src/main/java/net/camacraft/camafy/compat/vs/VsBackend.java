@@ -270,6 +270,19 @@ public interface VsBackend {
     /** The live joints with {@code ship} at either end. */
     List<ShipJoint> jointsOf(ServerLevel level, long ship);
 
+    /**
+     * The ships Valkyrien Skies' joints connect to {@code ship}, directly or through other ships (Clockwork's
+     * bearings, VMod's constraints, Camafy's own joints...): the rest of its connected group, without {@code ship}
+     * itself and without the ground. Empty with no joints.
+     */
+    default long[] connectedShips(ServerLevel level, long ship) {
+        return new long[0];
+    }
+
+    /** Common setup: Camafy's corrections to how VS sees some blocks (moving pistons), registered with VS's API. */
+    default void registerBlockStateFixes() {
+    }
+
     /** Server tick end: activations, tears, drops. */
     void tickJoints(MinecraftServer server);
 

@@ -29,6 +29,8 @@ final class VsSupport {
     static final SoftDep.Guard JOINTS = new SoftDep.Guard("Camafy's Valkyrien Skies ship joints");
     /** The scaled-ship physics fixes and the contact governor's server side. */
     static final SoftDep.Guard SHIP_SAFETY = new SoftDep.Guard("Camafy's Valkyrien Skies ship safety (scaled ships, contact governor)");
+    /** Which ships VS's joints hold together (Clockwork bearings, VMod, Camafy's own joints). */
+    static final SoftDep.Guard CONNECTIONS = new SoftDep.Guard("Camafy's Valkyrien Skies joint connections");
 
     private VsSupport() {}
 

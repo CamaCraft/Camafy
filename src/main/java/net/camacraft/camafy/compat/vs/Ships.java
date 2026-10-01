@@ -230,6 +230,72 @@ public final class Ships {
         return ids;
     }
 
+    // ---- ships held together ---------------------------------------------------------------
+
+    /**
+     * The ships Valkyrien Skies' joints hold to {@code ship}, directly or through other ships: a rotor on a
+     * Clockwork phys bearing and the ship it turns in, ships VMod welds or ropes together, Camafy's {@link ShipJoints},
+     * and so on down a chain (A-B-C). Without {@code ship} itself and without the ground. Ships held together are
+     * one machine: they shouldn't judge each other as crashes, clashes or bounces. Server side (a client has no
+     * joints: empty there), cached for the server tick; unmodifiable.
+     */
+    public static LongSet connected(Level level, long ship) {
+        Objects.requireNonNull(level, "level");
+        if (ship == ShipRef.NO_ID || !(level instanceof net.minecraft.server.level.ServerLevel server)) {
+            return it.unimi.dsi.fastutil.longs.LongSets.EMPTY_SET;
+        }
+        VsBackend b = VsSupport.ready(VsSupport.CONNECTIONS);
+        if (b == null) return it.unimi.dsi.fastutil.longs.LongSets.EMPTY_SET;
+        Connections cache;
+        synchronized (CONNECTIONS) {
+            cache = CONNECTIONS.computeIfAbsent(level, l -> new Connections());
+        }
+        long now = level.getGameTime();
+        synchronized (cache) {
+            if (cache.tick != now) {
+                cache.byShip.clear();
+                cache.tick = now;
+            }
+            LongSet known = cache.byShip.get(ship);
+            if (known != null) return known;
+        }
+        long[] ids;
+        try {
+            ids = b.connectedShips(server, ship);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.CONNECTIONS, t);
+            return it.unimi.dsi.fastutil.longs.LongSets.EMPTY_SET;
+        }
+        LongSet found = ids == null || ids.length == 0 ? it.unimi.dsi.fastutil.longs.LongSets.EMPTY_SET
+                : it.unimi.dsi.fastutil.longs.LongSets.unmodifiable(new LongOpenHashSet(ids));
+        synchronized (cache) {
+            if (cache.tick == now) cache.byShip.put(ship, found);
+        }
+        return found;
+    }
+
+    /** Whether Valkyrien Skies' joints hold ships {@code a} and {@code b} together, directly or through others (see {@link #connected}). */
+    public static boolean joined(Level level, long a, long b) {
+        if (a == b || a == ShipRef.NO_ID || b == ShipRef.NO_ID) return false;
+        return connected(level, a).contains(b);
+    }
+
+    /** {@link #joined(Level, long, long)} for two ships of the same level; false if either has no level. */
+    public static boolean joined(ShipRef a, ShipRef b) {
+        Objects.requireNonNull(a, "a");
+        Objects.requireNonNull(b, "b");
+        Level level = a.level();
+        return level != null && a.dimension().equals(b.dimension()) && joined(level, a.id(), b.id());
+    }
+
+    /** Per level: each ship's connected group, for the tick it was asked in. */
+    private static final java.util.Map<Level, Connections> CONNECTIONS = new java.util.WeakHashMap<>();
+
+    private static final class Connections {
+        long tick = Long.MIN_VALUE;
+        final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<LongSet> byShip = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+    }
+
     // ---- ship-aware geometry ---------------------------------------------------------------
 
     /**

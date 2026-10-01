@@ -22,6 +22,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue SCALED_SHIP_FIXES;
     private static final ForgeConfigSpec.BooleanValue CONTACT_GOVERNOR;
     private static final ForgeConfigSpec.DoubleValue CONTACT_GOVERNOR_MARGIN;
+    private static final ForgeConfigSpec.BooleanValue MOVING_PISTONS_PASS_THROUGH;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -49,6 +50,13 @@ public final class CamafyConfig {
                         "How much a ship's speed may still rise (m/s) in a contact step, and the energy of that rise: room for its",
                         "own thrust while it scrapes along or lifts off.")
                 .defineInRange("contactGovernorMarginMps", 10.0, 0.0, 10000.0);
+        MOVING_PISTONS_PASS_THROUGH = b.comment(
+                        "A piston's head and the blocks it moves are, for the two ticks of their stroke, moving_piston blocks, and",
+                        "Valkyrien Skies 2.4.11 takes those for full solid cubes: the moment a piston starts to extend, a whole block",
+                        "appears inside the ship it pushes (or the wall a ship's piston pushes against) and VS flings the two apart.",
+                        "On: moving pistons have no physics shape for their two ticks (ships go through them); the head and the",
+                        "pushed blocks are ordinary blocks again when the stroke ends. Takes effect at the next game start.")
+                .define("movingPistonsPassThrough", true);
         b.pop();
         SPEC = b.build();
     }
@@ -71,6 +79,11 @@ public final class CamafyConfig {
     /** {@code valkyrienSkies.contactGovernorMarginMps} (default 10). @since 0.1.18 */
     public static double contactGovernorMarginMps() {
         return ConfigUtil.getOr(CONTACT_GOVERNOR_MARGIN, 10.0);
+    }
+
+    /** {@code valkyrienSkies.movingPistonsPassThrough} (default true). @since 0.1.19 */
+    public static boolean movingPistonsPassThrough() {
+        return ConfigUtil.getOr(MOVING_PISTONS_PASS_THROUGH, true);
     }
 
     /** Whether ships follow Ad Astra's gravity ({@code valkyrienSkies.adAstraShipGravity}, default true). */

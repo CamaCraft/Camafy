@@ -46,6 +46,15 @@ public final class CamafyVs {
             ShipForces.setup();
             // collision listeners are registered by the first subscription, from here on
             ShipCollisions.setup();
+            // how VS sees moving pistons: before the first world loads, when VS builds its block table
+            VsBackend b = VsSupport.ready(VsSupport.SHIP_SAFETY);
+            if (b != null) {
+                try {
+                    b.registerBlockStateFixes();
+                } catch (Throwable t) {
+                    VsSupport.fail(VsSupport.SHIP_SAFETY, t);
+                }
+            }
         });
     }
 }

@@ -234,7 +234,6 @@ final class PhysBodyImpl implements PhysBody {
         } catch (Throwable t) {
             throw new VsFailure(t);
         }
-        if (owner != null) ContactGovernor.credit(owner, s, force, null, dt);
     }
 
     @Override
@@ -248,7 +247,6 @@ final class PhysBodyImpl implements PhysBody {
         } catch (Throwable t) {
             throw new VsFailure(t);
         }
-        if (owner != null) ContactGovernor.creditAtWorld(owner, s, force, point, dt);
     }
 
     @Override
@@ -262,7 +260,6 @@ final class PhysBodyImpl implements PhysBody {
         } catch (Throwable t) {
             throw new VsFailure(t);
         }
-        if (owner != null) ContactGovernor.credit(owner, s, force, point, dt);
     }
 
     @Override
@@ -275,7 +272,6 @@ final class PhysBodyImpl implements PhysBody {
         } catch (Throwable t) {
             throw new VsFailure(t);
         }
-        if (owner != null) ContactGovernor.creditTorque(owner, torque, dt);
     }
 
     @Override

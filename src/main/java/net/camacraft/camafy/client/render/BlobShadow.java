@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -109,14 +110,21 @@ public final class BlobShadow {
 
     /**
      * Draws the blob, on the deck of a ship when {@code ship} is given (see {@link ShipShadows#under})
-     * and on the ground under the entity otherwise. On a ship the blob's centre, long axis and
-     * lowest point go into ship space, its radii into ship units, and vanilla's ground rules run on
-     * the ship's blocks (the shipyard's light and shapes); each quad's corners come back through the
-     * ship's drawn transform, relative to the entity's render position like the pose. Vanilla's fade
-     * of half a strength per block of height counts world blocks, so a miniaturised ship's deck fades
-     * it no faster than a full-size one.
+     * and on the ground under the entity otherwise.
      *
-     * @since 0.1.18
+     * <p>On a ship the shadow falls the way vanilla's does, down (the entity's gravity's down when a
+     * gravity mod holds it to a wall, then measured from its feet), but it is found and drawn on the
+     * ship's blocks: that direction is turned into ship space and snapped to the ship axis nearest to
+     * it, so an entity standing on a ship that lies on its side (or upside down) shades the face it
+     * stands on, not only the ship's top. The blob's centre, long axis and
+     * lowest point go into ship space and its radii into ship units; vanilla's ground rules (a full
+     * collision block under a cell lit above 3) run on the shipyard's blocks and light; each quad lies
+     * on the face of the block toward the entity and comes back through the ship's drawn transform,
+     * relative to the entity's render position like the pose. Vanilla's fade of half a strength per
+     * block of height counts world blocks, so a miniaturised ship's deck fades it no faster than a
+     * full-size one.
+     *
+     * @since 0.1.18 (any face of the ship since 0.1.19)
      */
     public static void render(PoseStack poseStack, MultiBufferSource buffers, Entity entity, float weight,
                               float partialTick, LevelReader level, Blob blob, @Nullable ShipShadowContext ship) {
@@ -131,85 +139,136 @@ public final class BlobShadow {
         double ex = Mth.lerp(partialTick, entity.xOld, entity.getX());
         double ey = Mth.lerp(partialTick, entity.yOld, entity.getY());
         double ez = Mth.lerp(partialTick, entity.zOld, entity.getZ());
-        Vector3d centre = worldToShip.transformPosition(new Vector3d(blob.centreX(), blob.lowestY(), blob.centreZ()));
-        double cx = centre.x, cz = centre.z, lowY = centre.y;
-        Vector3d axis = worldToShip.transformDirection(new Vector3d(blob.longX(), 0.0, blob.longZ()));
-        double flat = Math.sqrt(axis.x * axis.x + axis.z * axis.z);
-        double longX = 1.0, longZ = 0.0;
-        if (flat > 1.0E-6) {
-            longX = axis.x / flat;
-            longZ = axis.z / flat;
+
+        // the entity's own down (world down, or its gravity's when a gravity mod holds it to a wall) in
+        // ship space, snapped to the nearest ship axis: the axis the shadow falls along. A body held
+        // sideways measures from its feet, which are on the face it stands on.
+        net.minecraft.world.phys.Vec3 pull = net.camacraft.camafy.compat.gravity.Gravity.pullDirection(entity);
+        boolean sideways = pull != null && pull.y > -0.999;
+        Vector3d downShip = worldToShip.transformDirection(sideways
+                ? new Vector3d(pull.x, pull.y, pull.z) : new Vector3d(0.0, -1.0, 0.0));
+        Direction down = Direction.getNearest(downShip.x, downShip.y, downShip.z);
+        Direction.Axis a = down.getAxis();
+        int step = down.getAxisDirection().getStep();
+        // the face plane's two axes, U and V, with V x U pointing out of the face (toward the entity),
+        // so the quads wind the way vanilla's up-facing ones do
+        Direction.Axis[] plane = otherAxes(a);
+        Direction.Axis ua = plane[0], va = plane[1];
+        if (axisVector(va).cross(axisVector(ua)).dot(stepVector(down.getOpposite())) < 0.0) {
+            Direction.Axis t = ua;
+            ua = va;
+            va = t;
         }
+
+        Vector3d centre = worldToShip.transformPosition(sideways
+                ? new Vector3d(ex, ey, ez) : new Vector3d(blob.centreX(), blob.lowestY(), blob.centreZ()));
+        double cu = component(centre, ua), cv = component(centre, va), ca = component(centre, a);
+        Vector3d axis = worldToShip.transformDirection(new Vector3d(blob.longX(), 0.0, blob.longZ()));
+        double lu = component(axis, ua), lv = component(axis, va);
+        double flat = Math.sqrt(lu * lu + lv * lv);
+        if (flat > 1.0E-6) {
+            lu /= flat;
+            lv /= flat;
+        } else {
+            lu = 1.0;
+            lv = 0.0;
+        }
+        double pu = -lv, pv = lu;
         float longRadius = (float) Math.min(MAX_SHIP_REACH, blob.longRadius() / scale);
         float shortRadius = (float) Math.min(MAX_SHIP_REACH, blob.shortRadius() / scale);
         float reach = Math.max(longRadius, shortRadius);
         float depthWorld = Math.min(weight / 0.5F, Math.max(blob.longRadius(), blob.shortRadius()));
-        float depth = (float) (depthWorld / scale);
-        int minX = Mth.floor(cx - reach);
-        int maxX = Mth.floor(cx + reach);
-        int minY = Mth.floor(lowY - depth);
-        int maxY = Mth.floor(lowY);
-        int minZ = Mth.floor(cz - reach);
-        int maxZ = Mth.floor(cz + reach);
-        double perpX = -longZ;
-        double perpZ = longX;
+        double depth = depthWorld / scale;
+
+        int minU = Mth.floor(cu - reach), maxU = Mth.floor(cu + reach);
+        int minV = Mth.floor(cv - reach), maxV = Mth.floor(cv + reach);
+        // the cells the entity's lowest point may be in, walking down along the shadow's axis: the
+        // cell on the entity's side of a face it stands exactly on (vanilla's floor when down is -,
+        // the cell before the boundary when down is +)
+        int firstA = step < 0 ? Mth.floor(ca) : Mth.ceil(ca) - 1;
+        int lastA = step < 0 ? Mth.floor(ca - depth) : Mth.ceil(ca + depth) - 1;
         PoseStack.Pose pose = poseStack.last();
         VertexConsumer consumer = buffers.getBuffer(SHADOW_RENDER_TYPE);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos below = new BlockPos.MutableBlockPos();
         Vector3d corner = new Vector3d();
-        for (int z = minZ; z <= maxZ; z++) {
-            for (int x = minX; x <= maxX; x++) {
-                cursor.set(x, 0, z);
-                ChunkAccess chunk = level.getChunk(cursor);
-                for (int y = minY; y <= maxY; y++) {
-                    cursor.setY(y);
-                    float alpha = weight - (float) ((lowY - cursor.getY()) * scale) * 0.5F;
-                    shipBlockShadow(pose, consumer, chunk, level, cursor, shipToWorld, corner, ex, ey, ez, cx, cz,
-                            longX, longZ, perpX, perpZ, longRadius, shortRadius, alpha);
+        for (int v = minV; v <= maxV; v++) {
+            for (int u = minU; u <= maxU; u++) {
+                for (int k = firstA; step < 0 ? k >= lastA : k <= lastA; k += step) {
+                    set(cursor, a, k, ua, u, va, v);
+                    below.set(cursor).move(down);
+                    BlockState state = level.getBlockState(below);
+                    if (state.getRenderShape() == RenderShape.INVISIBLE) continue;
+                    if (!state.isCollisionShapeFullBlock(level, below)) continue;
+                    int light = level.getMaxLocalRawBrightness(cursor);
+                    if (light <= 3) continue;
+                    // the face between the cursor cell and the block under it
+                    double face = step < 0 ? k : k + 1.0;
+                    float alpha = weight - (float) (Math.abs(ca - face) * scale) * 0.5F;
+                    float quadAlpha = alpha * 0.5F * LightTexture.getBrightness(level.dimensionType(), light);
+                    if (quadAlpha <= 0.0F) continue;
+                    if (quadAlpha > 1.0F) quadAlpha = 1.0F;
+                    double u0 = u, u1 = u + 1.0, v0 = v, v1 = v + 1.0;
+                    faceVertex(pose, consumer, quadAlpha, shipToWorld, corner, a, face, ua, u0, va, v0, ex, ey, ez,
+                            along(u0, v0, cu, cv, lu, lv, longRadius), along(u0, v0, cu, cv, pu, pv, shortRadius));
+                    faceVertex(pose, consumer, quadAlpha, shipToWorld, corner, a, face, ua, u0, va, v1, ex, ey, ez,
+                            along(u0, v1, cu, cv, lu, lv, longRadius), along(u0, v1, cu, cv, pu, pv, shortRadius));
+                    faceVertex(pose, consumer, quadAlpha, shipToWorld, corner, a, face, ua, u1, va, v1, ex, ey, ez,
+                            along(u1, v1, cu, cv, lu, lv, longRadius), along(u1, v1, cu, cv, pu, pv, shortRadius));
+                    faceVertex(pose, consumer, quadAlpha, shipToWorld, corner, a, face, ua, u1, va, v0, ex, ey, ez,
+                            along(u1, v0, cu, cv, lu, lv, longRadius), along(u1, v0, cu, cv, pu, pv, shortRadius));
+                    ShipShadows.entityQuadsOnShips++;
                 }
             }
         }
     }
 
-    /** {@link #blockShadow} in ship space: the quad's corners go through the ship's drawn transform. */
-    private static void shipBlockShadow(PoseStack.Pose pose, VertexConsumer consumer, ChunkAccess chunk, LevelReader level,
-                                        BlockPos pos, Matrix4dc shipToWorld, Vector3d corner,
-                                        double ex, double ey, double ez, double cx, double cz,
-                                        double longX, double longZ, double perpX, double perpZ,
-                                        float longRadius, float shortRadius, float alpha) {
-        BlockPos below = pos.below();
-        BlockState state = chunk.getBlockState(below);
-        if (state.getRenderShape() == RenderShape.INVISIBLE || level.getMaxLocalRawBrightness(pos) <= 3) return;
-        if (!state.isCollisionShapeFullBlock(chunk, below)) return;
-        VoxelShape shape = state.getShape(chunk, below);
-        if (shape.isEmpty()) return;
-        float brightness = LightTexture.getBrightness(level.dimensionType(), level.getMaxLocalRawBrightness(pos));
-        float quadAlpha = alpha * 0.5F * brightness;
-        if (quadAlpha < 0.0F) return;
-        if (quadAlpha > 1.0F) quadAlpha = 1.0F;
-        AABB bounds = shape.bounds();
-        double x0 = pos.getX() + bounds.minX;
-        double x1 = pos.getX() + bounds.maxX;
-        double top = pos.getY() + bounds.minY;
-        double z0 = pos.getZ() + bounds.minZ;
-        double z1 = pos.getZ() + bounds.maxZ;
-        shipVertex(pose, consumer, quadAlpha, shipToWorld, corner, x0, top, z0, ex, ey, ez,
-                along(x0, z0, cx, cz, longX, longZ, longRadius), along(x0, z0, cx, cz, perpX, perpZ, shortRadius));
-        shipVertex(pose, consumer, quadAlpha, shipToWorld, corner, x0, top, z1, ex, ey, ez,
-                along(x0, z1, cx, cz, longX, longZ, longRadius), along(x0, z1, cx, cz, perpX, perpZ, shortRadius));
-        shipVertex(pose, consumer, quadAlpha, shipToWorld, corner, x1, top, z1, ex, ey, ez,
-                along(x1, z1, cx, cz, longX, longZ, longRadius), along(x1, z1, cx, cz, perpX, perpZ, shortRadius));
-        shipVertex(pose, consumer, quadAlpha, shipToWorld, corner, x1, top, z0, ex, ey, ez,
-                along(x1, z0, cx, cz, longX, longZ, longRadius), along(x1, z0, cx, cz, perpX, perpZ, shortRadius));
+    /** The two axes other than {@code a}, in X, Y, Z order. */
+    private static Direction.Axis[] otherAxes(Direction.Axis a) {
+        return switch (a) {
+            case X -> new Direction.Axis[]{Direction.Axis.Y, Direction.Axis.Z};
+            case Y -> new Direction.Axis[]{Direction.Axis.X, Direction.Axis.Z};
+            case Z -> new Direction.Axis[]{Direction.Axis.X, Direction.Axis.Y};
+        };
     }
 
-    /** A ship-space corner, drawn where the ship draws it, relative to the entity's render position. */
-    private static void shipVertex(PoseStack.Pose pose, VertexConsumer consumer, float alpha, Matrix4dc shipToWorld,
-                                   Vector3d corner, double sx, double sy, double sz, double ex, double ey, double ez,
-                                   float u, float v) {
-        corner.set(sx, sy, sz);
+    private static Vector3d axisVector(Direction.Axis a) {
+        return new Vector3d(a == Direction.Axis.X ? 1 : 0, a == Direction.Axis.Y ? 1 : 0, a == Direction.Axis.Z ? 1 : 0);
+    }
+
+    private static Vector3d stepVector(Direction d) {
+        return new Vector3d(d.getStepX(), d.getStepY(), d.getStepZ());
+    }
+
+    private static double component(Vector3d v, Direction.Axis a) {
+        return switch (a) {
+            case X -> v.x;
+            case Y -> v.y;
+            case Z -> v.z;
+        };
+    }
+
+    /** Sets {@code pos} from a coordinate on each of the three axes. */
+    private static void set(BlockPos.MutableBlockPos pos, Direction.Axis a, int av, Direction.Axis ua, int uv,
+                            Direction.Axis va, int vv) {
+        int[] xyz = new int[3];
+        xyz[a.ordinal()] = av;
+        xyz[ua.ordinal()] = uv;
+        xyz[va.ordinal()] = vv;
+        pos.set(xyz[0], xyz[1], xyz[2]);
+    }
+
+    /** A corner of a ship-space face (at {@code face} along {@code a}), drawn where the ship draws it. */
+    private static void faceVertex(PoseStack.Pose pose, VertexConsumer consumer, float alpha, Matrix4dc shipToWorld,
+                                   Vector3d corner, Direction.Axis a, double face, Direction.Axis ua, double u,
+                                   Direction.Axis va, double v, double ex, double ey, double ez, float tu, float tv) {
+        double[] xyz = new double[3];
+        xyz[a.ordinal()] = face;
+        xyz[ua.ordinal()] = u;
+        xyz[va.ordinal()] = v;
+        corner.set(xyz[0], xyz[1], xyz[2]);
         shipToWorld.transformPosition(corner);
-        vertex(pose, consumer, alpha, (float) (corner.x - ex), (float) (corner.y - ey), (float) (corner.z - ez), u, v);
+        vertex(pose, consumer, alpha, (float) (corner.x - ex), (float) (corner.y - ey), (float) (corner.z - ez), tu, tv);
     }
 
     /**

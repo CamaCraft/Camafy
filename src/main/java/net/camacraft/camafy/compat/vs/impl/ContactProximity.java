@@ -84,6 +84,9 @@ final class ContactProximity {
                 int named = 0;
                 for (int j = 0; j < n; j++) {
                     if (j == i) continue;
+                    // ships held together by joints (a phys-bearing rotor in its ship) are one machine: its motor
+                    // turning the rotor is no contact handing it energy
+                    if (net.camacraft.camafy.compat.vs.Ships.joined(level, ship.getId(), ships.get(j).getId())) continue;
                     double gap = gap(box, boxes.get(j));
                     if (gap <= REACH) {
                         reach = true;
