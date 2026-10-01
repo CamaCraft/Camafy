@@ -1,5 +1,6 @@
 package net.camacraft.camafy.weather;
 
+import net.camacraft.camafy.weather.impl.InfluenceEvents;
 import net.camacraft.camafy.weather.impl.ServerWeatherEvents;
 import net.camacraft.camafy.weather.impl.WeatherNetwork;
 import net.minecraftforge.common.MinecraftForge;
@@ -17,5 +18,6 @@ public final class CamafyWeather {
     public static void init(FMLJavaModLoadingContext context) {
         WeatherNetwork.register();
         ServerWeatherEvents.register(MinecraftForge.EVENT_BUS);
+        InfluenceEvents.register(MinecraftForge.EVENT_BUS);
     }
 }

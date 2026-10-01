@@ -59,6 +59,7 @@ public final class WeatherCommands {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("weather").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("here").executes(ctx -> here(ctx.getSource())))
+                .then(InfluenceCommands.node())
                 .then(Commands.literal("list").executes(ctx -> list(ctx.getSource())))
                 .then(Commands.literal("clear")
                         .then(Commands.literal("here").executes(ctx -> clearHere(ctx.getSource())))

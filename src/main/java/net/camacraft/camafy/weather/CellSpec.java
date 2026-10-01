@@ -21,6 +21,7 @@ public final class CellSpec {
     @Nullable Float strength;
     @Nullable Double velocityX, velocityZ;
     boolean fullIntensity;
+    boolean lockedDrift;
     @Nullable CompoundTag data;
 
     private CellSpec(WeatherType type) {
@@ -73,6 +74,17 @@ public final class CellSpec {
         return this;
     }
 
+    /**
+     * Camafy never re-aims the cell's drift along the wind: it keeps the velocity given here (or the
+     * one it starts with) until something sets another ({@link ServerWeatherCell#setDriftLocked}).
+     *
+     * @since 0.1.16
+     */
+    public CellSpec lockedDrift() {
+        this.lockedDrift = true;
+        return this;
+    }
+
     public CellSpec data(CompoundTag data) {
         this.data = data.copy();
         return this;
@@ -89,5 +101,7 @@ public final class CellSpec {
     public @Nullable Double requestedVelocityX() { return velocityX; }
     public @Nullable Double requestedVelocityZ() { return velocityZ; }
     public boolean startsAtFullIntensity() { return fullIntensity; }
+    /** @since 0.1.16 */
+    public boolean locksDrift() { return lockedDrift; }
     public @Nullable CompoundTag requestedData() { return data; }
 }

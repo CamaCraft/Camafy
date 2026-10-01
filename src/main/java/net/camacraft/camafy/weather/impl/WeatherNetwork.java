@@ -9,7 +9,8 @@ import net.camacraft.camafy.network.CamafyChannel;
  * and Camafy clients can join servers without it; the server only sends to clients that have it.
  */
 public final class WeatherNetwork {
-    public static final String PROTOCOL = "1";
+    /** "2" since 0.1.16: a cell's radius rate travels with it, and the atmospheric influences are sent. */
+    public static final String PROTOCOL = "2";
     public static final CamafyChannel CHANNEL = CamafyChannel.createOptional(Camafy.id("weather"), PROTOCOL);
 
     private WeatherNetwork() {}
@@ -17,5 +18,6 @@ public final class WeatherNetwork {
     /** Called once from Camafy's mod constructor. */
     public static void register() {
         CHANNEL.clientbound(CellSyncPacket.class, CellSyncPacket::encode, CellSyncPacket::decode, CellSyncPacket::handle);
+        CHANNEL.clientbound(InfluenceSyncPacket.class, InfluenceSyncPacket::encode, InfluenceSyncPacket::decode, InfluenceSyncPacket::handle);
     }
 }

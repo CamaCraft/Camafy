@@ -228,6 +228,10 @@ tasks.register('checkIsolation') {
             if (rel.startsWith('weather/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
                 problems << "${rel}: weather/ must stay dist-neutral (client code belongs in client/weather)"
             }
+            // The liquid API answers for dedicated servers too (ship buoyancy, weather effects).
+            if (rel.startsWith('liquid/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
+                problems << "${rel}: liquid/ must stay dist-neutral"
+            }
             if (rel.startsWith('charge/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
                 problems << "${rel}: charge/ must stay dist-neutral (client code belongs in client/charge)"
             }

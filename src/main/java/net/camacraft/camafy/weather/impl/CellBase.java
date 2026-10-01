@@ -18,6 +18,8 @@ public abstract class CellBase implements WeatherCell {
     public @Nullable WeatherType type;
     public CellProfile profile;
     public double x, z, prevX, prevZ, vx, vz, radius;
+    /** How the radius changes each tick (0: it doesn't), and the radius before this tick's step. */
+    public double radiusRate, prevRadius;
     public float falloff, strength, fade, prevFade;
     public boolean ending;
     public int age;
@@ -39,9 +41,11 @@ public abstract class CellBase implements WeatherCell {
         prevX = x;
         prevZ = z;
         prevFade = fade;
+        prevRadius = radius;
         if (!frozen) {
             x += vx;
             z += vz;
+            if (radiusRate != 0.0) radius = Math.max(1.0, radius + radiusRate);
         }
         age++;
         fade = ending ? fade - profile.fadeOutPerTick() : fade + profile.fadeInPerTick();
@@ -58,8 +62,8 @@ public abstract class CellBase implements WeatherCell {
     }
 
     void updateSpan() {
-        // A margin of two ticks' drift keeps interpolated (client) positions inside the indexed square.
-        double m = radius + 2.0 * (Math.abs(vx) + Math.abs(vz)) + 1.0;
+        // A margin of two ticks' drift and growth keeps interpolated (client) positions inside the indexed square.
+        double m = radius + 2.0 * (Math.abs(vx) + Math.abs(vz) + Math.abs(radiusRate)) + 1.0;
         spanMinX = Mth.floor(x - m) >> CellIndex.SHIFT;
         spanMaxX = Mth.floor(x + m) >> CellIndex.SHIFT;
         spanMinZ = Mth.floor(z - m) >> CellIndex.SHIFT;
@@ -77,6 +81,8 @@ public abstract class CellBase implements WeatherCell {
     @Override public double velocityX() { return vx; }
     @Override public double velocityZ() { return vz; }
     @Override public double radius() { return radius; }
+    @Override public double radiusRate() { return radiusRate; }
+    @Override public double radius(float partialTick) { return partialTick >= 1.0F ? radius : Mth.lerp(partialTick, prevRadius, radius); }
     @Override public float falloff() { return falloff; }
     @Override public float strength() { return strength; }
     @Override public float fade() { return fade; }
@@ -90,7 +96,7 @@ public abstract class CellBase implements WeatherCell {
         if (py < profile.minY() || py >= (double) profile.maxY() + 1.0) return 0.0F;
         float f = partialTick >= 1.0F ? fade : Mth.lerp(partialTick, prevFade, fade);
         if (f <= 0.0F) return 0.0F;
-        return (float) WeatherCell.edgeFactor(px - x(partialTick), pz - z(partialTick), radius, falloff) * strength * f;
+        return (float) WeatherCell.edgeFactor(px - x(partialTick), pz - z(partialTick), radius(partialTick), falloff) * strength * f;
     }
 
     @Override

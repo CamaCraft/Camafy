@@ -15,6 +15,8 @@ public final class CellImpl extends CellBase implements ServerWeatherCell {
     /** Bumped on every change clients can't predict; a player is sent the cell when it differs from what they have. */
     int revision;
     boolean removed;
+    /** Camafy never re-aims this cell's drift along the wind (a mod moves it with others). */
+    boolean driftLocked;
 
     CellImpl(LevelWeather owner, long id, WeatherType type) {
         super(id, type.id(), type, type.profile());
@@ -59,9 +61,30 @@ public final class CellImpl extends CellBase implements ServerWeatherCell {
     @Override
     public void setRadius(double radius) {
         if (!(radius > 0)) throw new IllegalArgumentException("radius must be > 0");
-        this.radius = radius;
+        this.radius = this.prevRadius = radius;
         owner.reindex = true;
         markChanged();
+    }
+
+    @Override
+    public void setRadiusRate(double blocksPerTick) {
+        if (Double.isNaN(blocksPerTick)) throw new IllegalArgumentException("radius rate must be a number");
+        if (this.radiusRate == blocksPerTick) return;
+        this.radiusRate = blocksPerTick;
+        owner.reindex = true;
+        markChanged();
+    }
+
+    @Override
+    public boolean isDriftLocked() {
+        return driftLocked;
+    }
+
+    @Override
+    public void setDriftLocked(boolean locked) {
+        if (driftLocked == locked) return;
+        driftLocked = locked;
+        owner.setDirty();
     }
 
     @Override
@@ -96,6 +119,8 @@ public final class CellImpl extends CellBase implements ServerWeatherCell {
         tag.putDouble("VX", vx);
         tag.putDouble("VZ", vz);
         tag.putDouble("Radius", radius);
+        if (radiusRate != 0.0) tag.putDouble("RadiusRate", radiusRate);
+        if (driftLocked) tag.putBoolean("DriftLocked", true);
         tag.putFloat("Falloff", falloff);
         tag.putFloat("Strength", strength);
         tag.putFloat("Fade", fade);
@@ -113,7 +138,9 @@ public final class CellImpl extends CellBase implements ServerWeatherCell {
         c.z = c.prevZ = tag.getDouble("Z");
         c.vx = tag.getDouble("VX");
         c.vz = tag.getDouble("VZ");
-        c.radius = Math.max(1.0, tag.getDouble("Radius"));
+        c.radius = c.prevRadius = Math.max(1.0, tag.getDouble("Radius"));
+        c.radiusRate = tag.getDouble("RadiusRate");
+        c.driftLocked = tag.getBoolean("DriftLocked");
         c.falloff = tag.getFloat("Falloff");
         c.strength = tag.getFloat("Strength");
         c.fade = c.prevFade = tag.getFloat("Fade");

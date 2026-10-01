@@ -50,6 +50,27 @@ public interface WeatherCell {
 
     double radius();
 
+    /**
+     * How the radius changes each tick, blocks per tick: positive while the cell grows, negative while
+     * it shrinks, 0 for a cell that keeps its size (the default). Both sides step it, so a client sees
+     * a cell grow smoothly between updates ({@link ServerWeatherCell#setRadiusRate}).
+     *
+     * @since 0.1.16
+     */
+    default double radiusRate() {
+        return 0.0;
+    }
+
+    /**
+     * The radius between the last tick and this one (the client's render radius). The server returns
+     * {@link #radius()}.
+     *
+     * @since 0.1.16
+     */
+    default double radius(float partialTick) {
+        return radius();
+    }
+
     /** The outer fraction of the radius over which intensity falls from full to zero. */
     float falloff();
 
@@ -85,7 +106,7 @@ public interface WeatherCell {
     default float intensityAt(double x, double y, double z, float partialTick) {
         CellProfile p = profile();
         if (y < p.minY() || y >= (double) p.maxY() + 1.0) return 0.0F;
-        return (float) edgeFactor(x - x(partialTick), z - z(partialTick), radius(), falloff()) * peakIntensity();
+        return (float) edgeFactor(x - x(partialTick), z - z(partialTick), radius(partialTick), falloff()) * peakIntensity();
     }
 
     /** How far {@code (x, z)} is inside the edge (negative outside), in blocks. */

@@ -34,6 +34,7 @@ public final class ShipEntities {
     @Nullable
     public static Vec3 carryPerTick(Entity entity) {
         Objects.requireNonNull(entity, "entity");
+        entity = body(entity);
         VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
         if (b == null) return null;
         try {
@@ -58,6 +59,7 @@ public final class ShipEntities {
     /** Whether VS is carrying the entity with a ship right now (the test its dragger uses). */
     public static boolean isCarried(Entity entity) {
         Objects.requireNonNull(entity, "entity");
+        entity = body(entity);
         VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
         if (b == null) return false;
         try {
@@ -87,6 +89,7 @@ public final class ShipEntities {
     /** Ticks since the entity last stood on a ship: 0 while on one, MAX_VALUE if never. */
     public static int ticksSinceShip(Entity entity) {
         Objects.requireNonNull(entity, "entity");
+        entity = body(entity);
         VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
         if (b == null) return Integer.MAX_VALUE;
         try {
@@ -107,6 +110,7 @@ public final class ShipEntities {
     @Nullable
     public static ShipRef standingOn(Entity entity, int coyoteTicks) {
         Objects.requireNonNull(entity, "entity");
+        entity = body(entity);
         VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
         if (b == null) return null;
         long id;
@@ -133,6 +137,19 @@ public final class ShipEntities {
             if (ship.isUnderfoot(entity)) return ship;
         }
         return null;
+    }
+
+    /**
+     * The body VS carries for this entity: the entity itself, or the vehicle it ultimately rides.
+     * VS never drags a passenger (its vehicle seats it), so a player in a car on a ship's deck has
+     * no carry of its own though the deck carries it all the same; asked about the passenger,
+     * {@link #isCarried}, {@link #carryPerTick}, {@link #carryMps}, {@link #ticksSinceShip} and
+     * {@link #standingOn} answer for its vehicle (since 0.1.16). {@link #keepRiding},
+     * {@link #releaseRiding} and {@link #letGo} still act on the entity given.
+     */
+    private static Entity body(Entity entity) {
+        Entity root = entity.getRootVehicle();
+        return root == null ? entity : root;
     }
 
     /** The yaw (degrees) VS turned the entity by last tick while carrying it; 0 otherwise. */

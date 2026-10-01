@@ -370,6 +370,51 @@ public final class Gravity {
         }
     }
 
+    /**
+     * The cardinal gravity pulls toward at a position with no entity: the provider's field there,
+     * else DOWN. What liquids fall along ({@code liquid.LiquidGravity}).
+     *
+     * @since 0.1.17
+     */
+    public static Direction cardinalDownAt(Level level, BlockPos pos) {
+        GravityProvider p = provider;
+        if (p == null || level == null || pos == null) return Direction.DOWN;
+        try {
+            Direction down = p.directionAt(level, pos);
+            return down != null ? down : Direction.DOWN;
+        } catch (Throwable t) {
+            fail(p, "reading the cardinal direction at a position", t);
+            return Direction.DOWN;
+        }
+    }
+
+    /**
+     * How strongly gravity pulls at a position with no entity, as a multiple of vanilla's: the
+     * provider's field there when one covers the position, else the ambient strength
+     * ({@link #ambientStrength(Level, Vec3)}: the dimension's, Ad Astra's planets, zero in VS
+     * Genesis's space). What liquids fall by ({@code liquid.LiquidGravity}).
+     *
+     * @since 0.1.17
+     */
+    public static double strengthAt(Level level, BlockPos pos) {
+        if (level == null || pos == null) return 1.0;
+        Vec3 centre = Vec3.atCenterOf(pos);
+        GravityProvider p = provider;
+        if (p != null) {
+            try {
+                double field = p.strengthAt(level, pos);
+                double ambient = p.ambientStrength(level, centre);
+                if (Double.isFinite(field) && field != ambient) {
+                    // a field covers the position: its pull stands on its own
+                    return Math.max(0.0, field);
+                }
+            } catch (Throwable t) {
+                fail(p, "reading the gravity strength at a position", t);
+            }
+        }
+        return ambientStrength(level, centre);
+    }
+
     // ---- velocity ----
 
     /**

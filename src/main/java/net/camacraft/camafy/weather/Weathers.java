@@ -223,6 +223,28 @@ public final class Weathers {
         }
     }
 
+    /**
+     * How much the local weather hides the sky's bodies at a position beyond its darkening, 0 to 1:
+     * the strongest {@link WeatherType.Builder#skyCover} times intensity among the cells there.
+     * Fog, smog, a sandstorm or a blizzard hide the sun, moon, stars, auroras and meteors without
+     * darkening the sky the way a storm does; a mod that draws sky bodies takes the larger of this
+     * and {@link #skyDarkeningAt}. 0 on a client that lacks the cell's type.
+     *
+     * @since 0.1.16
+     */
+    public static float skyCoverAt(Level level, double x, double y, double z, float partialTick) {
+        WeatherSource src = WeatherHooks.source(level);
+        if (src == null || src.isEmpty()) return 0.0F;
+        float best = 0.0F;
+        for (WeatherCell cell : src.candidates(x, z)) {
+            WeatherType type = cell.type();
+            if (type == null || type.skyCover() <= 0.0F) continue;
+            float i = cell.intensityAt(x, y, z, partialTick);
+            if (i > 0.0F) best = Math.max(best, type.skyCover() * i);
+        }
+        return Math.min(1.0F, best);
+    }
+
     // ---- server control -----------------------------------------------------------------------
 
     /**

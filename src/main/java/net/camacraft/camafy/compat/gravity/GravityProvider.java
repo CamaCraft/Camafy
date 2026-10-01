@@ -1,5 +1,6 @@
 package net.camacraft.camafy.compat.gravity;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -97,6 +98,31 @@ public interface GravityProvider {
 
     /** The cardinal the {@link FrameKind#PHYSICS} frame pulls toward; {@link Direction#DOWN} by default. */
     Direction cardinalDown(Entity entity);
+
+    /**
+     * The cardinal gravity pulls toward at a position with no entity (a liquid deciding which way
+     * to flow, a falling block): the strongest field covering the position, else
+     * {@link Direction#DOWN}. Called for every spreading fluid block, so it must be cheap and
+     * must never load chunks. DOWN by default.
+     *
+     * @since 0.1.17
+     */
+    default Direction directionAt(Level level, BlockPos pos) {
+        return Direction.DOWN;
+    }
+
+    /**
+     * How strongly gravity pulls at a position with no entity, as a multiple of vanilla's 0.08
+     * blocks per tick squared: the field covering the position (a plating field set weaker or
+     * stronger than the world's), else this provider's {@link #ambientStrength} there. For a
+     * liquid deciding how fast to fall (Flow Fun!: a dense liquid pours fast under a strong
+     * field, a light one drifts). Cheap, never loads chunks. The ambient strength by default.
+     *
+     * @since 0.1.17
+     */
+    default double strengthAt(Level level, BlockPos pos) {
+        return ambientStrength(level, Vec3.atCenterOf(pos));
+    }
 
     /**
      * An entity's own {@code deltaMovement}-convention vector in world axes, with exactly the

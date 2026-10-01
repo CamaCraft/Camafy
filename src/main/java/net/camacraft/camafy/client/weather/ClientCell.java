@@ -28,7 +28,11 @@ final class ClientCell extends CellBase {
         z = s.z();
         prevX = jump ? x : x - vx;
         prevZ = jump ? z : z - vz;
+        // The same for the radius of a cell growing or shrinking: a small correction slides in over the tick.
+        double dr = s.radius() - radius;
+        radiusRate = s.radiusRate();
         radius = s.radius();
+        prevRadius = fresh || Math.abs(dr) > 4.0 ? radius : radius - radiusRate;
         falloff = s.falloff();
         strength = s.strength();
         fade = s.fade();

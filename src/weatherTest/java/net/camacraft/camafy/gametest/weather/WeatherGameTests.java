@@ -384,10 +384,11 @@ public class WeatherGameTests {
         run(helper, h -> {
             CompoundTag data = new CompoundTag();
             data.putInt("seedOffset", 42);
+            // (a growing cell: its radius rate, 0.1.16, travels too)
             CellState a = new CellState(7L, 3, DevWeathers.STORM.id(), DevWeathers.STORM.profile(), 120.5, -33.25, 0.05, -0.02,
-                    150.0, 0.3F, 0.9F, 0.4F, false, 1234, 987654321L, data);
+                    150.0, 0.125, 0.3F, 0.9F, 0.4F, false, 1234, 987654321L, data);
             CellState b = new CellState(9L, 0, ResourceLocation.fromNamespaceAndPath("othermod", "unknown"), DevWeathers.TEST_DRY.profile(), -5, 6, 0, 0,
-                    8.0, 0.5F, 1.0F, 1.0F, true, 5, -1L, null);
+                    8.0, 0.0, 0.5F, 1.0F, 1.0F, true, 5, -1L, null);
             CellSyncPacket out = new CellSyncPacket(ResourceLocation.fromNamespaceAndPath("minecraft", "overworld"), true, false, List.of(a, b), new long[]{1, 2, 99});
             FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
             out.encode(buf);
@@ -396,6 +397,7 @@ public class WeatherGameTests {
             check(h, in.dimension().equals(out.dimension()) && in.reset() && !in.frozen(), "header");
             check(h, Arrays.equals(in.removals(), out.removals()), "removals");
             check(h, in.upserts().size() == 2 && in.upserts().get(0).equals(a), "cell with data: " + in.upserts().get(0));
+            check(h, in.upserts().get(0).radiusRate() == 0.125, "the radius rate came through: " + in.upserts().get(0).radiusRate());
             check(h, in.upserts().get(1).equals(b), "cell without data, unknown type: " + in.upserts().get(1));
         });
     }

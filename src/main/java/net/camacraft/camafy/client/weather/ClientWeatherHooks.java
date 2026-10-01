@@ -3,6 +3,8 @@ package net.camacraft.camafy.client.weather;
 import net.camacraft.camafy.Camafy;
 import net.camacraft.camafy.client.gui.hud.HudOverlays;
 import net.camacraft.camafy.util.log.LogOnce;
+import net.camacraft.camafy.client.CamafyClientConfig;
+import net.camacraft.camafy.weather.AmbientMix;
 import net.camacraft.camafy.weather.Shelter;
 import net.camacraft.camafy.weather.impl.CellSyncPacket;
 import net.camacraft.camafy.weather.impl.LevelWeatherSlot;
@@ -288,13 +290,22 @@ public final class ClientWeatherHooks {
         updateSounds(state, camEntity);
     }
 
+    /**
+     * The loops: one per type, at the type's strongest cell's loudness around the camera; and never
+     * louder together than the budget ({@link CamafyClientConfig#weatherLoopBudget}): when the loops
+     * around you would add up past it, each is scaled down by the same share (the thunderstorm in
+     * its rain, with hail inside it, is no louder than one storm). Thunder and the like are not loops
+     * and keep their own volume.
+     */
     private static void updateSounds(ClientWeatherState state, @Nullable Entity camEntity) {
         Map<ResourceLocation, Float> targets = new HashMap<>();
+        Map<ResourceLocation, AmbientSound> loops = new HashMap<>();
         if (camEntity != null) {
             Vec3 cam = camEntity.getEyePosition();
             for (ClientCell c : state.cells) {
                 AmbientSound sound = c.renderer == null ? null : c.renderer.ambientSound();
                 if (sound == null) continue;
+                loops.putIfAbsent(c.typeId, sound);
                 float inside = c.intensityAt(cam.x, cam.y, cam.z);
                 float t;
                 if (inside > 0.0F) {
@@ -307,14 +318,19 @@ public final class ClientWeatherHooks {
                 if (!cameraExposed) t *= 0.5F;
                 targets.merge(c.typeId, t, Math::max);
             }
+            double total = 0.0;
+            for (Map.Entry<ResourceLocation, Float> e : targets.entrySet()) {
+                AmbientSound sound = loops.get(e.getKey());
+                if (sound != null) total += e.getValue() * sound.volume();
+            }
+            float scale = AmbientMix.budgetScale(total, CamafyClientConfig.weatherLoopBudget());
+            if (scale < 1.0F) targets.replaceAll((k, v) -> v * scale);
         }
         Minecraft mc = Minecraft.getInstance();
         for (Map.Entry<ResourceLocation, Float> e : targets.entrySet()) {
             WeatherSoundLoop loop = SOUNDS.get(e.getKey());
             if (e.getValue() > 0.01F && (loop == null || loop.isStopped())) {
-                ClientCell any = null;
-                for (ClientCell c : state.cells) if (c.typeId.equals(e.getKey())) { any = c; break; }
-                AmbientSound sound = any == null || any.renderer == null ? null : any.renderer.ambientSound();
+                AmbientSound sound = loops.get(e.getKey());
                 if (sound == null) continue;
                 loop = new WeatherSoundLoop(sound);
                 SOUNDS.put(e.getKey(), loop);

@@ -104,6 +104,8 @@ public final class LevelWeather extends SavedData implements WeatherSource {
         c.x = c.prevX = spec.x();
         c.z = c.prevZ = spec.z();
         c.radius = spec.requestedRadius() != null ? spec.requestedRadius() : type.sampleRadius(random);
+        c.prevRadius = c.radius;
+        c.driftLocked = spec.locksDrift();
         c.falloff = type.falloff();
         c.strength = spec.requestedStrength() != null ? Mth.clamp(spec.requestedStrength(), 0, 1) : type.sampleStrength(random);
         c.remaining = spec.requestedDuration() != null ? spec.requestedDuration() : type.sampleDuration(random);
@@ -212,7 +214,7 @@ public final class LevelWeather extends SavedData implements WeatherSource {
                 if (!frozen && (c.age + (int) c.id) % REFRESH_INTERVAL == 0) {
                     // Re-aim wind-driven drift, and resend moving cells now and then so clients
                     // never drift apart from the server.
-                    if (c.type.drift() == WeatherType.Drift.WITH_WIND && !c.ending) aimDrift(c, false);
+                    if (c.type.drift() == WeatherType.Drift.WITH_WIND && !c.ending && !c.driftLocked) aimDrift(c, false);
                     if (c.vx != 0 || c.vz != 0) c.markChanged();
                 }
                 for (CellTicker ticker : c.type.tickers()) {

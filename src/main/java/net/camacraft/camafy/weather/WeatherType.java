@@ -56,6 +56,7 @@ public final class WeatherType {
     private final WindEffects windEffects;
     private final List<EntityHook<?>> entityHooks;
     private final List<CellTicker> tickers;
+    private final float skyCover;
 
     private WeatherType(Builder b) {
         this.id = b.id;
@@ -78,6 +79,7 @@ public final class WeatherType {
         this.windEffects = b.windEffects;
         this.entityHooks = List.copyOf(b.entityHooks);
         this.tickers = List.copyOf(b.tickers);
+        this.skyCover = b.skyCover;
     }
 
     public static Builder builder(ResourceLocation id) {
@@ -104,6 +106,8 @@ public final class WeatherType {
     public WindEffects windEffects() { return windEffects; }
     public List<EntityHook<?>> entityHooks() { return entityHooks; }
     public List<CellTicker> tickers() { return tickers; }
+    /** How much a full-strength cell hides the sky's bodies beyond its darkening, 0 to 1 ({@link Builder#skyCover}). @since 0.1.16 */
+    public float skyCover() { return skyCover; }
 
     public double sampleRadius(RandomSource random) { return sample(random, minRadius, maxRadius); }
     public int sampleDuration(RandomSource random) { return minDuration >= maxDuration ? minDuration : Mth.nextInt(random, minDuration, maxDuration); }
@@ -140,6 +144,7 @@ public final class WeatherType {
         private WindEffects windEffects = WindEffects.NONE;
         private final List<EntityHook<?>> entityHooks = new ArrayList<>();
         private final List<CellTicker> tickers = new ArrayList<>();
+        private float skyCover;
 
         private Builder(ResourceLocation id) {
             this.id = Objects.requireNonNull(id, "id");
@@ -184,6 +189,19 @@ public final class WeatherType {
          * The cell adds to the background weather instead of replacing it: the background's rain keeps
          * falling through fog or wind. By default a cell replaces it (blended at the edge).
          */
+        /**
+         * How much the cell, at full strength, hides the sun, moon, stars and anything drawn on them
+         * beyond what its {@link #skyDarkening} already does: 0 (default) nothing more, 1 gone
+         * altogether. For fog, smog, dust and white-outs, which hide the sky without darkening it
+         * much. Read through {@link Weathers#skyCoverAt}.
+         *
+         * @since 0.1.16
+         */
+        public Builder skyCover(float cover) {
+            this.skyCover = Mth.clamp(cover, 0.0F, 1.0F);
+            return this;
+        }
+
         public Builder overlay() {
             this.replacesBackground = false;
             return this;

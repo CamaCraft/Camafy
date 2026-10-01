@@ -32,6 +32,25 @@ public interface ServerWeatherCell extends WeatherCell {
 
     void setRadius(double radius);
 
+    /**
+     * Sets how the radius changes each tick, blocks per tick (0 stops it). Clients step it too, so a
+     * growing or shrinking cell needs no resend until the rate changes. The radius never goes below 1.
+     *
+     * @since 0.1.16
+     */
+    void setRadiusRate(double blocksPerTick);
+
+    /**
+     * Whether Camafy leaves the cell's drift alone: a locked cell is never re-aimed along the wind
+     * ({@link WeatherType.Drift#WITH_WIND}), so a mod that moves several cells as one (a storm and
+     * the rain around it) keeps them together by setting their velocities itself. Saved with the cell.
+     *
+     * @since 0.1.16
+     */
+    boolean isDriftLocked();
+
+    void setDriftLocked(boolean locked);
+
     void setStrength(float strength);
 
     /** Sets the fade envelope directly (1: at full intensity now). */
