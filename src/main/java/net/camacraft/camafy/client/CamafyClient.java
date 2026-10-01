@@ -3,6 +3,7 @@ package net.camacraft.camafy.client;
 import net.camacraft.camafy.client.camera.CameraShake;
 import net.camacraft.camafy.client.gui.hud.XpBarSlot;
 import net.camacraft.camafy.client.render.GuiEntityRender;
+import net.camacraft.camafy.client.render.ShipShadows;
 import net.camacraft.camafy.client.sound.AudioEffects;
 import net.camacraft.camafy.client.weather.ClientWeatherHooks;
 import net.minecraftforge.common.MinecraftForge;
@@ -42,6 +43,7 @@ public final class CamafyClient {
         AudioEffects.bootstrap(forgeBus, modBus);
         CameraShake.bootstrap(forgeBus);
         ClientWeatherHooks.init(forgeBus, modBus);
+        ShipShadows.bootstrap(forgeBus);
         forgeBus.addListener((TickEvent.RenderTickEvent event) -> {
             if (event.phase == TickEvent.Phase.START) GuiEntityRender.resetFrame();
         });

@@ -64,6 +64,8 @@ public final class LevelWeather extends SavedData implements WeatherSource {
     private @Nullable VanillaWeather lastBackground;
     private final List<BlockPos> sleepers = new ArrayList<>();
     private boolean offChecked;
+    /** No cell starts on its own before this game time (a {@code /weather clear <duration>}); saved with the level. */
+    private long calmUntil = Long.MIN_VALUE;
 
     private LevelWeather(ServerLevel level) {
         this.level = level;
@@ -159,6 +161,26 @@ public final class LevelWeather extends SavedData implements WeatherSource {
         rebuildIndexIfNeeded();
         setDirty();
         if (!wasEnding) MinecraftForge.EVENT_BUS.post(new WeatherEvent.CellEnd(level, c, cause));
+    }
+
+    /**
+     * Keeps natural weather from starting in this level for {@code ticks} (the spawner skips its checks;
+     * cells started by command or API still start). 0 or less ends a calm early.
+     */
+    public void calm(int ticks) {
+        calmUntil = ticks <= 0 ? Long.MIN_VALUE : level.getGameTime() + ticks;
+        setDirty();
+    }
+
+    /** Whether a calm (see {@link #calm}) is running. */
+    public boolean isCalm() {
+        return level.getGameTime() < calmUntil;
+    }
+
+    /** Ticks of calm left, 0 when none. */
+    public int calmRemaining() {
+        long left = calmUntil - level.getGameTime();
+        return left > 0 ? (int) Math.min(Integer.MAX_VALUE, left) : 0;
     }
 
     /** Ends every cell (of one type, if given). Returns how many ended. */
@@ -353,7 +375,7 @@ public final class LevelWeather extends SavedData implements WeatherSource {
      * cells started. Public for tests, which run many checks with their own anchors.
      */
     public int spawnCheck(List<Vec3> anchors) {
-        if (anchors.isEmpty()) return 0;
+        if (anchors.isEmpty() || isCalm()) return 0;
         int started = 0;
         for (WeatherType type : Weathers.types()) {
             SpawnRules rules = type.spawns();
@@ -400,6 +422,7 @@ public final class LevelWeather extends SavedData implements WeatherSource {
     @Override
     public CompoundTag save(CompoundTag tag) {
         tag.putLong("NextId", nextId);
+        if (calmUntil != Long.MIN_VALUE) tag.putLong("CalmUntil", calmUntil);
         ListTag list = new ListTag();
         for (CellImpl c : cells) list.add(c.save());
         tag.put("Cells", list);
@@ -416,6 +439,7 @@ public final class LevelWeather extends SavedData implements WeatherSource {
     public void readFrom(CompoundTag tag) {
         clearNow();
         nextId = Math.max(1, tag.getLong("NextId"));
+        calmUntil = tag.contains("CalmUntil") ? tag.getLong("CalmUntil") : Long.MIN_VALUE;
         ListTag list = tag.getList("Cells", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag ct = list.getCompound(i);

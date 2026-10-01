@@ -273,6 +273,9 @@ public interface VsBackend {
     /** Server tick end: activations, tears, drops. */
     void tickJoints(MinecraftServer server);
 
+    /** Server tick: scaled ships' hull boxes for their drag, and VS's collision events heard for the contact governor. */
+    void tickShipSafety(MinecraftServer server);
+
     /** Server stopped: forgets every joint (VS's physics world is gone with them). */
     void clearJoints();
 

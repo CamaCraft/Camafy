@@ -27,6 +27,8 @@ final class VsSupport {
     static final SoftDep.Guard SHIP_GRAVITY_SYNC = new SoftDep.Guard("Camafy's Ad Astra gravity for Valkyrien Skies ships");
     /** Joints between ships (VS's joint classes live in its core's internal package). */
     static final SoftDep.Guard JOINTS = new SoftDep.Guard("Camafy's Valkyrien Skies ship joints");
+    /** The scaled-ship physics fixes and the contact governor's server side. */
+    static final SoftDep.Guard SHIP_SAFETY = new SoftDep.Guard("Camafy's Valkyrien Skies ship safety (scaled ships, contact governor)");
 
     private VsSupport() {}
 

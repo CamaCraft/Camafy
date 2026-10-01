@@ -264,6 +264,45 @@ public final class Weathers {
         return List.copyOf(LevelWeather.of(level).cells());
     }
 
+    /**
+     * Keeps natural weather from starting in the level for {@code ticks} ({@code /weather clear <duration>}
+     * does this): the spawner skips its checks until then; cells started by command or API still start.
+     * 0 ends a calm early.
+     */
+    public static void calm(ServerLevel level, int ticks) {
+        LevelWeather.of(level).calm(ticks);
+    }
+
+    /** Whether a calm (see {@link #calm}) is running in the level. */
+    public static boolean isCalm(ServerLevel level) {
+        return LevelWeather.of(level).isCalm();
+    }
+
+    /** Ticks of calm left in the level, 0 when none. */
+    public static int calmRemaining(ServerLevel level) {
+        return LevelWeather.of(level).calmRemaining();
+    }
+
+    /**
+     * The registered type that stands in for vanilla's rain or thunderstorm as local weather, if a mod
+     * registered one (More Weathers' {@code moreweathers:rain} and {@code moreweathers:thunderstorm}):
+     * a type whose path is {@code rain}, or {@code thunderstorm} / {@code thunder}, else the first whose
+     * profile rains (and thunders, for {@link VanillaWeather#THUNDER}). Empty for {@link VanillaWeather#CLEAR}
+     * or when nothing fits. {@code /weather rain here} and {@code /weather thunder here} start a cell of it.
+     */
+    public static Optional<WeatherType> typeLike(VanillaWeather weather) {
+        if (weather == VanillaWeather.CLEAR) return Optional.empty();
+        boolean thunder = weather == VanillaWeather.THUNDER;
+        for (WeatherType t : types()) {
+            String path = t.id().getPath();
+            if (thunder ? (path.equals("thunderstorm") || path.equals("thunder")) : path.equals("rain")) return Optional.of(t);
+        }
+        for (WeatherType t : types()) {
+            if (t.profile().rain() >= 0.2F && (thunder ? t.profile().thunder() >= 0.2F : t.profile().thunder() < 0.2F)) return Optional.of(t);
+        }
+        return Optional.empty();
+    }
+
     /** Ends every cell in the level (of one type, if given); they fade out. Returns how many. */
     public static int endAll(ServerLevel level, @Nullable ResourceLocation type) {
         return LevelWeather.of(level).endAll(type, WeatherEvent.Cause.API);

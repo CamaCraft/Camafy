@@ -19,6 +19,9 @@ public final class CamafyConfig {
 
     static final ForgeConfigSpec SPEC;
     private static final ForgeConfigSpec.BooleanValue AD_ASTRA_SHIP_GRAVITY;
+    private static final ForgeConfigSpec.BooleanValue SCALED_SHIP_FIXES;
+    private static final ForgeConfigSpec.BooleanValue CONTACT_GOVERNOR;
+    private static final ForgeConfigSpec.DoubleValue CONTACT_GOVERNOR_MARGIN;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -31,6 +34,21 @@ public final class CamafyConfig {
                         "datapack), VS Genesis's space and dimensions VLib has settings for are left alone. The server log lists",
                         "what was set. Takes effect on the next server start.")
                 .define("adAstraShipGravity", true);
+        SCALED_SHIP_FIXES = b.comment(
+                        "Corrections to Valkyrien Skies 2.4.11's physics for scaled ships (/vs scale, VS Genesis's space): below",
+                        "scale 1 VS's air drag (computed for the ship at full size, which flings a small ship that spins or rolls)",
+                        "is replaced by the drag of the scaled hull, and pushes Camafy applies at a point on a scaled ship act at the",
+                        "scaled lever arm. Off: VS's own behaviour. Other VS builds are always left alone.")
+                .define("scaledShipFixes", true);
+        CONTACT_GOVERNOR = b.comment(
+                        "A physics step in which a ship touched terrain or another ship (or took a collision impulse) may not leave",
+                        "it with more energy than it had, beyond the margin below: contacts only give back what met, so nothing",
+                        "can fling a ship millions of blocks. Steps in free flight are never judged, whatever the speed.")
+                .define("contactGovernor", true);
+        CONTACT_GOVERNOR_MARGIN = b.comment(
+                        "How much a ship's speed may still rise (m/s) in a contact step, and the energy of that rise: room for its",
+                        "own thrust while it scrapes along or lifts off.")
+                .defineInRange("contactGovernorMarginMps", 10.0, 0.0, 10000.0);
         b.pop();
         SPEC = b.build();
     }
@@ -38,6 +56,21 @@ public final class CamafyConfig {
     /** Registers the file. Called once from the mod constructor (only with Valkyrien Skies, its only user). */
     public static void register(FMLJavaModLoadingContext context) {
         context.registerConfig(ModConfig.Type.COMMON, SPEC, FILE_NAME);
+    }
+
+    /** {@code valkyrienSkies.scaledShipFixes} (default true). @since 0.1.18 */
+    public static boolean scaledShipFixes() {
+        return ConfigUtil.getOr(SCALED_SHIP_FIXES, true);
+    }
+
+    /** {@code valkyrienSkies.contactGovernor} (default true). @since 0.1.18 */
+    public static boolean contactGovernor() {
+        return ConfigUtil.getOr(CONTACT_GOVERNOR, true);
+    }
+
+    /** {@code valkyrienSkies.contactGovernorMarginMps} (default 10). @since 0.1.18 */
+    public static double contactGovernorMarginMps() {
+        return ConfigUtil.getOr(CONTACT_GOVERNOR_MARGIN, 10.0);
     }
 
     /** Whether ships follow Ad Astra's gravity ({@code valkyrienSkies.adAstraShipGravity}, default true). */

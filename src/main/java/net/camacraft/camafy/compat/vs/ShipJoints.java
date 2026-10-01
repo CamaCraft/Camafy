@@ -187,6 +187,21 @@ public final class ShipJoints {
         }
     }
 
+    /**
+     * Server tick start: the scaled-ship fixes' hull boxes and the contact governor's collision listening (both in
+     * the backend). Registered by {@link CamafyVs}; lives here beside the joints' tick, the other per-tick upkeep.
+     */
+    static void onShipSafetyTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) return;
+        VsBackend b = VsSupport.ready(VsSupport.SHIP_SAFETY);
+        if (b == null) return;
+        try {
+            b.tickShipSafety(event.getServer());
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.SHIP_SAFETY, t);
+        }
+    }
+
     static void onServerStopped(ServerStoppedEvent event) {
         VsBackend b = VsSupport.ready(VsSupport.JOINTS);
         if (b == null) return;

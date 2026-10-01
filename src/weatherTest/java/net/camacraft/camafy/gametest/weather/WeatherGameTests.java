@@ -73,6 +73,7 @@ public class WeatherGameTests {
     private static void reset(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         weather(helper).clearNow();
+        weather(helper).calm(0);
         level.setWeatherParameters(24000, 0, false, false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
@@ -403,8 +404,8 @@ public class WeatherGameTests {
     }
 
     /**
-     * Vanilla's /weather still sets the background exactly as before; the added forms start, list and
-     * end cells; /weather clear [duration] leaves cells alone.
+     * The merged /weather: vanilla's rain and thunder as before; clear ends cells (everywhere or over you),
+     * clears the background and calms the dimension; the added forms start, list and end cells.
      */
     @GameTest(template = FLOOR, batch = "camafy_weather_command")
     public static void weatherCommand(GameTestHelper helper) {
@@ -419,9 +420,12 @@ public class WeatherGameTests {
             command(level, base, "weather thunder 700");
             check(h, data.isRaining() && data.isThundering() && data.getThunderTime() == 700, "/weather thunder 700");
             command(level, base, "weather clear 100");
-            check(h, !data.isRaining() && !data.isThundering() && data.getClearWeatherTime() == 100, "/weather clear 100");
+            check(h, !data.isRaining() && !data.isThundering() && data.getClearWeatherTime() == 100, "/weather clear 100 clears the background");
+            check(h, lw.isCalm() && lw.calmRemaining() == 100, "/weather clear 100 calms for 100 ticks, got " + lw.calmRemaining());
             command(level, base, "weather clear");
-            check(h, !data.isRaining() && data.getClearWeatherTime() >= 12000, "/weather clear (sampled duration)");
+            check(h, !data.isRaining() && data.getClearWeatherTime() >= 12000 && lw.calmRemaining() >= 12000, "/weather clear (sampled duration) calms as long");
+            lw.calm(0);
+            check(h, !lw.isCalm(), "calm(0) ends a calm");
 
             command(level, base, "weather camafy:test_rain 1200 " + base.getX() + " " + base.getY() + " " + base.getZ() + " 10");
             check(h, lw.cells().size() == 1, "/weather <type> <duration> <pos> <radius> starts a cell");
@@ -432,18 +436,48 @@ public class WeatherGameTests {
                     && lw.cells().get(1).radius() == 8, "/weather <bare path> at the executor, the type's own size");
             command(level, base, "weather nosuchmod:nothing");
             check(h, lw.cells().size() == 2, "an unknown type starts nothing");
-
-            command(level, base, "weather clear 100");
-            check(h, lw.cells().stream().noneMatch(CellImpl::ending), "/weather clear <duration> is background only");
+            command(level, base, "weather test_rain 300 here");
+            check(h, lw.cells().size() == 3 && lw.cells().get(2).remaining() == 300, "/weather <type> <duration> here");
+            command(level, base, "weather test_rain all");
+            check(h, lw.cells().size() == 3, "/weather <type> all starts one per player: none on a test server");
+            command(level, base, "weather rain here");
+            check(h, lw.cells().size() == 4 && lw.cells().get(3).type().profile().rain() >= 0.2F, "/weather rain here starts the rain-like local type");
             command(level, base, "weather here");
             command(level, base, "weather list");
-            command(level, base, "weather clear here");
-            check(h, lw.cells().get(0).ending() && !lw.cells().get(1).ending(), "/weather clear here ends the cell here only");
-            command(level, base, "weather clear all camafy:test_fog");
-            check(h, lw.cells().get(1).ending(), "/weather clear all <type>");
+
+            command(level, base, "weather clear 100 here");
+            check(h, first.ending() && lw.cells().get(2).ending() && lw.cells().get(3).ending() && !lw.cells().get(1).ending(),
+                    "/weather clear <duration> here ends the cells over you only");
+            check(h, data.getClearWeatherTime() == 100 && lw.calmRemaining() == 100, "and clears the background and calms");
+            command(level, base, "weather clear test_fog");
+            check(h, lw.cells().get(1).ending(), "/weather clear <type>");
             command(level, base, "weather test_rain");
+            command(level, base.offset(30, 0, 0), "weather test_rain");
+            command(level, base, "weather clear test_rain here");
+            check(h, lw.cells().get(4).ending() && !lw.cells().get(5).ending(), "/weather clear <type> here");
             command(level, base, "weather clear all");
-            check(h, lw.cells().stream().allMatch(CellImpl::ending), "/weather clear all");
+            check(h, lw.cells().stream().allMatch(CellImpl::ending), "/weather clear all ends every cell");
+            command(level, base, "weather rain 600 all");
+            check(h, data.isRaining() && data.getRainTime() == 600 && !lw.isCalm(), "/weather rain <duration> all is vanilla's rain and ends the calm");
+        });
+    }
+
+    /** A calm (/weather clear <duration>) stops natural spawning until it runs out; commands still start cells. */
+    @GameTest(template = FLOOR, batch = "camafy_weather_calm")
+    public static void calmStopsNaturalWeather(GameTestHelper helper) {
+        run(helper, h -> {
+            BlockPos base = h.absolutePos(new BlockPos(1, 2, 1));
+            LevelWeather lw = weather(h);
+            List<Vec3> anchors = List.of(Vec3.atBottomCenterOf(base));
+            lw.reseed(20261001L);
+            lw.calm(100);
+            for (int i = 0; i < 400; i++) lw.spawnCheck(anchors);
+            check(h, lw.cells().isEmpty(), "nothing starts on its own during a calm, got " + lw.cells().size());
+            command(h.getLevel(), base, "weather test_rain");
+            check(h, lw.cells().size() == 1, "a command still starts a cell during a calm");
+            lw.calm(0);
+            for (int i = 0; i < 400; i++) lw.spawnCheck(anchors);
+            check(h, count(lw, DevWeathers.TEST_SPAWNER) > 0, "spawning resumes once the calm ends");
         });
     }
 

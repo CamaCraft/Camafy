@@ -53,8 +53,14 @@ import java.util.function.Consumer;
  * contacts are merged per unordered pair, stored with normals toward the pair's lower id.
  */
 final class CollisionBridge {
-    /** Values per queued contact: point, raw normal, velocity (A's minus B's), separation, speed along the normal. */
-    private static final int STRIDE = 11;
+    /**
+     * Values per queued contact: point, raw normal, velocity (A's minus B's), separation, speed
+     * along the normal, then A's and B's material velocity at the point at the start of the step
+     * and of the step before ({@link StepMotion}; NaN where unknown).
+     */
+    private static final int STRIDE = 23;
+    /** Server-thread drains between two prunes of {@link StepMotion}'s records. */
+    private static final int PRUNE_DRAINS = 200;
     /** Contacts kept per event, fastest along the normal; voxel hulls can touch in dozens of points. */
     private static final int PER_EVENT = 16;
     /** Events waiting beyond this when the server thread drains are dropped. */
@@ -74,6 +80,8 @@ final class CollisionBridge {
     private static volatile double minApproach = Double.NaN;
     /** Guarded by the class lock. */
     private static boolean listening;
+    /** Server thread only. */
+    private static int drainsSincePrune;
     /** Server thread only. */
     private static final NormalConvention CONVENTION = new NormalConvention();
 
@@ -100,6 +108,7 @@ final class CollisionBridge {
 
     static void filter(double min) {
         minApproach = FAILURE.get() == null ? min : Double.NaN;
+        StepMotion.wanted = !Double.isNaN(minApproach);
     }
 
     @Nullable
@@ -113,6 +122,7 @@ final class CollisionBridge {
         if (newSession) {
             CONVENTION.reset(); // server lifecycle events: the server thread
             SEEN.set(0);
+            StepMotion.clear();
         }
     }
 
@@ -124,6 +134,11 @@ final class CollisionBridge {
 
     private static void onEvent(CollisionEvent event, boolean start) {
         SEEN.incrementAndGet();
+        try {
+            ContactGovernor.mark(event.getShipIdA(), event.getShipIdB());
+        } catch (Throwable ignored) {
+            // never into VS's physics loop
+        }
         double min = minApproach;
         if (Double.isNaN(min)) return;
         try {
@@ -131,6 +146,7 @@ final class CollisionBridge {
         } catch (Throwable t) {
             FAILURE.compareAndSet(null, t);
             minApproach = Double.NaN;
+            StepMotion.wanted = false;
         }
     }
 
@@ -174,6 +190,9 @@ final class CollisionBridge {
             data[o + 8] = v.z();
             data[o + 9] = separation;
             data[o + 10] = speed;
+            // what met: both bodies' motion at the start of this step (VS reports after its solver)
+            StepMotion.pointVelocities(event.getShipIdA(), p.x(), p.y(), p.z(), data, o + 11);
+            StepMotion.pointVelocities(event.getShipIdB(), p.x(), p.y(), p.z(), data, o + 17);
         }
         if (count == 0) return;
         if (QUEUED.incrementAndGet() > MAX_QUEUED) {
@@ -205,6 +224,10 @@ final class CollisionBridge {
     private record PairKey(ServerLevel level, long low, long high) {}
 
     static Map<ServerLevel, List<ShipCollision>> drain(MinecraftServer server, double min) {
+        if (++drainsSincePrune >= PRUNE_DRAINS) {
+            drainsSincePrune = 0;
+            StepMotion.prune();
+        }
         int dropped = DROPPED.getAndSet(0);
         if (dropped > 0) {
             LogOnce.warn(Camafy.LOGGER, "camafy:vs:collisions-dropped",
@@ -266,9 +289,31 @@ final class CollisionBridge {
             // the velocity is A's minus B's: A closes on B while moving against that normal
             double approach = -(d[o + 6] * nx + d[o + 7] * ny + d[o + 8] * nz);
             if (!raw.start() && !(approach >= min)) continue;
-            pair.add(px, py, pz, nx * toLow, ny * toLow, nz * toLow, approach, d[o + 9]);
+            pair.add(px, py, pz, nx * toLow, ny * toLow, nz * toLow, approach, d[o + 9], approachBefore(d, o, a, b, nx, ny, nz));
         }
         if (raw.start()) pair.started = true;
+    }
+
+    /**
+     * How fast the two closed along the (oriented) normal at the start of the step VS reports, or
+     * of the step before, whichever is faster (m/s): A's material velocity there minus B's, the
+     * terrain standing still. NaN when a ship's step wasn't recorded ({@link StepMotion}).
+     */
+    private static double approachBefore(double[] d, int o, Body a, Body b, double nx, double ny, double nz) {
+        double before = Double.NaN;
+        for (int k = 0; k < 2; k++) {
+            int ia = o + 11 + 3 * k;
+            int ib = o + 17 + 3 * k;
+            double ax = a.ship() != null ? d[ia] : 0.0;
+            double ay = a.ship() != null ? d[ia + 1] : 0.0;
+            double az = a.ship() != null ? d[ia + 2] : 0.0;
+            double bx = b.ship() != null ? d[ib] : 0.0;
+            double by = b.ship() != null ? d[ib + 1] : 0.0;
+            double bz = b.ship() != null ? d[ib + 2] : 0.0;
+            double closing = -((ax - bx) * nx + (ay - by) * ny + (az - bz) * nz);
+            if (!Double.isNaN(closing) && !(closing <= before)) before = closing;
+        }
+        return before;
     }
 
     /**
@@ -318,8 +363,8 @@ final class CollisionBridge {
 
     /** One pair's contacts over the tick, normals pointing toward {@link #low}. */
     private static final class Pair {
-        /** x, y, z, nx, ny, nz, approach, separation. */
-        private static final int FIELDS = 8;
+        /** x, y, z, nx, ny, nz, approach, separation, approach before the solver. */
+        private static final int FIELDS = 9;
 
         final ServerLevel level;
         final Body low;
@@ -333,7 +378,8 @@ final class CollisionBridge {
             this.high = high;
         }
 
-        void add(double x, double y, double z, double nx, double ny, double nz, double approach, double separation) {
+        void add(double x, double y, double z, double nx, double ny, double nz, double approach, double separation,
+                 double approachBefore) {
             values.add(x);
             values.add(y);
             values.add(z);
@@ -342,6 +388,7 @@ final class CollisionBridge {
             values.add(nz);
             values.add(approach);
             values.add(separation);
+            values.add(approachBefore);
         }
 
         /** Up to {@link #PER_COLLISION} contacts, fastest first, none within merge distance of a faster one. */
@@ -372,7 +419,7 @@ final class CollisionBridge {
                 out[j] = new ShipCollision.Contact(
                         new Vec3(values.getDouble(o), values.getDouble(o + 1), values.getDouble(o + 2)),
                         new Vec3(sign * values.getDouble(o + 3), sign * values.getDouble(o + 4), sign * values.getDouble(o + 5)),
-                        values.getDouble(o + 6), values.getDouble(o + 7));
+                        values.getDouble(o + 6), values.getDouble(o + 7), values.getDouble(o + 8));
             }
             return List.of(out);
         }

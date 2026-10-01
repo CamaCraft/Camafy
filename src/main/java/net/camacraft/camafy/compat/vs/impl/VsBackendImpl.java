@@ -572,6 +572,13 @@ public final class VsBackendImpl implements VsBackend {
     // ---- collisions ------------------------------------------------------------------------
 
     @Override
+    public void tickShipSafety(MinecraftServer server) {
+        if (server.getTickCount() % 100 == 0) ContactGovernor.ensureListening();
+        ContactProximity.serverTick(server);
+        ScaledShipPhysics.serverTick(server);
+    }
+
+    @Override
     public void listenForCollisions() {
         CollisionBridge.listen();
     }

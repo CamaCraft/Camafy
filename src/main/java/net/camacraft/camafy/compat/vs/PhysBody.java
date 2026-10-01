@@ -15,7 +15,7 @@ import org.joml.Vector3dc;
 public interface PhysBody {
     long id();
 
-    /** Kilograms. */
+    /** Kilograms: the body VS's physics moves (a scaled ship's scaled mass). */
     double mass();
 
     /** Static ships ignore forces. */
@@ -45,10 +45,14 @@ public interface PhysBody {
     /** A world direction to ship axes, rotation only, in place. */
     Vector3d dirToShip(Vector3d inOut);
 
-    /** Moment of inertia about a world axis through the centre of mass (unit axis), kg·m². */
+    /**
+     * Moment of inertia about a world axis through the centre of mass (unit axis), kg·m², of the body VS's physics
+     * moves: for a ship scaled with {@code /vs scale}, already the scaled body's (unlike the server side's inertia
+     * data, which keeps the blocks' at full size; see {@code ShipRef.physicalMass()}).
+     */
     double inertiaAbout(Vector3dc worldAxis);
 
-    /** Angular momentum, world axes, into {@code dest}. */
+    /** Angular momentum, world axes, into {@code dest}: the physical one (a scaled ship's, with its scaled inertia). */
     Vector3d angularMomentum(Vector3d dest);
 
     /** A force at the centre of mass (pure translation). */

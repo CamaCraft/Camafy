@@ -107,11 +107,30 @@ if (project.hasProperty('weatherTests')) {
     }
 }
 
+// The flag compiles the dev weathers into the main source set's output folder, the one every jar is
+// built from, and a build without it (another shell, an IDE, a gametest run beside a publish) can
+// jar those classes before a full recompile clears them: Forge then finds their event subscribers
+// and registers the test weathers in the pack (test_spawner starts 6 cells a day). So every jar
+// built without the flag leaves the weather-test classes and resources out, whatever is in the folder.
+if (!project.hasProperty('weatherTests')) {
+    tasks.withType(Jar).configureEach {
+        exclude 'net/camacraft/camafy/gametest/**'
+        exclude 'data/camafy/structures/weather_floor.nbt'
+    }
+}
+
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
     // Generates camafy.refmap.json for the client mixins.
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    // MixinExtras, for the one @WrapOperation (the shadow of an entity on a ship) that must chain with
+    // the wraps and redirects other mods put on the same call. Compiled against, and nested in the
+    // release jar (the "-all" jar, which build-mods ships) so Camafy carries its own copy.
+    compileOnly(annotationProcessor("io.github.llamalad7:mixinextras-common:0.4.1"))
+    implementation(jarJar("io.github.llamalad7:mixinextras-forge:0.4.1")) {
+        jarJar.ranged(it, "[0.4.1,)")
+    }
 
     // Valkyrien Skies is optional. Only net.camacraft.camafy.compat.vs.impl may name its
     // classes (enforced by checkIsolation below), and only the core *api* is used, never
@@ -137,7 +156,7 @@ dependencies {
         runtimeOnly fg.deobf("maven.modrinth:botarium:${botarium_modrinth_version}") { transitive = false }
         runtimeOnly fg.deobf("maven.modrinth:resourceful-lib:${resourcefullib_modrinth_version}") { transitive = false }
         runtimeOnly fg.deobf("maven.modrinth:resourceful-config:${resourcefulconfig_modrinth_version}") { transitive = false }
-        runtimeOnly fg.deobf("io.github.llamalad7:mixinextras-forge:0.4.1")
+        // MixinExtras is on every runtime now (nested above).
     }
 }
 
@@ -147,6 +166,14 @@ dependencies {
 mixin {
     add sourceSets.main, 'camafy.refmap.json'
     config 'camafy.mixins.json'
+}
+
+// The release artifact with MixinExtras nested: build/libs/camafy-<version>-all.jar (reobfuscated).
+// The plain jar is what consumers compile against (publishToMavenLocal publishes it); the "-all"
+// jar is what goes into a pack (build-mods picks the one with nested jars).
+jarJar.enable()
+tasks.named('jarJar').configure {
+    finalizedBy 'reobfJarJar'
 }
 
 tasks.named('processResources', ProcessResources).configure {

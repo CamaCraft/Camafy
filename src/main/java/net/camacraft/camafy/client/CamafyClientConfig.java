@@ -22,6 +22,9 @@ public final class CamafyClientConfig {
     static final ForgeConfigSpec SPEC;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> FOREIGN_MUFFLED_DIMENSIONS;
     private static final ForgeConfigSpec.DoubleValue WEATHER_LOOP_BUDGET;
+    private static final ForgeConfigSpec.BooleanValue SHIP_SHADOWS;
+    private static final ForgeConfigSpec.DoubleValue SHIP_SHADOW_STRENGTH;
+    private static final ForgeConfigSpec.BooleanValue ENTITY_SHADOWS_ON_SHIPS;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -37,6 +40,19 @@ public final class CamafyClientConfig {
                         "units of one loop at full volume: when the weathers around you would, every loop is scaled down by",
                         "the same amount, so several storms at once are no louder than one. 4: no cap.")
                 .defineInRange("weatherLoopBudget", 1.25, 0.25, 4.0);
+        b.pop();
+        b.comment("Rendering.").push("render");
+        SHIP_SHADOWS = b.comment(
+                        "Valkyrien Skies ships cast a blob shadow on the ground under them, like entities do: sized to the",
+                        "hull, fading with the ship's height over a distance that grows with its size. Vanilla's own",
+                        "entity-shadows option turns these off as well.")
+                .define("shipShadows", true);
+        SHIP_SHADOW_STRENGTH = b.comment("How dark a ship's shadow is at its darkest (vanilla's entity shadows are 1).")
+                .defineInRange("shipShadowStrength", 0.9, 0.0, 2.0);
+        ENTITY_SHADOWS_ON_SHIPS = b.comment(
+                        "An entity standing on a ship casts its shadow on the deck. Vanilla samples the world under the",
+                        "entity, and a ship's deck lives in the shipyard, so it found nothing to shade.")
+                .define("entityShadowsOnShips", true);
         b.pop();
         SPEC = b.build();
     }
@@ -54,6 +70,33 @@ public final class CamafyClientConfig {
      */
     public static float weatherLoopBudget() {
         return (float) (double) ConfigUtil.getOr(WEATHER_LOOP_BUDGET, 1.25);
+    }
+
+    /**
+     * Whether ships cast a shadow ({@code render.shipShadows}).
+     *
+     * @since 0.1.18
+     */
+    public static boolean shipShadows() {
+        return ConfigUtil.getOr(SHIP_SHADOWS, true);
+    }
+
+    /**
+     * How dark a ship's shadow is ({@code render.shipShadowStrength}).
+     *
+     * @since 0.1.18
+     */
+    public static float shipShadowStrength() {
+        return (float) (double) ConfigUtil.getOr(SHIP_SHADOW_STRENGTH, 0.9);
+    }
+
+    /**
+     * Whether an entity on a ship casts its shadow on the deck ({@code render.entityShadowsOnShips}).
+     *
+     * @since 0.1.18
+     */
+    public static boolean entityShadowsOnShips() {
+        return ConfigUtil.getOr(ENTITY_SHADOWS_ON_SHIPS, true);
     }
 
     /** Whether another mod's muffle owns this dimension ({@code audio.foreignMuffledDimensions}). */

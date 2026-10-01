@@ -27,12 +27,31 @@ import java.util.Objects;
  * (innocent) hooks one by one.
  */
 final class PhysBodyImpl implements PhysBody {
+    /** The queue of the ship this body is bound to in its own step: what is applied here is credited to it. */
+    @Nullable
+    private final CamafyForceQueue owner;
     private PhysShip ship;
     private PhysLevel level;
+    /** The step the bound hooks run in (seconds); 0 means nothing applied here is credited. */
+    private double dt;
+
+    PhysBodyImpl() {
+        this(null);
+    }
+
+    PhysBodyImpl(@Nullable CamafyForceQueue owner) {
+        this.owner = owner;
+    }
 
     PhysBodyImpl bind(PhysShip ship, PhysLevel level) {
+        return bind(ship, level, 0.0);
+    }
+
+    /** Bound for a step's hooks: the forces and torques they apply are credited to the owner's contact governor. */
+    PhysBodyImpl bind(PhysShip ship, PhysLevel level, double dt) {
         this.ship = ship;
         this.level = level;
+        this.dt = dt;
         return this;
     }
 
@@ -185,7 +204,12 @@ final class PhysBodyImpl implements PhysBody {
         }
     }
 
-    /** L = R I Rᵀ ω, with VS's ship-axes tensor I. */
+    /**
+     * L = R I Rᵀ ω with the physics side's tensor, which is already the scaled body's for a scaled ship (VS 2.4.11's
+     * physics ship reports the scaled mass and inertia; the server ship's inertia data stays the blocks' at full
+     * size). Measured with a one-block oak ship at 0.25: mass 7.8125 kg and inertia 0.157 kg m² here, the same
+     * values VS's physics engine holds for the body.
+     */
     @Override
     public Vector3d angularMomentum(Vector3d dest) {
         Objects.requireNonNull(dest, "dest");
@@ -210,6 +234,7 @@ final class PhysBodyImpl implements PhysBody {
         } catch (Throwable t) {
             throw new VsFailure(t);
         }
+        if (owner != null) ContactGovernor.credit(owner, s, force, null, dt);
     }
 
     @Override
@@ -219,10 +244,11 @@ final class PhysBodyImpl implements PhysBody {
         PhysShip s = ship();
         if (!finite(force, "force") || !finite(point, "point")) return;
         try {
-            s.applyWorldForce(force, point);
+            ScaledShipPhysics.applyAtWorldPos(s, force, point);
         } catch (Throwable t) {
             throw new VsFailure(t);
         }
+        if (owner != null) ContactGovernor.creditAtWorld(owner, s, force, point, dt);
     }
 
     @Override
@@ -232,10 +258,11 @@ final class PhysBodyImpl implements PhysBody {
         PhysShip s = ship();
         if (!finite(force, "force") || !finite(point, "point")) return;
         try {
-            s.applyWorldForceToModelPos(force, point);
+            ScaledShipPhysics.applyAtShipPos(s, force, point);
         } catch (Throwable t) {
             throw new VsFailure(t);
         }
+        if (owner != null) ContactGovernor.credit(owner, s, force, point, dt);
     }
 
     @Override
@@ -248,6 +275,7 @@ final class PhysBodyImpl implements PhysBody {
         } catch (Throwable t) {
             throw new VsFailure(t);
         }
+        if (owner != null) ContactGovernor.creditTorque(owner, torque, dt);
     }
 
     @Override

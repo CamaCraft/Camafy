@@ -643,6 +643,22 @@ public final class ShipRef {
     }
 
     /**
+     * The mass (kg) Valkyrien Skies' physics actually moves: {@link #mass()} times the cube of the ship's
+     * {@link #scale()}. VS keeps a ship's mass (and its inertia tensor) as its blocks' at full size, in shipyard
+     * units, also after {@code /vs scale}, but its physics body is the scaled one: a ship at 0.25 answers to a
+     * push as a body of 1/64 the mass. Measured on a one-block oak ship at 0.25 (VS 2.4.11, PhysX): an impulse
+     * sized for {@code mass()} (500 kg) to change its speed by 2.57 m/s changed it by 166 m/s. Size impulses and
+     * two-body exchanges by this; {@link #mass()} stays the blocks' own mass. Same as {@code mass()} at scale 1.
+     * Server only: NaN where {@code mass()} is.
+     */
+    public double physicalMass() {
+        double mass = mass();
+        double s = scale();
+        if (!(s > 0.0) || !Double.isFinite(s)) return mass;
+        return mass * s * s * s;
+    }
+
+    /**
      * The ship's name as Valkyrien Skies keeps it (its slug, what {@code /vs} commands take): the
      * random nouns VS gives a new ship ({@code delivery-doe-leg}) or whatever it was renamed to.
      * Null when unresolved or the ship has none.

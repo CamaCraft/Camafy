@@ -12,6 +12,7 @@
   "client": [
     "client.ClientLevelWeatherMixin",
     "client.EntityRenderDispatcherMixin",
+    "client.EntityShadowOnShipMixin",
     "client.FogRendererWeatherMixin",
     "client.InventoryScreenMixin",
     "client.LevelRendererWeatherMixin",

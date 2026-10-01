@@ -36,12 +36,30 @@ public record ShipCollision(ShipRef ship, @Nullable ShipRef other, boolean start
      *                    the way the ship is pushed out, the reverse of the way it hit
      * @param approachMps closing speed along the normal, m/s: positive while the two move into
      *                    each other, negative while they part. The same for both sides of a pair.
+     *                    VS measures it after its solver has acted on the contact, so a hard crash
+     *                    often reads as two bodies already parting: see {@code approachBeforeMps}.
      * @param separation  gap between the surfaces, metres; negative while they overlap
+     * @param approachBeforeMps the same closing speed at the start of the physics step that
+     *                    reported the contact (or of the step before, whichever is faster), from
+     *                    each body's own motion then: how fast the two met, before the solver
+     *                    pushed them apart, however late the server sees the frames. NaN when not
+     *                    known (Camafy's own fallback detection, or a ship whose step Camafy didn't
+     *                    record). Since 0.1.18.
      */
-    public record Contact(Vec3 point, Vec3 normal, double approachMps, double separation) {
+    public record Contact(Vec3 point, Vec3 normal, double approachMps, double separation, double approachBeforeMps) {
         public Contact {
             Objects.requireNonNull(point, "point");
             Objects.requireNonNull(normal, "normal");
+        }
+
+        /** A contact whose speed before the solver isn't known. */
+        public Contact(Vec3 point, Vec3 normal, double approachMps, double separation) {
+            this(point, normal, approachMps, separation, Double.NaN);
+        }
+
+        /** The faster of {@link #approachMps} and {@link #approachBeforeMps} (the first alone when the second isn't known). */
+        public double metMps() {
+            return Double.isNaN(approachBeforeMps) ? approachMps : Math.max(approachMps, approachBeforeMps);
         }
     }
 
