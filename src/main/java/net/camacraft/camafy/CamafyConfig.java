@@ -23,6 +23,8 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue CONTACT_GOVERNOR;
     private static final ForgeConfigSpec.DoubleValue CONTACT_GOVERNOR_MARGIN;
     private static final ForgeConfigSpec.BooleanValue MOVING_PISTONS_PASS_THROUGH;
+    private static final ForgeConfigSpec.BooleanValue REDSTONE_BRIDGE;
+    private static final ForgeConfigSpec.DoubleValue REDSTONE_BRIDGE_HYSTERESIS;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -57,6 +59,17 @@ public final class CamafyConfig {
                         "On: moving pistons have no physics shape for their two ticks (ships go through them); the head and the",
                         "pushed blocks are ordinary blocks again when the stroke ends. Takes effect at the next game start.")
                 .define("movingPistonsPassThrough", true);
+        REDSTONE_BRIDGE = b.comment(
+                        "Redstone between ships and the world, and between ships: for redstone, a ship block counts as if it stood",
+                        "in the world cell its centre is in now (and a world block shows in the ship cell its centre is in), so a",
+                        "ship carrying a redstone block lights the world's lamps, opens doors and fires pistons as it passes, a",
+                        "lamp or piston on a ship turns on beside a world redstone block or lever, and two ships power each other.",
+                        "Each turns off again when the ship moves on. Only empty cells pass a signal: a world block in a cell wins.")
+                .define("redstoneBridge", true);
+        REDSTONE_BRIDGE_HYSTERESIS = b.comment(
+                        "How far (blocks) a ship block's centre must go past the face of the cell it counts in before it counts in",
+                        "the next one: a ship resting on a cell boundary, or rocking on it, doesn't switch things on and off.")
+                .defineInRange("redstoneBridgeHysteresis", 0.2, 0.0, 0.45);
         b.pop();
         SPEC = b.build();
     }
@@ -84,6 +97,16 @@ public final class CamafyConfig {
     /** {@code valkyrienSkies.movingPistonsPassThrough} (default true). @since 0.1.19 */
     public static boolean movingPistonsPassThrough() {
         return ConfigUtil.getOr(MOVING_PISTONS_PASS_THROUGH, true);
+    }
+
+    /** {@code valkyrienSkies.redstoneBridge} (default true). @since 0.1.20 */
+    public static boolean redstoneBridge() {
+        return ConfigUtil.getOr(REDSTONE_BRIDGE, true);
+    }
+
+    /** {@code valkyrienSkies.redstoneBridgeHysteresis} (default 0.2 blocks). @since 0.1.20 */
+    public static double redstoneBridgeHysteresis() {
+        return ConfigUtil.getOr(REDSTONE_BRIDGE_HYSTERESIS, 0.2);
     }
 
     /** Whether ships follow Ad Astra's gravity ({@code valkyrienSkies.adAstraShipGravity}, default true). */

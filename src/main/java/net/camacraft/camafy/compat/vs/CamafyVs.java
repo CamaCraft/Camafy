@@ -33,6 +33,12 @@ public final class CamafyVs {
         MinecraftForge.EVENT_BUS.addListener(ShipJoints::onServerStopped);
         // Scaled ships' drag and the contact governor (camafy-common.toml, valkyrienSkies.*): server-side upkeep.
         MinecraftForge.EVENT_BUS.addListener(ShipJoints::onShipSafetyTick);
+        // Redstone across ship boundaries (valkyrienSkies.redstoneBridge): each level's ships followed at the end
+        // of its tick, updates carried across as blocks notify their neighbours.
+        MinecraftForge.EVENT_BUS.addListener(ShipRedstone::onLevelTick);
+        MinecraftForge.EVENT_BUS.addListener(ShipRedstone::onNeighborNotify);
+        MinecraftForge.EVENT_BUS.addListener(ShipRedstone::onLevelUnload);
+        MinecraftForge.EVENT_BUS.addListener(ShipRedstone::onServerStopped);
         // Ad Astra's gravity for ships: VS reads its dimension table while the levels are built,
         // just after ServerAboutToStart. LOWEST, so an entry any other mod adds then is kept.
         CamafyConfig.register(context); // camafy-common.toml, whose one setting is this

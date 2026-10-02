@@ -10,7 +10,8 @@
     "weather.NaturalSpawnerWeatherMixin",
     "weather.ServerLevelWeatherMixin",
     "vs.ClearedChunkHeightmapsMixin",
-    "vs.PhysShipForceLedgerMixin"
+    "vs.PhysShipForceLedgerMixin",
+    "redstone.LevelShipRedstoneMixin"
   ],
   "client": [
     "client.ClientLevelShipShadowMixin",

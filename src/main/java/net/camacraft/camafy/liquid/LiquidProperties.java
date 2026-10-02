@@ -183,6 +183,7 @@ public final class LiquidProperties {
     private final boolean pushesEntities;
     private final float fallDistanceModifier;
     private final float explosionResistance;
+    private final double solidAboveMps;
 
     private LiquidProperties(Builder b) {
         this.id = b.id;
@@ -216,6 +217,7 @@ public final class LiquidProperties {
         this.pushesEntities = b.pushesEntities;
         this.fallDistanceModifier = b.fallDistanceModifier;
         this.explosionResistance = b.explosionResistance;
+        this.solidAboveMps = b.solidAboveMps;
     }
 
     public static Builder builder(ResourceLocation id) {
@@ -235,6 +237,7 @@ public final class LiquidProperties {
         b.containers = containers; b.waterLike = waterLike; b.swimmable = swimmable; b.boatable = boatable;
         b.pushesEntities = pushesEntities; b.fallDistanceModifier = fallDistanceModifier;
         b.explosionResistance = explosionResistance;
+        b.solidAboveMps = solidAboveMps;
         return b;
     }
 
@@ -281,6 +284,15 @@ public final class LiquidProperties {
     public boolean antiGravity() { return antiGravity; }
     public float fallDistanceModifier() { return fallDistanceModifier; }
     public float explosionResistance() { return explosionResistance; }
+    /**
+     * The speed (m/s, into the liquid) at and above which the liquid acts as a solid block, as a
+     * shear-thickening liquid does (Flow Fun's oobleck): a body moving into it that fast is stopped at
+     * its surface like by a block, and a mod judging impacts treats the hit as one on a block. 0 (the
+     * default) means never. See {@link Liquids#actsSolid}.
+     *
+     * @since 0.1.20
+     */
+    public double solidAboveMps() { return solidAboveMps; }
 
     // ---- behaviour ----
 
@@ -367,6 +379,7 @@ public final class LiquidProperties {
         private boolean pushesEntities = true;
         private float fallDistanceModifier = 0.0F;
         private float explosionResistance = 100.0F;
+        private double solidAboveMps = 0.0;
 
         private Builder(ResourceLocation id) {
             this.id = Objects.requireNonNull(id, "id");
@@ -425,6 +438,8 @@ public final class LiquidProperties {
         /** 0 cancels fall damage like water; 0.5 halves it; 1 keeps it. */
         public Builder fallDistanceModifier(float v) { this.fallDistanceModifier = v; return this; }
         public Builder explosionResistance(float v) { this.explosionResistance = v; return this; }
+        /** Acts as a solid block for a body moving into it at this speed (m/s) or faster; 0 = never. @since 0.1.20 */
+        public Builder solidAboveMps(double mps) { this.solidAboveMps = Math.max(0.0, mps); return this; }
 
         public LiquidProperties build() {
             return new LiquidProperties(this);

@@ -135,6 +135,20 @@ public final class Liquids {
         return type == null ? 300.0 : type.getTemperature();
     }
 
+    /**
+     * Whether the liquid in this state acts as a solid block for a body moving into it at
+     * {@code speedIntoMps} (metres per second, the body's speed toward the liquid; a negative or
+     * zero speed is never solid): true when the liquid declares {@link LiquidProperties#solidAboveMps()}
+     * above 0 and the speed reaches it. False for air and for fluids nobody described.
+     *
+     * @since 0.1.20
+     */
+    public static boolean actsSolid(FluidState state, double speedIntoMps) {
+        if (state == null || state.isEmpty() || !(speedIntoMps > 0.0)) return false;
+        LiquidProperties p = BY_FLUID.get(state.getType());
+        return p != null && p.solidAboveMps() > 0.0 && speedIntoMps >= p.solidAboveMps();
+    }
+
     /** Density of the fluid at a position relative to water (1 = water, 0 = none there). */
     public static double relativeDensityAt(BlockGetter level, BlockPos pos) {
         FluidState state = level.getFluidState(pos);
