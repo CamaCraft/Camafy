@@ -1,6 +1,6 @@
 # Camafy
 
-The shared library behind Cama's mods (Forge 1.20.1). It adds no blocks, items or other content, and its one network channel carries local weather. It only holds the code every mod used to carry its own copy of. A bug fixed here is fixed in every mod that uses it.
+The shared library behind Cama's mods (Forge 1.20.1). It adds no blocks, items or other content, and its two network channels (both optional) carry local weather and drinking liquids by hand. It only holds the code every mod used to carry its own copy of. A bug fixed here is fixed in every mod that uses it.
 
 - **Mod id:** `camafy` · **Package:** `net.camacraft.camafy` · **Licence:** GPL-3.0 (see `LICENSE`)
 - **Needs:** Minecraft 1.20.1, Forge 47.4+. Valkyrien Skies 2.4.11+ is optional; the ship utilities fall back to plain-world behaviour without it.
@@ -38,8 +38,8 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 
 ## Ground rules (the build enforces the first two)
 
-- Only `compat/vs/impl/` may reference Valkyrien Skies classes. The `checkIsolation` task fails the build otherwise.
-- Nothing under `util/`, `weather/`, `charge/` or `liquid/` may reference client classes, because they run on dedicated servers (the weather's client half is `client/weather`, the charge mechanic's is `client/charge`; the liquid API has no client half).
+- Only `compat/vs/impl/` may reference Valkyrien Skies classes, and only `compat/thirst/impl/` Thirst Was Taken's. The `checkIsolation` task fails the build otherwise.
+- Nothing under `util/`, `weather/`, `charge/`, `liquid/` or `compat/thirst/` may reference client classes, because they run on dedicated servers (the weather's client half is `client/weather`, the charge mechanic's is `client/charge`, drinking by hand's is `client/thirst`; the liquid API has no client half).
 - Camafy's mixins (`camafy.mixins.json`, package `mixin`) are few: they exist only where no event can do the job. Most are client-only; the weather ones in `mixin/weather` also run on servers (vanilla's weather getters have no event). The config is not `required`, so a moved target is logged, not fatal.
 - Client-only code lives under `client/` and is only reached from client-side code.
 - Code joins Camafy when a second mod needs it, or when it fixes a bug that exists in two or more copies.
@@ -56,6 +56,7 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 | `compat.vs` | Valkyrien Skies utilities: ships, ship handles, entities riding ships, one shared force queue, `ShipCollisions` (ship-vs-terrain and ship-vs-ship contacts, delivered on the server thread, on every VS physics backend: see below) and `ShipJoints` (glue: a ship held to the ground or to another ship until pulled apart, see 0.1.10). See the javadoc. | VS compat in 9 mods |
 | `compat.gravity` | A gravity bridge. Gravity Unbound registers a `GravityProvider`; other mods ask `Gravity`, which falls back to vanilla gravity when no provider is registered. `GravityFrame` does the frame maths. `Gravity.strength` is the real local gravity (0 in VS Genesis's space and Ad Astra's orbits; see 0.1.7). `Gravity.isAnchored` says whether the gravity mod holds an entity fast to its surface (standing on Gravity Unbound's plating, clinging with Surface Cling). | Full Stop / WallJump / MKW gravity reflection |
 | `compat.scale` | `EntityScale`: an entity's size next to its type's normal size (read generically, so it sees babies, slimes and Pehkui alike), and Pehkui's motion scale, which a mod setting a velocity divides by (`velocityFor`) so a resized entity moves the real distance. | |
+| `compat.thirst` | Thirst Was Taken (0.1.21). `Thirst` is the one bridge to it (add thirst and quenching, read them, its hand-drinking settings), harmless without the mod. `LiquidDrinks` lets any registered liquid be drunk straight from the world the way the mod drinks water (crouch, empty hand, right-click), each mod saying what a mouthful does with a `LiquidDrink`; its client half is `client.thirst`, its channel the optional `camafy:thirst`. | Flow Fun!'s own Thirst compat and hand drinking |
 | `weight` | Mass in kg for every entity: hitbox volume × density, overrides, carried items, item and block mass. A block item weighs a litre of its placed block (`itemBlockMassMultiplier`), and `carriedWeightFraction` sets how much of a load counts. Configured in `camafy-weight.toml`. | WeightRS's model, Full Stop's EntityWeight |
 | `physics` | `VanillaFall` (vanilla-exact fall speed and damage), `FastRaycast`, `Collisions`, `Impacts` (bounce and closing speed), `EntityStack`. | Full Stop / WallJump / WeightRS copies |
 | `util.math` | `EntityRotation` (yaw/pitch/roll, look vectors, frames), `QuaternionUtil`, `Rotation24`, `Units`. | Gravity Unbound / MKW / Full Stop maths |
@@ -168,6 +169,11 @@ Every `WeatherRenderer` hook defaults to nothing. *At the camera* (called while 
 - **Mods that ask the server `level.isRaining()` with nothing being ticked:** they get the background. Point them at `Weathers.at`.
 
 A dev-only example (two local weathers side by side, `dev_sandstorm` and `dev_storm`) and the gametests live in `src/weatherTest`, which is compiled in only with `-PweatherTests` (publishing is refused while the flag is on): `gradlew runGameTestServer -PweatherTests`, or `gradlew runClient -PweatherTests` and then `/weather dev_storm`.
+
+## New in 0.1.21
+
+- **Thirst Was Taken** (`compat.thirst`; mod id `thirst`, by Ghen, compiled against 1.20.1-1.4.0, never bundled). `Thirst` is the one bridge: `loaded()`, `drink(player, thirst, quenched)` (server, what the mod's own drinks do), `thirst(player)` / `quenched(player)`, and two of its settings (`bothHandsNeeded()`, its client `DrinkBothHandNeeded`; `waterByHand()`, its `canDrinkByHand`, off by default). Its classes are named only in `compat.thirst.impl.ThirstImpl`, loaded through `SoftDep` when the mod is installed; the first failure turns the bridge off with one log line, and without the mod every call answers as if nobody were thirsty.
+- **Drinking any mod's liquid by hand** (`compat.thirst.LiquidDrinks`): crouch, have an empty hand (both hands while `Thirst.bothHandsNeeded()`, as Thirst Was Taken does for water) and right-click a liquid. A mod registers a `LiquidDrink` for its liquids (`handles(fluid)` on both sides, `canDrink` and `drink` on the server, which returns a `Mouthful`: thirst, quenching, whether the block is used up); Camafy does the click (`client.thirst.LiquidDrinkingClient`, through the crosshair's liquid, over a block or over air), sends it on the new optional channel `camafy:thirst` (protocol 1), and on the server checks the setting, the hand, reach, the liquid, the provider and a cooldown, drinks, adds the thirst through `Thirst`, plays the drink sound and takes a used-up liquid out of its block. The use the client also sends for the block behind the liquid is cancelled on the server, so drinking from a pool doesn't open the door behind it. Water (`#minecraft:water`) is never anybody's: Thirst Was Taken drinks it. Config `camafy-common.toml` `[thirst]`: `handDrinking` (true), `handDrinkingWithoutThirst` (false), `handDrinkingCooldownTicks` (16). `camafy-common.toml` is now registered always (it was only with Valkyrien Skies installed). Flow Fun! is the first provider; a mod that uses it needs `camafy_version_range=[0.1.21,0.2)`. Gametests `LiquidDrinkGameTests` (2, `-PweatherTests`); the client half and the real Thirst Was Taken are the pack harness's `thirst_drink`.
 
 ## New in 0.1.20
 

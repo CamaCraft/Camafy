@@ -5,6 +5,7 @@ import net.camacraft.camafy.client.gui.hud.XpBarSlot;
 import net.camacraft.camafy.client.render.GuiEntityRender;
 import net.camacraft.camafy.client.render.ShipShadows;
 import net.camacraft.camafy.client.sound.AudioEffects;
+import net.camacraft.camafy.client.thirst.LiquidDrinkingClient;
 import net.camacraft.camafy.client.weather.ClientWeatherHooks;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
@@ -26,7 +27,9 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
  *       count itself is kept by Camafy's client mixins, see {@code camafy.mixins.json});</li>
  *   <li>{@link ClientWeatherHooks}: keeps the weather cells the server sends, makes the camera the
  *       default weather context, and calls the registered weather renderers (nothing is drawn
- *       until a cell is near).</li>
+ *       until a cell is near);</li>
+ *   <li>{@link LiquidDrinkingClient}: crouch + empty hand + right-click on a liquid a mod made
+ *       drinkable asks the server for a mouthful (nothing happens for liquids nobody registered).</li>
  * </ul>
  * The rest of the client toolkit ({@code HudBar}, {@code HudOverlays}, {@code Keys}, ...) is plain
  * library code that runs only when a mod calls it.
@@ -44,6 +47,7 @@ public final class CamafyClient {
         CameraShake.bootstrap(forgeBus);
         ClientWeatherHooks.init(forgeBus, modBus);
         ShipShadows.bootstrap(forgeBus);
+        LiquidDrinkingClient.bootstrap(forgeBus);
         forgeBus.addListener((TickEvent.RenderTickEvent event) -> {
             if (event.phase == TickEvent.Phase.START) GuiEntityRender.resetFrame();
         });

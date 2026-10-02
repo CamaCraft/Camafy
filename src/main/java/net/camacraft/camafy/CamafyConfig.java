@@ -7,8 +7,9 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
 /**
  * Camafy's own settings, in {@code config/camafy-common.toml} (the weight model has its own
- * {@code camafy-weight.toml}). COMMON rather than per-world SERVER, because the one setting
- * acts when a server starts, before any world's server config is read.
+ * {@code camafy-weight.toml}): Valkyrien Skies and, since 0.1.21, Thirst Was Taken. COMMON rather
+ * than per-world SERVER, because some settings act when a server starts, before any world's server
+ * config is read, and the client reads the drinking ones too.
  *
  * @since 0.1.8
  */
@@ -25,6 +26,9 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue MOVING_PISTONS_PASS_THROUGH;
     private static final ForgeConfigSpec.BooleanValue REDSTONE_BRIDGE;
     private static final ForgeConfigSpec.DoubleValue REDSTONE_BRIDGE_HYSTERESIS;
+    private static final ForgeConfigSpec.BooleanValue HAND_DRINKING;
+    private static final ForgeConfigSpec.BooleanValue HAND_DRINKING_WITHOUT_THIRST;
+    private static final ForgeConfigSpec.IntValue HAND_DRINKING_COOLDOWN;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -71,10 +75,22 @@ public final class CamafyConfig {
                         "the next one: a ship resting on a cell boundary, or rocking on it, doesn't switch things on and off.")
                 .defineInRange("redstoneBridgeHysteresis", 0.2, 0.0, 0.45);
         b.pop();
+        b.comment("Thirst Was Taken").push("thirst");
+        HAND_DRINKING = b.comment(
+                        "Drinking mods' liquids straight from the world, the way Thirst Was Taken drinks water: crouch, empty hand",
+                        "(both hands when Thirst Was Taken's own DrinkBothHandNeeded is on) and right-click the liquid. Which liquids",
+                        "and what a mouthful does is up to the mod that adds them (Flow Fun!). Water is left to Thirst Was Taken,",
+                        "whose own drinking by hand is its canDrinkByHand setting (off by default).")
+                .define("handDrinking", true);
+        HAND_DRINKING_WITHOUT_THIRST = b.comment("Allow drinking liquids by hand without Thirst Was Taken installed too (their effects only).")
+                .define("handDrinkingWithoutThirst", false);
+        HAND_DRINKING_COOLDOWN = b.comment("Ticks between two mouthfuls.")
+                .defineInRange("handDrinkingCooldownTicks", 16, 1, 200);
+        b.pop();
         SPEC = b.build();
     }
 
-    /** Registers the file. Called once from the mod constructor (only with Valkyrien Skies, its only user). */
+    /** Registers the file. Called once from the mod constructor. */
     public static void register(FMLJavaModLoadingContext context) {
         context.registerConfig(ModConfig.Type.COMMON, SPEC, FILE_NAME);
     }
@@ -107,6 +123,21 @@ public final class CamafyConfig {
     /** {@code valkyrienSkies.redstoneBridgeHysteresis} (default 0.2 blocks). @since 0.1.20 */
     public static double redstoneBridgeHysteresis() {
         return ConfigUtil.getOr(REDSTONE_BRIDGE_HYSTERESIS, 0.2);
+    }
+
+    /** {@code thirst.handDrinking} (default true). @since 0.1.21 */
+    public static boolean handDrinking() {
+        return ConfigUtil.getOr(HAND_DRINKING, true);
+    }
+
+    /** {@code thirst.handDrinkingWithoutThirst} (default false). @since 0.1.21 */
+    public static boolean handDrinkingWithoutThirst() {
+        return ConfigUtil.getOr(HAND_DRINKING_WITHOUT_THIRST, false);
+    }
+
+    /** {@code thirst.handDrinkingCooldownTicks} (default 16). @since 0.1.21 */
+    public static int handDrinkingCooldownTicks() {
+        return ConfigUtil.getOr(HAND_DRINKING_COOLDOWN, 16);
     }
 
     /** Whether ships follow Ad Astra's gravity ({@code valkyrienSkies.adAstraShipGravity}, default true). */

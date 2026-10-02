@@ -144,6 +144,11 @@ dependencies {
     compileOnly 'org.joml:joml-primitives:1.10.0'
     compileOnly 'org.jetbrains.kotlin:kotlin-stdlib:1.9.23'
 
+    // Thirst Was Taken is optional too, compiled against only (never bundled, never needed at run time):
+    // only compat/thirst/impl names its classes (checkIsolation), and only its capability, IThirst and two
+    // config values are used. Its own classes keep their names in a release jar, so no deobf is needed.
+    compileOnly("maven.modrinth:thirst-was-taken:${thirst_modrinth_version}") { transitive = false }
+
     // Dev runs only: lets runClient/runServer exercise the VS code paths.
     runtimeOnly fg.deobf("maven.modrinth:valkyrien-skies:${vs_modrinth_version}") { transitive = false }
     runtimeOnly fg.deobf("maven.modrinth:kotlin-for-forge:${kotlin_for_forge_modrinth_version}") { transitive = false }
@@ -247,6 +252,13 @@ tasks.register('checkIsolation') {
             def text = f.getText('UTF-8')
             if (!rel.startsWith('compat/vs/impl/') && !rel.startsWith('mixin/vs/') && text =~ /org\.valkyrienskies/) {
                 problems << "${rel}: references org.valkyrienskies outside compat/vs/impl"
+            }
+            if (!rel.startsWith('compat/thirst/impl/') && text =~ /dev\.ghen\.thirst/) {
+                problems << "${rel}: references Thirst Was Taken (dev.ghen.thirst) outside compat/thirst/impl"
+            }
+            // Thirst runs on dedicated servers too; its client half lives in client/thirst.
+            if (rel.startsWith('compat/thirst/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
+                problems << "${rel}: compat/thirst/ must stay dist-neutral (client code belongs in client/thirst)"
             }
             if (rel.startsWith('util/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d/) {
                 problems << "${rel}: util/ must stay dist-neutral (no client classes)"
