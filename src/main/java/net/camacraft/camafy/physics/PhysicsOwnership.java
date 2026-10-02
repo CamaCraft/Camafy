@@ -120,6 +120,31 @@ public final class PhysicsOwnership {
         return aspect.in(claims(entity, self));
     }
 
+    /**
+     * Whether ONE mod other than {@code self} claims every aspect of {@code entity} by itself, standing or timed: it
+     * holds the body outright (Physgun Unbound's beam, an MKW race, a timed all-aspect claim). Claims of several owners
+     * that only add up to every aspect are not a hold: MKW drives a free-roam kart (six aspects) and excuses its launch
+     * arcs from Full Stop's impacts under a second owner, and the kart must go on riding the ship it is on (0.1.23).
+     */
+    public static boolean heldOutrightByOther(Entity entity, @Nullable ResourceLocation self) {
+        if (entity == null) return false;
+        for (Entry entry : entries) {
+            if (self != null && entry.owner.equals(self)) continue;
+            if ((entry.ask(entity) & PhysicsAspect.ALL) == PhysicsAspect.ALL) return true;
+        }
+        if (!TIMED.isEmpty()) {
+            Timed[] timed = TIMED.get(entity);
+            if (timed != null) {
+                long now = entity.level().getGameTime();
+                for (Timed t : timed) {
+                    if (t.until <= now || (self != null && t.owner.equals(self))) continue;
+                    if ((t.bits & PhysicsAspect.ALL) == PhysicsAspect.ALL) return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Whether either entity is claimed for {@code aspect} (e.g. CONTACT between two bodies). */
     public static boolean claimedEither(Entity a, Entity b, PhysicsAspect aspect) {
         return claimed(a, aspect) || claimed(b, aspect);
