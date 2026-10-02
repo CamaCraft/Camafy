@@ -36,6 +36,85 @@ public final class Camafy {
         LiquidDrinks.init();
         net.camacraft.camafy.liquid.logging.FluidLogging.init();
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
+        logBundledLibraries();
+    }
+
+    /**
+     * One log line on which Flywheel loaded and whether the copy Camafy's release jar nests is still
+     * needed (the BUNDLED FLYWHEEL block in build.gradle: it keeps Create 6 off the Flywheel 1.0.4
+     * Vanillin nests). Reads Forge's mod list and the jar-in-jar metadata of the loaded mod files only:
+     * nothing in Camafy uses Flywheel. Says nothing when Flywheel is absent and nothing is bundled.
+     */
+    private static void logBundledLibraries() {
+        try {
+            var mods = net.minecraftforge.fml.ModList.get();
+            var camafyFile = mods.getModFileById(MODID);
+            String camafyJar = camafyFile == null ? "" : camafyFile.getFile().getFileName();
+            String bundled = null;
+            java.util.List<String> older = new java.util.ArrayList<>();
+            for (var info : mods.getModFiles()) {
+                java.util.List<String> nested = nestedFlywheels(info.getFile());
+                if (info.getMods().stream().anyMatch(m -> MODID.equals(m.getModId()))) {
+                    if (!nested.isEmpty()) bundled = nested.get(0);
+                    continue;
+                }
+                for (String v : nested) older.add(info.getFile().getFileName() + " " + v);
+            }
+            final String ours = bundled;
+            if (ours != null) {
+                var floor = new org.apache.maven.artifact.versioning.DefaultArtifactVersion(ours);
+                older.removeIf(e -> new org.apache.maven.artifact.versioning.DefaultArtifactVersion(
+                        e.substring(e.lastIndexOf(' ') + 1)).compareTo(floor) >= 0);
+            }
+            var flywheel = mods.getModContainerById("flywheel");
+            if (flywheel.isEmpty()) {
+                if (ours != null) LOGGER.warn("[Camafy] bundles Flywheel {}, but no Flywheel loaded", ours);
+                return;
+            }
+            String version = flywheel.get().getModInfo().getVersion().toString();
+            String uri = String.valueOf(flywheel.get().getModInfo().getOwningFile().getFile().getFilePath().toUri());
+            // a jar of its own in the mods folder ("file:"), or nested in another mod's jar ("jij:")
+            boolean standalone = !uri.startsWith("jij:");
+            java.util.regex.Matcher outer = java.util.regex.Pattern.compile("([^/]+\\.jar)(%23\\d+)?!").matcher(uri);
+            String from = standalone ? uri.substring(uri.lastIndexOf('/') + 1).replace("%20", " ") + " (a mod of its own)"
+                    : outer.find() ? outer.group(1) + " (nested)" : uri;
+            if (ours == null) {
+                LOGGER.info("[Camafy] Flywheel {} loaded from {}; Camafy bundles no Flywheel (bundle_flywheel=false)", version, from);
+                return;
+            }
+            if (!camafyJar.isEmpty() && uri.contains(camafyJar)) from = "Camafy's bundled copy";
+            int vsOurs = new org.apache.maven.artifact.versioning.DefaultArtifactVersion(version)
+                    .compareTo(new org.apache.maven.artifact.versioning.DefaultArtifactVersion(ours));
+            if (vsOurs < 0) {
+                LOGGER.warn("[Camafy] Flywheel {} loaded from {}, older than the {} Camafy bundles: Forge kept the older"
+                        + " copy (install Flywheel {} or newer as a mod of its own)", version, from, ours, ours);
+            } else if (standalone) {
+                LOGGER.info("[Camafy] Flywheel {} loaded from {}, which always wins over nested copies, so Camafy's bundled"
+                        + " {} isn't needed (bundle_flywheel can be switched off)", version, from, ours);
+            } else if (older.isEmpty()) {
+                LOGGER.info("[Camafy] Flywheel {} loaded from {}; no other mod nests an older Flywheel, so Camafy's bundled"
+                        + " {} isn't needed any more (bundle_flywheel can be switched off)", version, from, ours);
+            } else {
+                LOGGER.info("[Camafy] Flywheel {} loaded from {}; Camafy's bundled {} is keeping it there: {} nest{} an"
+                        + " older Flywheel (bundle_flywheel)", version, from, ours, String.join(", ", older), older.size() == 1 ? "s" : "");
+            }
+        } catch (Exception | LinkageError e) {
+            LOGGER.info("[Camafy] couldn't tell which Flywheel loaded: {}", e.toString());
+        }
+    }
+
+    /** The versions of Flywheel a mod file nests (from its jar-in-jar metadata), empty if none. */
+    private static java.util.List<String> nestedFlywheels(net.minecraftforge.forgespi.locating.IModFile file) {
+        java.util.List<String> found = new java.util.ArrayList<>();
+        try {
+            java.nio.file.Path meta = file.findResource("META-INF", "jarjar", "metadata.json");
+            if (!java.nio.file.Files.exists(meta)) return found;
+            var m = java.util.regex.Pattern.compile("flywheel-forge-1\\.20\\.1-([^\"/]+?)\\.jar").matcher(java.nio.file.Files.readString(meta));
+            while (m.find()) if (!found.contains(m.group(1))) found.add(m.group(1));
+        } catch (Exception e) {
+            // unreadable metadata: nothing nested as far as this line goes
+        }
+        return found;
     }
 
     public static ResourceLocation id(String path) {
