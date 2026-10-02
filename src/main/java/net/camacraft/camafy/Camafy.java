@@ -34,6 +34,7 @@ public final class Camafy {
         CamafyMinigames.init(context);
         CamafyWeather.init(context);
         LiquidDrinks.init();
+        net.camacraft.camafy.liquid.logging.FluidLogging.init();
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
     }
 

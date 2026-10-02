@@ -11,7 +11,14 @@
     "weather.ServerLevelWeatherMixin",
     "vs.ClearedChunkHeightmapsMixin",
     "vs.PhysShipForceLedgerMixin",
-    "redstone.LevelShipRedstoneMixin"
+    "redstone.LevelShipRedstoneMixin",
+    "liquid.LevelChunkFluidLogMixin",
+    "liquid.ServerLevelFluidLogMixin",
+    "liquid.FlowingFluidFluidLogMixin",
+    "liquid.BucketItemFluidLogMixin",
+    "liquid.ForgeFluidUtilFluidLogMixin",
+    "liquid.ForgeLiquidContainerWrapperFluidLogMixin",
+    "liquid.ForgeBucketPickupWrapperFluidLogMixin"
   ],
   "client": [
     "client.ClientLevelShipShadowMixin",
@@ -22,7 +29,13 @@
     "client.InventoryScreenMixin",
     "client.LevelRendererWeatherMixin",
     "client.PoseStackAccessor",
-    "client.SoundEngineTickMixin"
+    "client.SoundEngineTickMixin",
+    "client.RenderChunkRegionFluidLogMixin",
+    "client.ChunkRebuildFluidLogMixin",
+    "client.LiquidBlockRendererFluidLogMixin",
+    "client.embeddium.EmbeddiumWorldSliceFluidLogMixin",
+    "client.embeddium.EmbeddiumMeshingFluidLogMixin",
+    "client.embeddium.EmbeddiumFluidRendererFluidLogMixin"
   ],
   "injectors": {
     "defaultRequire": 1

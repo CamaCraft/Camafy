@@ -1,5 +1,6 @@
 package net.camacraft.camafy.liquid;
 
+import net.camacraft.camafy.liquid.logging.FluidLogging;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -236,13 +237,14 @@ public final class LiquidReactions {
                 double x = (aPos.getX() + bPos.getX()) * 0.5 + 0.5;
                 double y = (aPos.getY() + bPos.getY()) * 0.5 + 0.5;
                 double z = (aPos.getZ() + bPos.getZ()) * 0.5 + 0.5;
-                level.setBlock(aPos, Blocks.AIR.defaultBlockState(), 3);
-                level.setBlock(bPos, Blocks.AIR.defaultBlockState(), 3);
+                // a block holding one of the liquids (a waterlogged or fluid-logged slab) loses the liquid, not itself
+                FluidLogging.clearLiquid(level, aPos);
+                FluidLogging.clearLiquid(level, bPos);
                 level.explode(null, x, y, z, outcome.explosionPower, outcome.explosionFire, Level.ExplosionInteraction.BLOCK);
             }
             case GAS -> {
-                if (match.replacesAsker()) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
-                if (match.replacesOther()) level.setBlock(otherPos, Blocks.AIR.defaultBlockState(), 3);
+                if (match.replacesAsker()) FluidLogging.clearLiquid(level, pos);
+                if (match.replacesOther()) FluidLogging.clearLiquid(level, otherPos);
                 if (level instanceof ServerLevel server) {
                     AreaEffectCloud cloud = new AreaEffectCloud(server,
                             (aPos.getX() + bPos.getX()) * 0.5 + 0.5, Math.min(aPos.getY(), bPos.getY()), (aPos.getZ() + bPos.getZ()) * 0.5 + 0.5);
@@ -269,6 +271,8 @@ public final class LiquidReactions {
     }
 
     private static void replace(Level level, BlockPos pos, FluidState was, Outcome outcome) {
+        // a block holding the liquid (a waterlogged or fluid-logged slab) loses the liquid and stays: no result in its place
+        if (FluidLogging.removeLiquid(level, pos)) return;
         BlockState result;
         if (outcome.kind == Outcome.Kind.FLUID) {
             Fluid f = outcome.fluid == null ? Fluids.EMPTY : outcome.fluid;

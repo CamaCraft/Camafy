@@ -29,7 +29,9 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
  *       default weather context, and calls the registered weather renderers (nothing is drawn
  *       until a cell is near);</li>
  *   <li>{@link LiquidDrinkingClient}: crouch + empty hand + right-click on a liquid a mod made
- *       drinkable asks the server for a mouthful (nothing happens for liquids nobody registered).</li>
+ *       drinkable asks the server for a mouthful (nothing happens for liquids nobody registered);</li>
+ *   <li>{@code FluidLogClient}: applies the fluid-logging records the server sends and redraws
+ *       those blocks.</li>
  * </ul>
  * The rest of the client toolkit ({@code HudBar}, {@code HudOverlays}, {@code Keys}, ...) is plain
  * library code that runs only when a mod calls it.
@@ -48,6 +50,7 @@ public final class CamafyClient {
         ClientWeatherHooks.init(forgeBus, modBus);
         ShipShadows.bootstrap(forgeBus);
         LiquidDrinkingClient.bootstrap(forgeBus);
+        net.camacraft.camafy.client.liquid.FluidLogClient.init();
         forgeBus.addListener((TickEvent.RenderTickEvent event) -> {
             if (event.phase == TickEvent.Phase.START) GuiEntityRender.resetFrame();
         });

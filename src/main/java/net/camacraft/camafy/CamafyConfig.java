@@ -7,7 +7,7 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
 /**
  * Camafy's own settings, in {@code config/camafy-common.toml} (the weight model has its own
- * {@code camafy-weight.toml}): Valkyrien Skies and, since 0.1.21, Thirst Was Taken. COMMON rather
+ * {@code camafy-weight.toml}): Valkyrien Skies, since 0.1.21 Thirst Was Taken and since 0.1.22 liquids. COMMON rather
  * than per-world SERVER, because some settings act when a server starts, before any world's server
  * config is read, and the client reads the drinking ones too.
  *
@@ -29,6 +29,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING_WITHOUT_THIRST;
     private static final ForgeConfigSpec.IntValue HAND_DRINKING_COOLDOWN;
+    private static final ForgeConfigSpec.BooleanValue FLUID_LOGGING;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -87,6 +88,15 @@ public final class CamafyConfig {
         HAND_DRINKING_COOLDOWN = b.comment("Ticks between two mouthfuls.")
                 .defineInRange("handDrinkingCooldownTicks", 16, 1, 200);
         b.pop();
+        b.comment("Liquids").push("liquids");
+        FLUID_LOGGING = b.comment(
+                        "Fluid-logging: a mod's liquids (Flow Fun!'s) fill waterloggable blocks (slabs, stairs, fences, walls, panes,",
+                        "trapdoors, lanterns, Gravity Unbound's plating...) the way water does: a bucket of one on an empty block,",
+                        "or its source spreading next to one; an empty bucket takes it back out. Gases, hot liquids (600 K and",
+                        "up: vanilla never lava-logs either) and liquids their mod keeps out stay out. Off: no new block takes",
+                        "another liquid (blocks already holding one keep it).")
+                .define("fluidLogging", true);
+        b.pop();
         SPEC = b.build();
     }
 
@@ -138,6 +148,11 @@ public final class CamafyConfig {
     /** {@code thirst.handDrinkingCooldownTicks} (default 16). @since 0.1.21 */
     public static int handDrinkingCooldownTicks() {
         return ConfigUtil.getOr(HAND_DRINKING_COOLDOWN, 16);
+    }
+
+    /** {@code liquids.fluidLogging} (default true). @since 0.1.22 */
+    public static boolean fluidLogging() {
+        return ConfigUtil.getOr(FLUID_LOGGING, true);
     }
 
     /** Whether ships follow Ad Astra's gravity ({@code valkyrienSkies.adAstraShipGravity}, default true). */

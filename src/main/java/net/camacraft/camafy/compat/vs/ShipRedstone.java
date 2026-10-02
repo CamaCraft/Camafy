@@ -66,7 +66,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p><b>What is bridged.</b> Only open cells pass a signal: a ship cell that holds air shows the world
  * (or another ship) behind it, and a world cell that holds air, or something a block placed there would
  * replace (water, grass, snow, fire), shows the ship block in it. Any other world block in a cell wins
- * over a ship block whose centre is in the same cell. The bridge answers vanilla's
+ * over a ship block whose centre is in the same cell for its neighbours, but if it isn't a full solid block
+ * (redstone dust, rails, a liquid that carries power) the two {@linkplain #sameCellSignal share the cell}: a
+ * ship's redstone block resting on world dust lights that dust to 15 as if it stood right beside it, and
+ * the dust carries the line on (since 0.1.22). The bridge answers vanilla's
  * signal questions ({@code getSignal}, {@code getDirectSignal}, {@code getControlInputSignal}, and so
  * {@code hasNeighborSignal} and the rest), so pistons, lamps, doors, trapdoors, rails, note blocks, TNT,
  * dispensers, repeaters, comparators, torches and modded components that ask the level for their
@@ -151,6 +154,51 @@ public final class ShipRedstone {
         return rec == null ? null : BlockPos.of(rec.cell);
     }
 
+    /**
+     * The strongest signal (0..15) that ship blocks whose centres are in world cell {@code pos} give into the
+     * world block in that same cell: a ship's redstone block resting on world redstone dust, or floating in a
+     * liquid that carries power, powers that dust or liquid as if a power source stood right next to it. Only
+     * for a world block that {@linkplain #sharesCell shares its cell} (not air or a replaceable block, where the
+     * ship block simply counts as standing in the cell, and not a full solid block, which keeps it out). Vanilla's
+     * {@code hasNeighborSignal} and {@code getBestNeighborSignal} already include it (dust, rails and the like
+     * read it with no help); a mod whose block reads its own inputs some other way (Flow Fun!'s liquid redstone)
+     * adds this as one more input. 0 when the bridge is off, Valkyrien Skies isn't installed, no loaded ship
+     * carries redstone, or off the server thread; one volatile read in that case, one hash lookup otherwise.
+     *
+     * @since 0.1.22
+     */
+    public static int sameCellSignal(Level level, BlockPos pos) {
+        if (!active || broken) return 0;
+        if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()) return 0;
+        LevelState st = stateIfAny(server);
+        if (st == null || st.empty) return 0;
+        Rec first = st.occupancy.get(pos.asLong());
+        if (first == null || depth >= MAX_DEPTH) return 0;
+        try {
+            if (!sharesCell(server, pos, server.getBlockState(pos))) return 0;
+            int best = 0;
+            depth++;
+            try {
+                for (Rec rec = first; rec != null && best < 15; rec = rec.nextSameImage) {
+                    BlockPos shipPos = BlockPos.of(rec.cell);
+                    if (!server.isLoaded(shipPos)) continue;
+                    // whichever face of it the world block is taken to touch: the ship block's best weak signal
+                    for (Direction d : Direction.values()) {
+                        int signal = server.getSignal(shipPos, d);
+                        if (signal > best) best = signal;
+                        if (best >= 15) break;
+                    }
+                }
+            } finally {
+                depth--;
+            }
+            return best;
+        } catch (Throwable t) {
+            fail(t);
+            return 0;
+        }
+    }
+
     // ---- the hooks (LevelShipRedstoneMixin) -------------------------------------------------
 
     /**
@@ -226,6 +274,16 @@ public final class ShipRedstone {
      */
     private static boolean open(BlockState world) {
         return world.isAir() || world.canBeReplaced() && !world.isSignalSource();
+    }
+
+    /**
+     * Whether a ship block whose centre is in a world cell shares it with the world block there, for redstone:
+     * the world block isn't {@link #open} (in an open cell the ship block stands in the cell itself) and isn't a
+     * full solid block (a ship block can only be in its cell by tunnelling into it). Redstone dust, a liquid
+     * that carries power, rails, pressure plates, buttons, torches, doors, carpets and the like.
+     */
+    private static boolean sharesCell(ServerLevel level, BlockPos pos, BlockState world) {
+        return !open(world) && !world.isCollisionShapeFullBlock(level, pos);
     }
 
     private static int ask(ServerLevel level, BlockPos pos, Direction dir, int kind) {
@@ -320,8 +378,8 @@ public final class ShipRedstone {
                     // (one that switches on or off later wakes them through its own update)
                     if (rec.image == NONE || image == NONE || isHot(level, rec)) {
                         budget -= 2;
-                        pending.world(rec.image, rec.block);
-                        pending.world(image, rec.block);
+                        pending.world(rec.image, rec.block, rec.cell);
+                        pending.world(image, rec.block, rec.cell);
                     }
                 }
                 rec.image = image;
@@ -359,7 +417,7 @@ public final class ShipRedstone {
     /** Clears what a ship had in the world (its emitters' cells get their updates). */
     private static void forget(ShipState ship, Pending pending) {
         for (Rec rec : ship.recs) {
-            if (rec.emitter && rec.image != NONE) pending.world(rec.image, rec.block);
+            if (rec.emitter && rec.image != NONE) pending.world(rec.image, rec.block, rec.cell);
             rec.image = NONE;
         }
         for (Port port : ship.ports) port.image = NONE;
@@ -433,7 +491,7 @@ public final class ShipRedstone {
             if (kept != null && kept.emitter == old.emitter) {
                 kept.image = old.image;
             } else if (old.emitter && old.image != NONE) {
-                pending.world(old.image, old.block);
+                pending.world(old.image, old.block, old.cell);
             }
         }
         for (Port old : ship.ports) {
@@ -547,7 +605,7 @@ public final class ShipRedstone {
             // a ship block changed
             Rec rec = st.recsByCell.get(key);
             if (rec != null) {
-                if (rec.emitter && rec.image != NONE) wakeWorld(level, rec.image, state.getBlock());
+                if (rec.emitter && rec.image != NONE) wakeWorld(level, rec.image, state.getBlock(), rec.cell);
                 if (state.getBlock() != rec.block) rec.ship.dirty = true; // taken away or replaced
                 return;
             }
@@ -601,9 +659,16 @@ public final class ShipRedstone {
         }
     }
 
-    private static void wakeWorld(ServerLevel level, long cell, Block cause) {
+    /**
+     * The world blocks around the cell a ship emitter is in (or was in) look again, and so does a world block
+     * that {@linkplain #sharesCell shares that cell} with it (dust under a ship's redstone block), told that
+     * the ship block at {@code from} changed.
+     */
+    private static void wakeWorld(ServerLevel level, long cell, Block cause, long from) {
         BlockPos at = BlockPos.of(cell);
-        if (loadedAround(level, at)) level.updateNeighborsAt(at, cause);
+        if (!loadedAround(level, at)) return;
+        level.updateNeighborsAt(at, cause);
+        if (sharesCell(level, at, level.getBlockState(at))) level.neighborChanged(at, cause, from == NONE ? at : BlockPos.of(from));
     }
 
     private static boolean loadedAround(ServerLevel level, BlockPos at) {
@@ -834,6 +899,8 @@ public final class ShipRedstone {
     private static final class Pending {
         final LongArrayList worldCells = new LongArrayList();
         final List<Block> worldBlocks = new ArrayList<>();
+        /** The ship cell of the emitter each world cell is woken for. */
+        final LongArrayList worldFrom = new LongArrayList();
         final LongOpenHashSet worldSeen = new LongOpenHashSet();
         final List<Rec> shipRecs = new ArrayList<>();
         final List<Port> shipPorts = new ArrayList<>();
@@ -842,16 +909,18 @@ public final class ShipRedstone {
         void clear() {
             worldCells.clear();
             worldBlocks.clear();
+            worldFrom.clear();
             worldSeen.clear();
             shipRecs.clear();
             shipPorts.clear();
             shipSeen.clear();
         }
 
-        void world(long cell, Block block) {
+        void world(long cell, Block block, long from) {
             if (cell == NONE || !worldSeen.add(cell)) return;
             worldCells.add(cell);
             worldBlocks.add(block);
+            worldFrom.add(from);
         }
 
         void ship(Rec rec, @Nullable Port port) {
@@ -865,7 +934,7 @@ public final class ShipRedstone {
             eventDepth++;
             try {
                 for (int i = 0; i < worldCells.size(); i++) {
-                    wakeWorld(level, worldCells.getLong(i), worldBlocks.get(i));
+                    wakeWorld(level, worldCells.getLong(i), worldBlocks.get(i), worldFrom.getLong(i));
                 }
                 for (int i = 0; i < shipRecs.size(); i++) {
                     Rec rec = shipRecs.get(i);

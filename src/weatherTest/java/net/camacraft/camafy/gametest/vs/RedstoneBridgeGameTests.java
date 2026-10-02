@@ -16,6 +16,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.PoweredRailBlock;
+import net.minecraft.world.level.block.RedStoneWireBlock;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -227,6 +229,9 @@ public class RedstoneBridgeGameTests {
                 .thenExecute(() -> raft.put(pool))
                 .thenWaitUntil(() -> helper.assertTrue(lit(scene.level, lamp), "the lamp beside the raft's redstone block, "
                         + "whose centre is in a water cell, is dark (" + raft.where() + ")"))
+                // water is an open cell: the redstone block stands in it, it doesn't power the water itself
+                .thenExecute(() -> helper.assertTrue(ShipRedstone.sameCellSignal(scene.level, pool) == 0, "the water cell the "
+                        + "redstone block is in gets a same-cell signal of " + ShipRedstone.sameCellSignal(scene.level, pool)))
                 .thenExecute(() -> report(scene, "lamp lit beside a redstone block in water: " + raft.where()))
                 .thenExecute(() -> raft.put(pool.south(5)))
                 .thenWaitUntil(() -> helper.assertFalse(lit(scene.level, lamp), "the lamp stayed lit after the raft left the water cell"))
@@ -309,7 +314,117 @@ public class RedstoneBridgeGameTests {
                 .thenSucceed();
     }
 
+    /** The owner's case (0.1.22): a raft's redstone block resting right on world dust lights that dust and its line. */
+    @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void aRedstoneBlockRestingOnDustLightsTheLine(GameTestHelper helper) {
+        Scene scene = Scene.open(helper, 8);
+        if (scene == null) return;
+        BlockPos under = scene.base;
+        BlockPos end = scene.base.east(3);
+        BlockPos lamp = scene.base.east(4);
+        scene.level.setBlock(lamp, Blocks.REDSTONE_LAMP.defaultBlockState(), 3);
+        dust(scene.level, List.of(under, under.east(), under.east(2), end));
+        Raft raft = scene.raft(Blocks.REDSTONE_BLOCK, 0);
+        if (raft == null) return;
+
+        helper.startSequence()
+                .thenWaitUntil(raft::demandReady)
+                .thenExecute(() -> {
+                    helper.assertTrue(power(scene.level, under) == 0, "the dust is powered before the raft came");
+                    helper.assertFalse(lit(scene.level, lamp), "the lamp is lit before the raft came");
+                })
+                .thenExecute(() -> raft.put(under))
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(power(scene.level, under) == 15, "the dust under the raft's redstone block has power "
+                            + power(scene.level, under) + ", not 15 (" + raft.where() + ")");
+                    helper.assertTrue(power(scene.level, end) == 12, "the end of the dust line has power " + power(scene.level, end)
+                            + ", not 12");
+                    helper.assertTrue(lit(scene.level, lamp), "the lamp at the end of the dust line is dark");
+                    helper.assertTrue(ShipRedstone.sameCellSignal(scene.level, under) == 15, "the dust's cell gets a same-cell "
+                            + "signal of " + ShipRedstone.sameCellSignal(scene.level, under));
+                })
+                .thenExecute(() -> report(scene, "dust 15, line end 12, lamp lit under " + raft.where()))
+                .thenExecute(() -> raft.put(under.south(5)))
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(power(scene.level, under) == 0, "the dust kept power " + power(scene.level, under)
+                            + " after the raft left");
+                    helper.assertTrue(power(scene.level, end) == 0, "the end of the line kept power " + power(scene.level, end));
+                    helper.assertFalse(lit(scene.level, lamp), "the lamp stayed lit after the raft left the dust");
+                })
+                .thenExecute(() -> report(scene, "done"))
+                .thenExecute(scene::close)
+                .thenSucceed();
+    }
+
+    /** A raft's redstone block in a powered rail's cell powers the rail, and leaving unpowers it (0.1.22). */
+    @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void aRedstoneBlockOnAPoweredRailPowersIt(GameTestHelper helper) {
+        Scene scene = Scene.open(helper, 9);
+        if (scene == null) return;
+        BlockPos rail = scene.base;
+        scene.level.setBlock(rail, Blocks.POWERED_RAIL.defaultBlockState(), 3);
+        Raft raft = scene.raft(Blocks.REDSTONE_BLOCK, 0);
+        if (raft == null) return;
+
+        helper.startSequence()
+                .thenWaitUntil(raft::demandReady)
+                .thenExecute(() -> helper.assertFalse(railPowered(scene.level, rail), "the rail is powered before the raft came"))
+                .thenExecute(() -> raft.put(rail))
+                .thenWaitUntil(() -> helper.assertTrue(railPowered(scene.level, rail), "the powered rail under the raft's redstone "
+                        + "block isn't powered (" + raft.where() + ")"))
+                .thenExecute(() -> report(scene, "rail powered under " + raft.where()))
+                .thenExecute(() -> raft.put(rail.south(5)))
+                .thenWaitUntil(() -> helper.assertFalse(railPowered(scene.level, rail), "the rail stayed powered after the raft left"))
+                .thenExecute(() -> report(scene, "done"))
+                .thenExecute(scene::close)
+                .thenSucceed();
+    }
+
+    /** A full solid block keeps a ship block out of its cell: a redstone block tunnelled into a lamp doesn't light it. */
+    @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void aFullBlockKeepsAShipBlockOutOfItsCell(GameTestHelper helper) {
+        Scene scene = Scene.open(helper, 10);
+        if (scene == null) return;
+        BlockPos lamp = scene.base;
+        scene.level.setBlock(lamp, Blocks.REDSTONE_LAMP.defaultBlockState(), 3);
+        Raft raft = scene.raft(Blocks.REDSTONE_BLOCK, 0);
+        if (raft == null) return;
+        long[] since = {0};
+
+        helper.startSequence()
+                .thenWaitUntil(raft::demandReady)
+                .thenExecute(() -> {
+                    raft.put(lamp);
+                    since[0] = scene.level.getGameTime();
+                })
+                .thenWaitUntil(() -> helper.assertTrue(scene.level.getGameTime() - since[0] >= 10, "letting the raft settle"))
+                .thenExecute(() -> {
+                    helper.assertFalse(lit(scene.level, lamp), "a lamp lit with a ship's redstone block inside its own cell");
+                    helper.assertTrue(ShipRedstone.sameCellSignal(scene.level, lamp) == 0, "a full block's cell gets a same-cell "
+                            + "signal of " + ShipRedstone.sameCellSignal(scene.level, lamp));
+                })
+                .thenExecute(() -> report(scene, "done"))
+                .thenExecute(scene::close)
+                .thenSucceed();
+    }
+
     // ---- helpers ---------------------------------------------------------------------------------
+
+    /** Lays redstone dust on {@code cells}, then lets each piece connect to its neighbours as a placed one would. */
+    private static void dust(ServerLevel level, List<BlockPos> cells) {
+        for (BlockPos pos : cells) level.setBlock(pos, Blocks.REDSTONE_WIRE.defaultBlockState(), 3);
+        for (BlockPos pos : cells) level.setBlock(pos, Block.updateFromNeighbourShapes(level.getBlockState(pos), level, pos), 3);
+    }
+
+    private static int power(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        return state.hasProperty(RedStoneWireBlock.POWER) ? state.getValue(RedStoneWireBlock.POWER) : -1;
+    }
+
+    private static boolean railPowered(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        return state.hasProperty(PoweredRailBlock.POWERED) && state.getValue(PoweredRailBlock.POWERED);
+    }
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 

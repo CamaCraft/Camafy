@@ -17,8 +17,11 @@ import org.spongepowered.asm.mixin.Mixin;
  * {@code hasSignal} and {@code getDirectSignalTo} are built from, are default methods of
  * {@link SignalGetter}. A level answers them here: across a ship's boundary when the cell asked about is an
  * empty cell one side shows of the other, and otherwise exactly as the defaults do (their bodies, Forge's
- * {@code shouldCheckWeakPower} included, are repeated below). The bridge's test is one volatile read while
- * no loaded ship carries redstone, and one hash lookup otherwise (server levels only).
+ * {@code shouldCheckWeakPower} included, are repeated below). Two of the questions built from them,
+ * {@code hasNeighborSignal} and {@code getBestNeighborSignal} (how dust, rails and most components read their
+ * inputs), are repeated too and also hear a ship block that shares the cell asked about (0.1.22: a ship's
+ * redstone block resting on world dust). The bridge's test is one volatile read while no loaded ship carries
+ * redstone, and one hash lookup otherwise (server levels only).
  *
  * <p>Overrides rather than injectors: Mixin doesn't inject into an interface's default methods, and a call to
  * {@code SignalGetter.super} doesn't survive being merged into {@code Level}. A mod that hooks the defaults
@@ -51,5 +54,33 @@ public abstract class LevelShipRedstoneMixin implements SignalGetter {
         if (state.is(Blocks.REDSTONE_BLOCK)) return 15;
         if (state.is(Blocks.REDSTONE_WIRE)) return state.getValue(RedStoneWireBlock.POWER);
         return state.isSignalSource() ? this.getDirectSignal(pos, direction) : 0;
+    }
+
+    /**
+     * Vanilla's six neighbours, then a ship block sharing the cell itself ({@link ShipRedstone#sameCellSignal}:
+     * a ship's redstone block resting on a world rail powers it). The same-cell test is one volatile read while
+     * no loaded ship carries redstone.
+     */
+    @Override
+    public boolean hasNeighborSignal(BlockPos pos) {
+        if (this.getSignal(pos.below(), Direction.DOWN) > 0) return true;
+        if (this.getSignal(pos.above(), Direction.UP) > 0) return true;
+        if (this.getSignal(pos.north(), Direction.NORTH) > 0) return true;
+        if (this.getSignal(pos.south(), Direction.SOUTH) > 0) return true;
+        if (this.getSignal(pos.west(), Direction.WEST) > 0) return true;
+        if (this.getSignal(pos.east(), Direction.EAST) > 0) return true;
+        return ShipRedstone.sameCellSignal((Level) (Object) this, pos) > 0;
+    }
+
+    /** Vanilla's best of the six neighbours, then a ship block sharing the cell (dust under a ship's redstone block). */
+    @Override
+    public int getBestNeighborSignal(BlockPos pos) {
+        int best = 0;
+        for (Direction direction : SignalGetter.DIRECTIONS) {
+            int signal = this.getSignal(pos.relative(direction), direction);
+            if (signal >= 15) return 15;
+            if (signal > best) best = signal;
+        }
+        return Math.max(best, ShipRedstone.sameCellSignal((Level) (Object) this, pos));
     }
 }
