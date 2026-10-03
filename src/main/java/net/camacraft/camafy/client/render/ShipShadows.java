@@ -53,12 +53,18 @@ import java.util.List;
  * covers, half strength at most, fading with the height over the ground and with the camera's
  * distance), stretched into an ellipse that covers the ship:
  * <ul>
- *   <li><b>One shadow per ship.</b> The ellipse is the footprint's: its centre is the centroid of
- *       the hull's shadow-casting blocks where the ship is drawn this frame, and its axes and radii
- *       are the footprint's principal axes and half-extents (the second moments of those blocks
- *       projected straight down, each block counted as the solid cube it is), so it lies directly
- *       under the ship however it is turned. Only parts of a ship separated by a wide gap of air
- *       (several blocks: two hulls not joined by any block, say) get blobs of their own.</li>
+ *   <li><b>One shadow per group of touching blocks.</b> The ship's shadow-casting blocks are seen
+ *       from above: each is a column along the ship axis nearest world vertical, and columns that
+ *       touch (side by side or corner to corner) are one group. A column with no shadow-casting block
+ *       (air, glass, light blocks) separates groups, so solid blocks on either side of a glass strip
+ *       cast two shadows, scattered blocks on a glass sheet one each, and blocks right next to each
+ *       other (or stacked, or above one another with glass between) one together. Each group's ellipse
+ *       is its footprint's: its centre is the centroid of the group's blocks where the ship is drawn
+ *       this frame, and its axes and radii are the footprint's principal axes and half-extents (the
+ *       second moments of those blocks projected straight down, each block counted as the solid cube it
+ *       is), so it lies directly under them however the ship is turned. At most
+ *       {@link #MAX_PARTS_PER_SHIP} groups, the largest; a ship that turns onto another face is
+ *       regrouped along its new vertical axis.</li>
  *   <li><b>Blocks, not the box.</b> Only blocks that would cast a shadow count: not air, light
  *       blocks, barriers or anything invisible, nor see-through blocks (glass and panes, except
  *       tinted glass, iron bars, and {@code #camafy:ship_shadow_see_through}), so a ship wrapped in
@@ -93,7 +99,8 @@ import java.util.List;
  * shadow of its own through {@code BlobShadow} passes the same context. Config
  * {@code render.entityShadowsOnShips}.
  *
- * @since 0.1.18 (one blob shaped by the hull's blocks since 0.1.20)
+ * @since 0.1.18 (one blob shaped by the hull's blocks since 0.1.20, one per group of touching blocks
+ *        since 0.1.27)
  */
 public final class ShipShadows {
     /** Cells a ship's shadow is computed from at most; a bigger hull is binned into coarser cells. */
@@ -110,12 +117,14 @@ public final class ShipShadows {
     private static final double MAX_RANGE = 160.0;
     /** Ticks since VS last recorded the entity standing on a ship within which it still counts. */
     private static final int COYOTE_TICKS = 3;
+    /** Separate shadows one ship may draw at most (its largest groups of touching blocks). */
+    public static final int MAX_PARTS_PER_SHIP = 256;
     /**
-     * Parts of a ship apart by about this many blocks of air or more cast separate shadows (blocks are
-     * grouped into buckets of this size; neighbouring non-empty buckets are one part, so a gap of
-     * twice this always separates and a gap under it never does).
+     * How much more vertical (the sine of its tilt) another ship axis must be than the one the blocks
+     * are grouped along before they are grouped along it instead, so a ship rolling past 45 degrees
+     * doesn't regroup back and forth.
      */
-    private static final int GAP = 3;
+    private static final double AXIS_HYSTERESIS = 0.1;
     /** The blob's radii over the footprint's half-extents (1: through the middle of each side of a box). */
     private static final double COVER = 1.0;
     /** How far a hull may have sunk into the ground (blocks) and still shade it. */
@@ -150,6 +159,7 @@ public final class ShipShadows {
     /** Entity shadow quads drawn on ships during the current frame (BlobShadow counts them). */
     static int entityQuadsOnShips;
     private static int lastEntityQuadsOnShips;
+    private static long lastPassNanos;
 
     private ShipShadows() {}
 
@@ -203,6 +213,16 @@ public final class ShipShadows {
     /** @see #lastQuads */
     public static int lastEntityQuadsOnShips() {
         return lastEntityQuadsOnShips;
+    }
+
+    /**
+     * Debug (the pack harness): how long the last frame's ship-shadow pass took on the render thread
+     * (every ship's regrouping, if any, and its blobs), in nanoseconds.
+     *
+     * @since 0.1.27
+     */
+    public static long lastPassNanos() {
+        return lastPassNanos;
     }
 
     /**
@@ -296,6 +316,7 @@ public final class ShipShadows {
         for (int i = 0; i < order.length; i++) order[i] = i;
         Arrays.sort(order, (a, b) -> Double.compare(distances.get(a), distances.get(b)));
 
+        long started = System.nanoTime();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         VertexConsumer consumer = buffers.getBuffer(BlobShadow.renderType());
         PoseStack.Pose pose = event.getPoseStack().last();
@@ -310,6 +331,7 @@ public final class ShipShadows {
             }
         }
         buffers.endBatch(BlobShadow.renderType());
+        lastPassNanos = System.nanoTime() - started;
 
         if (now >= nextHousekeeping) {
             nextHousekeeping = now + 100;
@@ -366,6 +388,13 @@ public final class ShipShadows {
         Vector3d ax = shipToWorld.transformDirection(new Vector3d(1, 0, 0));
         Vector3d ay = shipToWorld.transformDirection(new Vector3d(0, 1, 0));
         Vector3d az = shipToWorld.transformDirection(new Vector3d(0, 0, 1));
+        // the blocks are grouped by their columns along the ship axis nearest world vertical
+        int vertical = verticalAxis(ax, ay, az, shape.axis);
+        if (vertical != shape.axis) {
+            shape.axis = vertical;
+            group(shape);
+            if (shape.count == 0) return;
+        }
         double drop = 0.5 * shape.size * (Math.abs(ax.y) + Math.abs(ay.y) + Math.abs(az.y));
         // a solid cube's second moments are the same whichever way it is turned: (size^2 / 12) on every axis
         double cubeVariance = cellWorld * cellWorld / 12.0;
@@ -589,8 +618,7 @@ public final class ShipShadows {
 
     /**
      * Rebuilds a ship's shadow cells from its blocks: every block that casts a shadow (binned into
-     * coarser cells on a big hull), grouped into parts that wide gaps of air separate, each part's
-     * cells stored together.
+     * coarser cells on a big hull), then {@link #group}s them.
      */
     private static void build(Shape shape, ShipRef ship, long now) {
         LongArrayList blocks = new LongArrayList();
@@ -613,76 +641,114 @@ public final class ShipShadows {
             cells = new LongOpenHashSet(blocks.size());
             for (int k = 0; k < blocks.size(); k++) cells.add(blocks.getLong(k));
         }
-        long[] list = cells.toLongArray();
-        int n = list.length;
+        shape.raw = cells.toLongArray();
+        shape.size = size;
+        group(shape);
+        shape.dirty = false;
+        shape.builtAt = now;
+    }
 
-        // parts: cells grouped into buckets GAP blocks wide; neighbouring non-empty buckets are one part
-        int bucketCells = Math.max(1, GAP / size);
-        Long2IntOpenHashMap bucketIndex = new Long2IntOpenHashMap();
-        bucketIndex.defaultReturnValue(-1);
-        int[] cellBucket = new int[n];
-        LongArrayList bucketKeys = new LongArrayList();
+    /**
+     * Groups a ship's shadow cells into the parts that cast a shadow each: the cells seen along the
+     * ship axis nearest world vertical ({@code shape.axis}) as columns; columns that touch (side by side
+     * or corner to corner) are one part, and a column without a cell (air, glass, light blocks) separates
+     * them. The parts are stored largest first, at most {@link #MAX_PARTS_PER_SHIP}, each part's cells
+     * together. Cheap enough to redo when the ship turns onto another face (a few thousand cells at most).
+     */
+    private static void group(Shape shape) {
+        long[] list = shape.raw;
+        int n = list.length;
+        int axis = shape.axis;
+        Long2IntOpenHashMap columnIndex = new Long2IntOpenHashMap();
+        columnIndex.defaultReturnValue(-1);
+        int[] cellColumn = new int[n];
+        int[] columnU = new int[n];
+        int[] columnV = new int[n];
+        int columns = 0;
         for (int i = 0; i < n; i++) {
             long p = list[i];
-            long key = BlockPos.asLong(Math.floorDiv(BlockPos.getX(p), bucketCells), Math.floorDiv(BlockPos.getY(p), bucketCells),
-                    Math.floorDiv(BlockPos.getZ(p), bucketCells));
-            int b = bucketIndex.get(key);
-            if (b < 0) {
-                b = bucketKeys.size();
-                bucketIndex.put(key, b);
-                bucketKeys.add(key);
+            int u = axis == 0 ? BlockPos.getY(p) : BlockPos.getX(p);
+            int v = axis == 2 ? BlockPos.getY(p) : BlockPos.getZ(p);
+            long key = columnKey(u, v);
+            int c = columnIndex.get(key);
+            if (c < 0) {
+                c = columns++;
+                columnIndex.put(key, c);
+                columnU[c] = u;
+                columnV[c] = v;
             }
-            cellBucket[i] = b;
+            cellColumn[i] = c;
         }
-        int buckets = bucketKeys.size();
-        int[] parent = new int[buckets];
-        for (int b = 0; b < buckets; b++) parent[b] = b;
-        for (int b = 0; b < buckets; b++) {
-            long key = bucketKeys.getLong(b);
-            int bx = BlockPos.getX(key), by = BlockPos.getY(key), bz = BlockPos.getZ(key);
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dy = -1; dy <= 1; dy++) {
-                    for (int dz = -1; dz <= 1; dz++) {
-                        if (dx == 0 && dy == 0 && dz == 0) continue;
-                        int other = bucketIndex.get(BlockPos.asLong(bx + dx, by + dy, bz + dz));
-                        if (other >= 0) union(parent, b, other);
-                    }
+        int[] parent = new int[columns];
+        for (int c = 0; c < columns; c++) parent[c] = c;
+        for (int c = 0; c < columns; c++) {
+            for (int du = -1; du <= 1; du++) {
+                for (int dv = -1; dv <= 1; dv++) {
+                    if (du == 0 && dv == 0) continue;
+                    int other = columnIndex.get(columnKey(columnU[c] + du, columnV[c] + dv));
+                    if (other >= 0) union(parent, c, other);
                 }
             }
         }
-        // number the parts, then store each part's cells together
-        int[] partOf = new int[buckets];
+        // number the parts, order them largest first and keep the cap's worth
+        int[] partOf = new int[columns];
         Arrays.fill(partOf, -1);
         int parts = 0;
-        int[] counts = new int[buckets + 1];
+        int[] counts = new int[Math.max(1, columns)];
         int[] cellPart = new int[n];
         for (int i = 0; i < n; i++) {
-            int root = find(parent, cellBucket[i]);
+            int root = find(parent, cellColumn[i]);
             if (partOf[root] < 0) partOf[root] = parts++;
             cellPart[i] = partOf[root];
             counts[cellPart[i]]++;
         }
-        int[] start = new int[parts + 1];
-        for (int p = 0; p < parts; p++) start[p + 1] = start[p] + counts[p];
-        int[] fill = Arrays.copyOf(start, parts);
+        Integer[] bySize = new Integer[parts];
+        for (int p = 0; p < parts; p++) bySize[p] = p;
+        Arrays.sort(bySize, (a, b) -> Integer.compare(counts[b], counts[a]));
+        int kept = Math.min(parts, MAX_PARTS_PER_SHIP);
+        int[] rank = new int[parts];
+        Arrays.fill(rank, -1);
+        for (int r = 0; r < kept; r++) rank[bySize[r]] = r;
+        int[] start = new int[kept + 1];
+        for (int r = 0; r < kept; r++) start[r + 1] = start[r] + counts[bySize[r]];
+        int total = start[kept];
+        int[] fill = Arrays.copyOf(start, kept);
         // doubles: shipyard coordinates are around 28 million, where a float can't hold a half block
         // (it rounds them to multiples of 2), which put the shadow up to a block off the ship
-        double[] centres = new double[3 * n];
+        double[] centres = new double[3 * total];
+        int size = shape.size;
         double half = size * 0.5;
         for (int i = 0; i < n; i++) {
+            int r = rank[cellPart[i]];
+            if (r < 0) continue;
             long p = list[i];
-            int at = fill[cellPart[i]]++;
-            centres[3 * at] = BlockPos.getX(p) * size + half;
-            centres[3 * at + 1] = BlockPos.getY(p) * size + half;
-            centres[3 * at + 2] = BlockPos.getZ(p) * size + half;
+            int at = fill[r]++;
+            centres[3 * at] = BlockPos.getX(p) * (double) size + half;
+            centres[3 * at + 1] = BlockPos.getY(p) * (double) size + half;
+            centres[3 * at + 2] = BlockPos.getZ(p) * (double) size + half;
         }
         shape.cells = centres;
-        shape.count = n;
-        shape.size = size;
-        shape.parts = parts;
+        shape.count = total;
+        shape.parts = kept;
         shape.partStart = start;
-        shape.dirty = false;
-        shape.builtAt = now;
+    }
+
+    /** A column's key: its two coordinates across the grouping axis. */
+    private static long columnKey(int u, int v) {
+        return ((long) u << 32) | (v & 0xFFFFFFFFL);
+    }
+
+    /**
+     * The ship axis (0 X, 1 Y, 2 Z) nearest world vertical, given each axis' world direction; {@code
+     * current} unless another is clearly nearer ({@link #AXIS_HYSTERESIS}).
+     */
+    private static int verticalAxis(Vector3d ax, Vector3d ay, Vector3d az, int current) {
+        double[] up = {
+                Math.abs(ax.y) / Math.max(1.0E-12, ax.length()),
+                Math.abs(ay.y) / Math.max(1.0E-12, ay.length()),
+                Math.abs(az.y) / Math.max(1.0E-12, az.length())};
+        int best = up[1] >= up[0] && up[1] >= up[2] ? 1 : (up[0] >= up[2] ? 0 : 2);
+        return best != current && up[best] > up[current] + AXIS_HYSTERESIS ? best : current;
     }
 
     private static int find(int[] parent, int i) {
@@ -709,6 +775,11 @@ public final class ShipShadows {
         long chunksSince = Long.MIN_VALUE;
         long lastSeen;
         long builtAt;
+        /** Its shadow-casting cells as packed block positions (in cells of {@link #size} blocks). */
+        long[] raw = new long[0];
+        /** The ship axis its cells are grouped along: 0 X, 1 Y, 2 Z. */
+        int axis = 1;
+        /** The grouped cells' centres in ship space, part by part. */
         double[] cells = new double[0];
         int count;
         int size = 1;

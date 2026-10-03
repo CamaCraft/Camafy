@@ -12,11 +12,11 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.fml.ModList;
-import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 import org.joml.primitives.AABBi;
 import org.valkyrienskies.core.api.physics.blockstates.LiquidState;
@@ -30,19 +30,21 @@ import java.util.Set;
 
 /**
  * Light blocks are nothing to Valkyrien Skies 2.4.11's physics ({@code valkyrienSkies.weightlessLightBlocks}):
- * {@code minecraft:light} (the invisible debug light, and every light Lively Lighting places, on ships too) and
- * {@code minecraft:structure_void}.
+ * {@code minecraft:light} (the invisible debug light, and every light Lively Lighting places, in ships and in the
+ * water beside them) and {@code minecraft:structure_void}. A dry one is air to VS, a waterlogged one the water it
+ * holds, so placing or removing one leaves a ship (and the terrain a ship floats in) exactly as it was.
  *
- * <p><b>Volume.</b> VS builds a block's physics state from its shape, and a light block's (none) came out as a solid
- * block with no collision that still displaces water: nine light blocks under a raft's deck lifted it 0.36 blocks
- * out of the water (the owner's report; harness {@code ship_light}). Through VS's own {@code registerBlockStateEvent}
- * (its public API, as for moving pistons) every dry state of these blocks is an empty liquid instead: no density, no
- * drag, so it neither collides nor buoys, in a ship or in the world. A waterlogged one keeps VS's handling of a
- * waterlogged block (its water). VS builds its block table once per game, so this takes effect at the next start.</p>
+ * <p><b>Why.</b> VS builds a block's physics state from its collision shape, and an empty one (a light's) came out
+ * as a full solid cube; a waterlogged light was that cube with water in it, weighing its water's ton. Nine light
+ * blocks under a raft's deck lifted it 0.36 blocks out of the water (harness {@code ship_light}, the owner's report,
+ * 2026-10-03). VS also gave a dry light a ton of mass by default.</p>
  *
- * <p><b>Mass.</b> VS gives any block that isn't air and has no data-pack mass its {@code defaultBlockMass}, a ton
- * (this pack's data gives a light block 0.1 kg): the mass is set to nothing where VS works it out
- * ({@code BlockStateInfoWeightlessMixin}); a waterlogged one weighs what its water does.</p>
+ * <p><b>How.</b> Where VS works out each block state's mass and voxel type ({@code BlockStateInfoWeightlessMixin})
+ * a light gets no mass and the voxel type of its {@link #standIn}: air, or its water, which keeps buoying a ship
+ * floating over it. That pair is what a ship's mass, inertia, box and air pockets and every physics voxel are made
+ * of. As a second line, through VS's public {@code registerBlockStateEvent} (as for moving pistons) a dry state's physics
+ * shape is an empty liquid (no density, no drag) and a waterlogged one's plain water. VS builds its block table once
+ * per game, so this takes effect at the next start.</p>
  *
  * <p>VS keeps a ship's mass as a running sum, adding a block's mass when it appears and taking the mass VS gives
  * it <em>now</em> away when it goes. A ship saved with lights in it carries their old ton each, which taking the
@@ -68,11 +70,10 @@ public final class WeightlessBlocks {
         return BLOCKS.contains(state.getBlock()) && CamafyConfig.weightlessLightBlocks();
     }
 
-    /** The block of the liquid a waterlogged weightless state holds (what it weighs), or null when it holds none. */
-    @Nullable
-    public static BlockState liquidOf(BlockState state) {
+    /** What VS should take {@code state} for: the block of the liquid a waterlogged one holds, else air. */
+    public static BlockState standIn(BlockState state) {
         FluidState fluid = state.getFluidState();
-        return fluid.isEmpty() ? null : fluid.createLegacyBlock();
+        return fluid.isEmpty() ? Blocks.AIR.defaultBlockState() : fluid.createLegacyBlock();
     }
 
     /** Common setup, VS present: the physics states (before the first world loads) and the once-per-ship remass. */
@@ -94,16 +95,29 @@ public final class WeightlessBlocks {
                 .dragCoefficient(0.0)
                 .velocity(new Vector3d())
                 .build();
+        // a waterlogged one: just the water, as VS has a water source (no solid cube inside it)
+        LiquidState water = event.newLiquidStateBuilder()
+                .boxShape(new AABBi(0, 0, 0, 15, 15, 15))
+                .density(1000.0)
+                .dragCoefficient(0.3)
+                .velocity(new Vector3d())
+                .build();
         int states = 0;
         for (Block block : BLOCKS) {
             for (BlockState state : block.getStateDefinition().getPossibleStates()) {
-                if (!state.getFluidState().isEmpty()) continue;
-                event.register(state, nothing);
+                FluidState fluid = state.getFluidState();
+                if (fluid.isEmpty()) {
+                    event.register(state, nothing);
+                } else if (fluid.getType() == Fluids.WATER) {
+                    event.register(state, water);
+                } else {
+                    continue;
+                }
                 states++;
             }
         }
-        net.camacraft.camafy.Camafy.LOGGER.info("[Camafy] Valkyrien Skies: light blocks and structure voids ({} block states) have no"
-                + " physics volume or mass (valkyrienSkies.weightlessLightBlocks)", states);
+        net.camacraft.camafy.Camafy.LOGGER.info("[Camafy] Valkyrien Skies: light blocks and structure voids ({} block states) are air,"
+                + " or the water they hold, to its physics (valkyrienSkies.weightlessLightBlocks)", states);
     }
 
     private static void onServerTick(TickEvent.ServerTickEvent event) {
