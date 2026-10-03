@@ -672,6 +672,7 @@ public final class VsBackendImpl implements VsBackend {
     @Override
     public void registerBlockStateFixes() {
         MovingPistonPhysics.register();
+        WeightlessBlocks.register();
     }
 
     @Override

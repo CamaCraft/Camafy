@@ -21,7 +21,9 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     /** Mixins that fix Valkyrien Skies 2.4.11 and must not apply to anything else. */
     private static final Set<String> VS_2_4_11_ONLY = Set.of(
             "net.camacraft.camafy.mixin.vs.ClearedChunkHeightmapsMixin",
-            "net.camacraft.camafy.mixin.vs.PhysShipForceLedgerMixin");
+            "net.camacraft.camafy.mixin.vs.PhysShipForceLedgerMixin",
+            "net.camacraft.camafy.mixin.vs.BlockStateInfoWeightlessMixin",
+            "net.camacraft.camafy.mixin.client.vs.ClientChunkCacheShipChunksMixin");
 
     /** Fluid-logging's mixins into Embeddium's chunk meshing: only with Embeddium installed. */
     private static final String EMBEDDIUM_MIXINS = "net.camacraft.camafy.mixin.client.embeddium.";

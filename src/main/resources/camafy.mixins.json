@@ -11,6 +11,7 @@
     "weather.ServerLevelWeatherMixin",
     "vs.ClearedChunkHeightmapsMixin",
     "vs.PhysShipForceLedgerMixin",
+    "vs.BlockStateInfoWeightlessMixin",
     "redstone.LevelShipRedstoneMixin",
     "liquid.LevelChunkFluidLogMixin",
     "liquid.ServerLevelFluidLogMixin",
@@ -37,7 +38,8 @@
     "client.embeddium.EmbeddiumMeshingFluidLogMixin",
     "client.embeddium.EmbeddiumFluidRendererFluidLogMixin",
     "client.flywheel.FlywheelLightDataCollectorMixin",
-    "client.flywheel.FlywheelLightStorageMixin"
+    "client.flywheel.FlywheelLightStorageMixin",
+    "client.vs.ClientChunkCacheShipChunksMixin"
   ],
   "injectors": {
     "defaultRequire": 1

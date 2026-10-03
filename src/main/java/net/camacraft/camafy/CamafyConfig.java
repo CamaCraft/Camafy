@@ -26,6 +26,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue MOVING_PISTONS_PASS_THROUGH;
     private static final ForgeConfigSpec.BooleanValue REDSTONE_BRIDGE;
     private static final ForgeConfigSpec.DoubleValue REDSTONE_BRIDGE_HYSTERESIS;
+    private static final ForgeConfigSpec.BooleanValue WEIGHTLESS_LIGHT_BLOCKS;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING_WITHOUT_THIRST;
     private static final ForgeConfigSpec.IntValue HAND_DRINKING_COOLDOWN;
@@ -75,6 +76,14 @@ public final class CamafyConfig {
                         "How far (blocks) a ship block's centre must go past the face of the cell it counts in before it counts in",
                         "the next one: a ship resting on a cell boundary, or rocking on it, doesn't switch things on and off.")
                 .defineInRange("redstoneBridgeHysteresis", 0.2, 0.0, 0.45);
+        WEIGHTLESS_LIGHT_BLOCKS = b.comment(
+                        "Light blocks (minecraft:light: the invisible debug light, and the lights Lively Lighting places, also on",
+                        "ships) and structure voids are nothing to Valkyrien Skies 2.4.11's physics: no volume (VS took each for a",
+                        "block of hull that displaces water, so lights under a ship's waterline lifted it out of the water) and no",
+                        "mass (VS gives a block it has no mass for a ton). A waterlogged one is its water. Ships that already hold",
+                        "such blocks have their mass worked out again once when they load. Off: Valkyrien Skies' own behaviour.",
+                        "Takes effect at the next game start.")
+                .define("weightlessLightBlocks", true);
         b.pop();
         b.comment("Thirst Was Taken").push("thirst");
         HAND_DRINKING = b.comment(
@@ -128,6 +137,11 @@ public final class CamafyConfig {
     /** {@code valkyrienSkies.redstoneBridge} (default true). @since 0.1.20 */
     public static boolean redstoneBridge() {
         return ConfigUtil.getOr(REDSTONE_BRIDGE, true);
+    }
+
+    /** {@code valkyrienSkies.weightlessLightBlocks} (default true). @since 0.1.26 */
+    public static boolean weightlessLightBlocks() {
+        return ConfigUtil.getOr(WEIGHTLESS_LIGHT_BLOCKS, true);
     }
 
     /** {@code valkyrienSkies.redstoneBridgeHysteresis} (default 0.2 blocks). @since 0.1.20 */

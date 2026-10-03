@@ -26,6 +26,7 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.DoubleValue SHIP_SHADOW_STRENGTH;
     private static final ForgeConfigSpec.BooleanValue ENTITY_SHADOWS_ON_SHIPS;
     private static final ForgeConfigSpec.BooleanValue FLYWHEEL_FAST_LIGHT_SECTIONS;
+    private static final ForgeConfigSpec.BooleanValue FAST_SHIP_CHUNK_LOOKUPS;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -62,6 +63,15 @@ public final class CamafyClientConfig {
                         "second and lagged the game. On: those block reads go a section at a time, the same result. Off:",
                         "Flywheel's own reading.")
                 .define("flywheelFastLightSections", true);
+        b.pop();
+        b.comment("Valkyrien Skies.").push("valkyrienSkies");
+        FAST_SHIP_CHUNK_LOOKUPS = b.comment(
+                        "Valkyrien Skies 2.4.11 looks every chunk the client reads up in its table of ship chunks first, a",
+                        "table that hashes chunk positions so badly that with a few ships loaded each lookup walks dozens of",
+                        "slots; light engines, Flywheel and renderers read chunks millions of times a second. On: lookups of",
+                        "chunks outside the area ships live in skip that table (the same answer). Off: VS's own lookup.",
+                        "Applies to worlds joined after the change.")
+                .define("fastShipChunkLookups", true);
         b.pop();
         SPEC = b.build();
     }
@@ -115,6 +125,16 @@ public final class CamafyClientConfig {
      */
     public static boolean flywheelFastLightSections() {
         return ConfigUtil.getOr(FLYWHEEL_FAST_LIGHT_SECTIONS, true);
+    }
+
+    /**
+     * Whether Valkyrien Skies' client ship chunk lookups skip chunks outside the shipyard
+     * ({@code valkyrienSkies.fastShipChunkLookups}).
+     *
+     * @since 0.1.26
+     */
+    public static boolean fastShipChunkLookups() {
+        return ConfigUtil.getOr(FAST_SHIP_CHUNK_LOOKUPS, true);
     }
 
     /** Whether another mod's muffle owns this dimension ({@code audio.foreignMuffledDimensions}). */
