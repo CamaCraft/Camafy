@@ -25,6 +25,7 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue SHIP_SHADOWS;
     private static final ForgeConfigSpec.DoubleValue SHIP_SHADOW_STRENGTH;
     private static final ForgeConfigSpec.BooleanValue ENTITY_SHADOWS_ON_SHIPS;
+    private static final ForgeConfigSpec.BooleanValue FLYWHEEL_FAST_LIGHT_SECTIONS;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -54,6 +55,13 @@ public final class CamafyClientConfig {
                         "An entity standing on a ship casts its shadow on the deck. Vanilla samples the world under the",
                         "entity, and a ship's deck lives in the shipyard, so it found nothing to shade.")
                 .define("entityShadowsOnShips", true);
+        FLYWHEEL_FAST_LIGHT_SECTIONS = b.comment(
+                        "Flywheel 1.0 (Create's renderer) recollects the light of every section it tracks round a contraption",
+                        "whenever light changes within a section of it, reading every block there one world lookup at a time;",
+                        "a moving light (a held torch from a dynamic-lighting mod) by a contraption did that many times a",
+                        "second and lagged the game. On: those block reads go a section at a time, the same result. Off:",
+                        "Flywheel's own reading.")
+                .define("flywheelFastLightSections", true);
         b.pop();
         SPEC = b.build();
     }
@@ -98,6 +106,15 @@ public final class CamafyClientConfig {
      */
     public static boolean entityShadowsOnShips() {
         return ConfigUtil.getOr(ENTITY_SHADOWS_ON_SHIPS, true);
+    }
+
+    /**
+     * Whether Flywheel's light sections are read a section at a time ({@code render.flywheelFastLightSections}).
+     *
+     * @since 0.1.25
+     */
+    public static boolean flywheelFastLightSections() {
+        return ConfigUtil.getOr(FLYWHEEL_FAST_LIGHT_SECTIONS, true);
     }
 
     /** Whether another mod's muffle owns this dimension ({@code audio.foreignMuffledDimensions}). */

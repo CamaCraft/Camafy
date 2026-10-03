@@ -35,7 +35,9 @@
     "client.LiquidBlockRendererFluidLogMixin",
     "client.embeddium.EmbeddiumWorldSliceFluidLogMixin",
     "client.embeddium.EmbeddiumMeshingFluidLogMixin",
-    "client.embeddium.EmbeddiumFluidRendererFluidLogMixin"
+    "client.embeddium.EmbeddiumFluidRendererFluidLogMixin",
+    "client.flywheel.FlywheelLightDataCollectorMixin",
+    "client.flywheel.FlywheelLightStorageMixin"
   ],
   "injectors": {
     "defaultRequire": 1

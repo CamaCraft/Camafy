@@ -25,6 +25,8 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
 
     /** Fluid-logging's mixins into Embeddium's chunk meshing: only with Embeddium installed. */
     private static final String EMBEDDIUM_MIXINS = "net.camacraft.camafy.mixin.client.embeddium.";
+    /** Fixes to Flywheel 1.0's internals (client.render.FlywheelLightSections): only with Flywheel 1.0.x. */
+    private static final String FLYWHEEL_MIXINS = "net.camacraft.camafy.mixin.client.flywheel.";
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -38,6 +40,7 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         if (mixinClassName.startsWith(EMBEDDIUM_MIXINS)) return hasMod("embeddium");
+        if (mixinClassName.startsWith(FLYWHEEL_MIXINS)) return isFlywheel10();
         if (!VS_2_4_11_ONLY.contains(mixinClassName)) return true;
         String version = vsVersion();
         if (version == null) return false; // no Valkyrien Skies: nothing to fix
@@ -47,6 +50,21 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             return false;
         }
         return true;
+    }
+
+    /**
+     * Whether Flywheel 1.0.x is loading (the version its fixes were written against, the one Camafy bundles): its
+     * internals change between minor versions, so any other one is left alone.
+     */
+    private static boolean isFlywheel10() {
+        LoadingModList mods = LoadingModList.get();
+        if (mods == null) return false;
+        ModFileInfo flywheel = mods.getModFileById("flywheel");
+        if (flywheel == null || flywheel.getMods().isEmpty()) return false;
+        String version = flywheel.getMods().get(0).getVersion().toString();
+        if (version.startsWith("1.0.")) return true;
+        LoggerFactory.getLogger("Camafy").warn("Camafy: Flywheel {} isn't the 1.0 its light-section fix was written for; it is left out", version);
+        return false;
     }
 
     /** Whether a mod is in FML's loading list (mixin plugins run before {@code ModList} exists). */
