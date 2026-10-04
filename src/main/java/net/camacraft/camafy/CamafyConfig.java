@@ -28,6 +28,9 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.DoubleValue REDSTONE_BRIDGE_HYSTERESIS;
     private static final ForgeConfigSpec.BooleanValue WEIGHTLESS_LIGHT_BLOCKS;
     private static final ForgeConfigSpec.BooleanValue SHIPYARD_READS_DONT_LOAD;
+    private static final ForgeConfigSpec.BooleanValue C2ME_STORAGE_THREADS_ALWAYS_WAKE;
+    private static final ForgeConfigSpec.BooleanValue SHIPYARD_CHUNKS_GENERATE_ALONE;
+    private static final ForgeConfigSpec.BooleanValue SHIPYARD_CHUNKS_WITHOUT_HALO;
     private static final ForgeConfigSpec.BooleanValue SHIPS_SMOTHER_FIRE;
     private static final ForgeConfigSpec.BooleanValue SHIPS_CATCH_FIRE;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING;
@@ -96,6 +99,24 @@ public final class CamafyConfig {
                         "burning beside such a ship stalled the server on every one of its ticks. On: such a read finds air",
                         "without loading anything. Off: Valkyrien Skies' own behaviour.")
                 .define("shipyardReadsDontLoad", true);
+        SHIPYARD_CHUNKS_GENERATE_ALONE = b.comment(
+                        "Valkyrien Skies 2.4.11 keeps a ship's blocks in ordinary chunks far out in the world (the shipyard) and",
+                        "loads each with the 24 empty chunks round it. Vanilla brings a chunk in by its neighbours out to 8",
+                        "chunks, generated or read back from disk alike, so one ship chunk coming in pulled hundreds of chunks",
+                        "with it. Several ships created or loaded at once (joining a world, flying up to a fleet) stalled the",
+                        "server for seconds and could run the heap out. On: a shipyard chunk's terrain stages run alone, with no",
+                        "neighbours, and those that only make terrain do nothing; its biomes, its light (lit with its eight",
+                        "neighbours, as ever), saving and what it holds are unchanged. Off: Valkyrien Skies' own behaviour.",
+                        "Read when a world starts.")
+                .define("shipyardChunksGenerateAlone", true);
+        SHIPYARD_CHUNKS_WITHOUT_HALO = b.comment(
+                        "Round every ship chunk it loads, vanilla keeps a chunk holder for each chunk within 15 (about 1,150 for",
+                        "a small ship): room for neighbours to be generated in, empty once shipyard chunks come in alone, and",
+                        "walked every tick by vanilla's chunk ticking and by Valkyrien Skies' own search for newly loaded",
+                        "chunks. On: in the shipyard only the 24 full chunks round a ship chunk and the ring of light-initialised",
+                        "chunks those need are kept (about 100 holders for that small ship); a chunk that something asks for by",
+                        "name gets its holder. Needs shipyardChunksGenerateAlone. Off: vanilla's halo. Read when a world starts.")
+                .define("shipyardChunksWithoutHalo", true);
         SHIPS_SMOTHER_FIRE = b.comment(
                         "Ships put out fire: a fire block whose cell a solid block of a ship covers (a hull set down on burning",
                         "ground, or sliding through a fire) goes out, as placing a block there would. Off: ships pass through fire.")
@@ -128,6 +149,17 @@ public final class CamafyConfig {
                         "another liquid (blocks already holding one keep it).")
                 .define("fluidLogging", true);
         b.pop();
+        b.comment("C2ME (Concurrent Chunk Management Engine)").push("c2me");
+        C2ME_STORAGE_THREADS_ALWAYS_WAKE = b.comment(
+                        "C2ME 0.2.0-alpha.13 reads and writes chunks on storage threads of its own, and wakes one only when its",
+                        "queue looked empty before a request was added. When the thread empties the queue and falls asleep in",
+                        "between, the request waits, and so does every chunk read after it, until something is written: chunks",
+                        "that take a minute to load (C2ME logs 'Chunk read at pos ... took too long'), or a frozen game when",
+                        "the server itself is waiting for the chunk. Loading many Valkyrien Skies ships at once (each in",
+                        "regions of its own, read by several threads) made it likely. On: the thread is woken after every",
+                        "request and sleeps a second at most. Off: C2ME's own behaviour. Only with that C2ME build.")
+                .define("storageThreadsAlwaysWake", true);
+        b.pop();
         SPEC = b.build();
     }
 
@@ -159,6 +191,21 @@ public final class CamafyConfig {
     /** {@code valkyrienSkies.redstoneBridge} (default true). @since 0.1.20 */
     public static boolean redstoneBridge() {
         return ConfigUtil.getOr(REDSTONE_BRIDGE, true);
+    }
+
+    /** {@code valkyrienSkies.shipyardChunksGenerateAlone} (default true). @since 0.1.32 */
+    public static boolean shipyardChunksGenerateAlone() {
+        return ConfigUtil.getOr(SHIPYARD_CHUNKS_GENERATE_ALONE, true);
+    }
+
+    /** {@code valkyrienSkies.shipyardChunksWithoutHalo} (default true; only with shipyardChunksGenerateAlone). @since 0.1.32 */
+    public static boolean shipyardChunksWithoutHalo() {
+        return ConfigUtil.getOr(SHIPYARD_CHUNKS_WITHOUT_HALO, true);
+    }
+
+    /** {@code c2me.storageThreadsAlwaysWake} (default true). @since 0.1.32 */
+    public static boolean c2meStorageThreadsAlwaysWake() {
+        return ConfigUtil.getOr(C2ME_STORAGE_THREADS_ALWAYS_WAKE, true);
     }
 
     /** {@code valkyrienSkies.shipyardReadsDontLoad} (default true). @since 0.1.29 */

@@ -25,8 +25,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.vs.BlockStateInfoWeightlessMixin",
             "net.camacraft.camafy.mixin.vs.VsShipCheckCallbackMixin",
             "net.camacraft.camafy.mixin.vs.ServerChunkCacheShipyardMixin",
+            "net.camacraft.camafy.mixin.vs.DistanceManagerTicketTrackerMixin",
+            "net.camacraft.camafy.mixin.vs.DistanceManagerShipyardHaloMixin",
+            "net.camacraft.camafy.mixin.vs.ChunkStatusShipyardGenMixin",
+            "net.camacraft.camafy.mixin.vs.ChunkMapShipyardGenMixin",
             "net.camacraft.camafy.mixin.client.vs.ClientChunkCacheShipChunksMixin");
 
+    /** The fix for C2ME 0.2.0-alpha.13's storage thread (compat.c2me.C2meStorageWake): only with that build of it. */
+    private static final String C2ME_MIXINS = "net.camacraft.camafy.mixin.c2me.";
     /** Fluid-logging's mixins into Embeddium's chunk meshing: only with Embeddium installed. */
     private static final String EMBEDDIUM_MIXINS = "net.camacraft.camafy.mixin.client.embeddium.";
     /** Fixes to Flywheel 1.0's internals (client.render.FlywheelLightSections): only with Flywheel 1.0.x. */
@@ -52,6 +58,7 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             String vs = vsVersion();
             return vs != null && vs.startsWith("2.4.11") && hasMod("embeddium") && hasFlywheel10();
         }
+        if (mixinClassName.startsWith(C2ME_MIXINS)) return isC2meAlpha13();
         if (mixinClassName.startsWith(EMBEDDIUM_MIXINS)) return hasMod("embeddium");
         if (mixinClassName.startsWith(FLYWHEEL_MIXINS)) return isFlywheel10();
         if (!VS_2_4_11_ONLY.contains(mixinClassName)) return true;
@@ -86,6 +93,19 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mods == null) return false;
         ModFileInfo flywheel = mods.getModFileById("flywheel");
         return flywheel != null && !flywheel.getMods().isEmpty() && flywheel.getMods().get(0).getVersion().toString().startsWith("1.0.");
+    }
+
+    /** Whether C2ME's chunk IO rewrite is loading in the one build its storage-thread fix was written against. */
+    private static boolean isC2meAlpha13() {
+        LoadingModList mods = LoadingModList.get();
+        if (mods == null) return false;
+        ModFileInfo c2me = mods.getModFileById("c2me_rewrites_chunkio");
+        if (c2me == null || c2me.getMods().isEmpty()) return false; // no C2ME: nothing to fix
+        String version = c2me.getMods().get(0).getVersion().toString();
+        if (version.startsWith("0.2.0+alpha.13")) return true;
+        LoggerFactory.getLogger("Camafy").warn("Camafy: C2ME {} isn't the 0.2.0+alpha.13 its storage-thread fix was written for;"
+                + " it is left out", version);
+        return false;
     }
 
     /** Whether a mod is in FML's loading list (mixin plugins run before {@code ModList} exists). */
