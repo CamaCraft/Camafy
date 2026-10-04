@@ -19,8 +19,10 @@ import java.util.Map;
  * sampled at 27 points (three a side), and the liquid most of them are in coats the ship by the share of them,
  * with the rules an entity's coat has ({@link Coatings#shipLook}); rain on its top counts as water on a third of
  * it. A ship afloat is wet (its lower points are in the water), one dipped in a fuel carries the fuel: what a coat
- * does to a ship is {@link ShipFire}'s (a fuel's coat catches at once and burns longer, a wet one is slow to
- * catch). A few block reads a ship a second, never loading a chunk.
+ * does to a ship is {@link ShipFire}'s (a fuel's coat catches at once, from a flame within its reach, and burns
+ * longer; a wet one is slow to catch). A few block reads a ship a second, never loading a chunk. After each look
+ * the level's ship coats go to its players ({@link Coatings#syncShips}, since 0.1.35), whose clients draw drips off
+ * the coated ships.
  *
  * @since 0.1.33
  */
@@ -44,6 +46,8 @@ public final class ShipCoats {
         });
         // a ship that isn't loaded keeps its coat (saved); one that is gone for good loses it
         if (level.getGameTime() % 1200 < EVERY) Coatings.keepShips(level, id -> seen.contains(id) || ShipRef.ofAny(level, id).exists());
+        // the level's players learn the coats for the drips their clients draw (0.1.35)
+        Coatings.syncShips(level);
     }
 
     private static void look(ServerLevel level, ShipRef ref) {

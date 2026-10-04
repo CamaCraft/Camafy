@@ -65,7 +65,9 @@ import java.util.function.Function;
  * ({@link #ofShip}; kept up by {@code compat.vs.ShipCoats}, read by {@code compat.vs.ShipFire}).
  *
  * <p>Server side: entities' coats are saved with them (persistent data {@value #TAG}), ships' with their level;
- * clients get entities' coats on {@code camafy:coat} for the drips they draw, and {@link #of} answers there too.
+ * clients get entities' coats on {@code camafy:coat} for the drips they draw, and {@link #of} answers there too;
+ * since 0.1.35 ships' coats as well ({@link #syncShips}; drips off a coated ship's undersides, {@link #ofShip} on a
+ * client).
  *
  * @since 0.1.33
  */
@@ -92,6 +94,8 @@ public final class Coatings {
     private static final Map<LivingEntity, State> STATES = new WeakHashMap<>();
     @Nullable
     private static volatile Function<Entity, Coating> clientLookup;
+    @Nullable
+    private static volatile java.util.function.LongFunction<Coating> clientShipLookup;
 
     private static final class State {
         LiquidProperties liquid;
@@ -124,6 +128,15 @@ public final class Coatings {
     /** Called once by Camafy's client half: how {@link #of} answers for a client's entities. */
     public static void setClientLookup(Function<Entity, Coating> lookup) {
         clientLookup = lookup;
+    }
+
+    /**
+     * Called once by Camafy's client half: how {@link #ofShip} answers for a client's ships.
+     *
+     * @since 0.1.35
+     */
+    public static void setClientShipLookup(java.util.function.LongFunction<Coating> lookup) {
+        clientShipLookup = lookup;
     }
 
     /** Whether coats are switched on ({@code liquids.coatings}). */
@@ -251,7 +264,7 @@ public final class Coatings {
                 if (!s.wasBurning && e.getRemainingFireTicks() < seconds * 20) e.setRemainingFireTicks(seconds * 20);
                 s.ticks -= BURN_OFF - 1; // the coat burns away
                 if (s.ticks > 0 && e.getRemainingFireTicks() < 40) e.setRemainingFireTicks(40); // and burns until it has
-            } else if (look && !e.isInWaterRainOrBubble() && flameNear(level, e, 0.5 + coat.flammability() / 40.0)) {
+            } else if (look && !e.isInWaterRainOrBubble() && flameNear(level, e, flameReach(coat.flammability()))) {
                 e.setSecondsOnFire(seconds);
                 burning = true;
             }
@@ -282,6 +295,17 @@ public final class Coatings {
             if (effect == null) continue;
             e.addEffect(new MobEffectInstance(effect, Math.max(40, spec.durationTicks()), spec.amplifier(), true, false, true));
         }
+    }
+
+    /**
+     * How far (blocks) a flame reaches a flammable coat of this flammability: half a block, and a block for every 40
+     * points (gasoline's 60: two blocks). An entity catches from a flame block whose cell meets its box grown by this,
+     * a ship from one this far from its blocks.
+     *
+     * @since 0.1.35
+     */
+    public static double flameReach(int flammability) {
+        return 0.5 + Math.max(0, flammability) / 40.0;
     }
 
     /**
@@ -350,17 +374,28 @@ public final class Coatings {
         if (s != null) CoatNet.sendTo(player, target, s.liquid.id().toString(), s.ticks, s.max);
     }
 
-    /** A player's own coat again (its client forgot it: a login, another dimension, a respawn). */
+    /** A player's own coat again, and its level's ship coats (its client forgot them: a login, another dimension, a respawn). */
     private static void resend(Entity entity) {
         if (!(entity instanceof ServerPlayer player)) return;
         State s = STATES.get(player);
         if (s != null) CoatNet.sendTo(player, player, s.liquid.id().toString(), s.ticks, s.max);
+        if (enabled() && player.level() instanceof ServerLevel level) {
+            ShipData data = shipData(level);
+            if (!data.coats.isEmpty()) CoatNet.sendShipsTo(player, shipMessage(data));
+        }
     }
 
     // ---- ships ----------------------------------------------------------------------------------
 
-    /** The coat a Valkyrien Skies ship carries (server side; empty on a client). */
+    /**
+     * The coat a Valkyrien Skies ship carries, on either side (a client knows what the server last sent it on
+     * {@code camafy:coat}, since 0.1.35; before, empty on a client).
+     */
     public static Optional<Coating> ofShip(@Nullable Level level, long shipId) {
+        if (level != null && level.isClientSide) {
+            java.util.function.LongFunction<Coating> lookup = clientShipLookup;
+            return lookup == null ? Optional.empty() : Optional.ofNullable(lookup.apply(shipId));
+        }
         if (!(level instanceof ServerLevel server)) return Optional.empty();
         ShipCoat c = shipData(server).coats.get(shipId);
         if (c == null || c.ticks <= 0) return Optional.empty();
@@ -420,6 +455,50 @@ public final class Coatings {
         data.setDirty();
     }
 
+    /**
+     * Sends the level's ship coats to its players (for the drips their clients draw): when a ship gets, loses or
+     * changes its coat's liquid, and every five seconds while any ship is coated (clients count the ticks down
+     * themselves). Called by {@code compat.vs.ShipCoats} after each look at the level's ships.
+     *
+     * @since 0.1.35
+     */
+    public static void syncShips(ServerLevel level) {
+        ShipData data = shipData(level);
+        long now = level.getGameTime();
+        boolean same = data.sent.size() == data.coats.size();
+        if (same) {
+            for (Long2ObjectMap.Entry<ShipCoat> e : data.coats.long2ObjectEntrySet()) {
+                if (!e.getValue().liquid.equals(data.sent.get(e.getLongKey()))) {
+                    same = false;
+                    break;
+                }
+            }
+        }
+        if (same && (data.coats.isEmpty() || now - data.sentAt < 100)) return;
+        data.sent.clear();
+        for (Long2ObjectMap.Entry<ShipCoat> e : data.coats.long2ObjectEntrySet()) data.sent.put(e.getLongKey(), e.getValue().liquid);
+        data.sentAt = now;
+        CoatNet.ShipCoats message = shipMessage(data);
+        for (ServerPlayer player : level.players()) CoatNet.sendShipsTo(player, message);
+    }
+
+    private static CoatNet.ShipCoats shipMessage(ShipData data) {
+        int n = Math.min(data.coats.size(), CoatNet.ShipCoats.MAX);
+        long[] ids = new long[n];
+        String[] liquids = new String[n];
+        int[] ticks = new int[n], max = new int[n];
+        int i = 0;
+        for (Long2ObjectMap.Entry<ShipCoat> e : data.coats.long2ObjectEntrySet()) {
+            if (i >= n) break;
+            ids[i] = e.getLongKey();
+            liquids[i] = e.getValue().liquid.toString();
+            ticks[i] = e.getValue().ticks;
+            max[i] = e.getValue().max;
+            i++;
+        }
+        return new CoatNet.ShipCoats(ids, liquids, ticks, max);
+    }
+
     /** Forgets the coats of ships that are gone (their ids, from the caller's list of the level's ships). */
     public static void keepShips(ServerLevel level, java.util.function.LongPredicate exists) {
         ShipData data = shipData(level);
@@ -444,6 +523,9 @@ public final class Coatings {
     /** Each coated ship's coat, saved with the level. */
     static final class ShipData extends SavedData {
         final Long2ObjectOpenHashMap<ShipCoat> coats = new Long2ObjectOpenHashMap<>();
+        /** Not saved: each ship's coat liquid as last sent to the level's players, and when. */
+        final Long2ObjectOpenHashMap<ResourceLocation> sent = new Long2ObjectOpenHashMap<>();
+        long sentAt = Long.MIN_VALUE / 2;
 
         static ShipData load(CompoundTag tag) {
             ShipData d = new ShipData();

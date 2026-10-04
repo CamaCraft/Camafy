@@ -244,6 +244,58 @@ public class ShipFireGameTests {
                 .thenSucceed();
     }
 
+    /**
+     * A raft in a fuel's coat catches from a torch two blocks off (the coat's reach, as an entity's: 0.5 + 60 / 40),
+     * at its end nearest the torch, at the first look; four blocks off it doesn't, nor does a dry raft two off.
+     */
+    @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void aFuelCoatedRaftCatchesFromATorchTwoBlocksOff(GameTestHelper helper) {
+        Rig rig = Rig.open(helper, 7);
+        if (rig == null) return;
+        Raft near = rig.raft(Blocks.OAK_PLANKS, 3, 1);
+        Raft far = rig.raft(Blocks.OAK_PLANKS, 3, 1, 6);
+        Raft dry = rig.raft(Blocks.OAK_PLANKS, 3, 1, 12);
+        if (near == null || far == null || dry == null) return;
+        long[] at = new long[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    near.demandReady();
+                    far.demandReady();
+                    dry.demandReady();
+                })
+                .thenExecute(() -> {
+                    Coatings.coatShip(rig.level, near.id(), FUEL, 600);
+                    Coatings.coatShip(rig.level, far.id(), FUEL, 600);
+                    for (int i = 0; i < 3; i++) rig.torch(rig.base.offset(0, 0, 6 * i));
+                    near.off(rig.base, 2);
+                    far.off(rig.base.offset(0, 0, 6), 4);
+                    dry.off(rig.base.offset(0, 0, 12), 2);
+                    at[0] = rig.level.getGameTime();
+                })
+                .thenWaitUntil(() -> helper.assertTrue(ShipFire.burning(rig.level, near.id()), "the fuel-coated raft two blocks from a torch isn't alight ("
+                        + Coatings.ofShip(rig.level, near.id()).orElse(null) + ", " + near.where() + ")"))
+                .thenExecute(() -> {
+                    long took = rig.level.getGameTime() - at[0];
+                    double[] parts = ShipFire.burningParts(rig.level, near.id());
+                    LOGGER.info("[camafy ship fire test] fuel-coated raft two blocks from a torch: alight after {} ticks, {} fire ticks, burning part {}",
+                            took, ShipFire.fireTicks(rig.level, near.id()), java.util.Arrays.toString(parts));
+                    helper.assertTrue(took <= 7, "the fuel-coated raft two blocks from a torch took " + took + " ticks to catch");
+                    helper.assertTrue(parts.length == 5 && (int) parts[0] == near.corner.getX(),
+                            "the fire didn't start at the raft's end nearest the torch: " + java.util.Arrays.toString(parts) + ", that end " + near.corner);
+                })
+                .thenIdle(40)
+                .thenExecute(() -> {
+                    helper.assertTrue(!ShipFire.burning(rig.level, far.id()), "a fuel-coated raft four blocks from a torch caught");
+                    helper.assertTrue(!ShipFire.burning(rig.level, dry.id()), "a dry raft two blocks from a torch caught");
+                    helper.assertTrue(Coatings.ofShip(rig.level, far.id()).map(Coating::flammable).orElse(false), "the far raft lost its coat");
+                    for (Raft r : new Raft[]{near, far, dry}) ShipFire.extinguish(rig.level, r.id());
+                    Coatings.clearShip(rig.level, far.id());
+                    for (int i = 0; i < 3; i++) rig.level.setBlock(rig.base.offset(0, 0, 6 * i), Blocks.AIR.defaultBlockState(), 3);
+                    rig.close();
+                })
+                .thenSucceed();
+    }
+
     /** A wet raft takes three times as long to catch. */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
     public static void aWetRaftIsSlowToCatch(GameTestHelper helper) {
@@ -341,6 +393,12 @@ public class ShipFireGameTests {
         void fire(BlockPos cell) {
             level.setBlock(cell.below(), Blocks.NETHERRACK.defaultBlockState(), 3);
             level.setBlock(cell, Blocks.FIRE.defaultBlockState(), 3);
+        }
+
+        /** A torch on stone in {@code cell}. */
+        void torch(BlockPos cell) {
+            level.setBlock(cell.below(), Blocks.STONE.defaultBlockState(), 3);
+            level.setBlock(cell, Blocks.TORCH.defaultBlockState(), 3);
         }
 
         @Nullable
@@ -443,6 +501,11 @@ public class ShipFireGameTests {
          */
         void against(BlockPos cell) {
             put(new Vector3d(cell.getX() + 1.2, cell.getY() + 0.5, cell.getZ() + 0.5));
+        }
+
+        /** Sets the raft east of {@code cell}, level with it, {@code gap} empty blocks between the cell and its west end. */
+        void off(BlockPos cell, int gap) {
+            put(new Vector3d(cell.getX() + 1 + gap + 0.5, cell.getY() + 0.5, cell.getZ() + 0.5));
         }
 
         String where() {

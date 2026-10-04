@@ -1,5 +1,6 @@
 package net.camacraft.camafy.compat.vs;
 
+import it.unimi.dsi.fastutil.doubles.DoubleArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
@@ -30,6 +31,7 @@ import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.event.TickEvent;
@@ -62,7 +64,10 @@ import java.util.Map;
  * a second for planks in fire (500 ticks over the block's burn and ignite odds, between a quarter second and two),
  * a quarter of that in lava, three times as long for a ship that is wet ({@link Coatings#ofShip}: afloat, rained on)
  * and no time at all for one carrying a fuel's coat, which also burns on blocks that don't (its coat burns, hotter
- * and longer). The fire starts where the ship touched and spreads over it from there: a burning part round each
+ * and longer). A fuel-coated ship doesn't even have to touch: like a coated entity it catches from any flame within its
+ * coat's reach ({@link Coatings#flameReach}, gasoline's two blocks; {@link Coatings#isFlame}'s blocks, a torch or a
+ * campfire too, and burning bodies), measured from its blocks, at the block nearest the flame (since 0.1.35; not in
+ * the rain). The fire starts where the ship touched and spreads over it from there: a burning part round each
  * such place, growing by the block's ignite odds (planks three quarters of a block a second, wool two blocks),
  * with the entity flames drawn on that part (Camafy's client half) and the rest of the ship still whole.
  * It burns for 8 seconds after it last touched fire or 15 after lava (an entity's). While it burns, every half
@@ -104,6 +109,10 @@ public final class ShipFire {
     /** A fuel-coated ship's fire: this many times the growth and the spread tries, and this many fire ticks more per point of the coat's flammability. */
     static final float COAT_BOOST = 3.0F;
     static final int COAT_TICKS_PER_FLAMMABILITY = 4;
+    /** A fuel-coated ship's look for a flame within its coat's reach: world cells read and flames weighed at most. */
+    static final int REACH_CELL_BUDGET = 16384, REACH_FLAMES = 24;
+    /** Blocks a flame may be beyond the reach and still count (a ship's pose is never exact). */
+    static final double REACH_MARGIN = 0.01;
 
     private static final byte SOLID = 1, FLAMMABLE = 2;
     private static final Map<BlockState, Byte> FLAGS = new IdentityHashMap<>();
@@ -111,7 +120,7 @@ public final class ShipFire {
     private static final Map<ServerLevel, LongOpenHashSet> SENT = new HashMap<>();
 
     /** How many fire blocks ships smothered, and set on ships, this server run (for the harness and the log). */
-    private static long smothered, spread, burned, caught, litLiquids;
+    private static long smothered, spread, burned, caught, litLiquids, reachCaught;
 
     private ShipFire() {}
 
@@ -238,6 +247,16 @@ public final class ShipFire {
     }
 
     /**
+     * Times a fuel-coated ship caught from a flame within its coat's reach ({@link Coatings#flameReach}) without
+     * touching it, this server run.
+     *
+     * @since 0.1.35
+     */
+    public static long reachCaughtCount() {
+        return reachCaught;
+    }
+
+    /**
      * A burning ship's burning parts for a test: each one's block (shipyard), radius and growth a tick, flattened
      * as {@code x, y, z, radius, rate}; empty for a ship that isn't burning or burns all over.
      */
@@ -300,7 +319,13 @@ public final class ShipFire {
         // nothing to do for a ship that isn't burning and has no fire or lava anywhere near it (a palette check of the
         // world sections round its box): its blocks aren't even listed
         boolean near = fireOrLavaNear(level, ref);
-        if (!near && (f == null || f.ticks <= 0)) {
+        // a fuel's coat catches from any flame within its reach, as a coated entity's does (0.1.35): a torch, a
+        // campfire, fire, lava, a burning liquid or a burning entity that far from the ship's blocks
+        Coating coat = fire ? Coatings.ofShip(level, id).orElse(null) : null;
+        double reach = coat != null && coat.flammable() && Coatings.enabled() && (f == null || f.ticks <= 0)
+                ? Coatings.flameReach(coat.flammability()) : 0.0;
+        boolean flameInReach = reach > 0.0 && flameNear(level, ref, reach + REACH_MARGIN);
+        if (!near && !flameInReach && (f == null || f.ticks <= 0)) {
             if (f != null) {
                 data.fires.remove(id); // it was catching and left the fire in time
                 data.setDirty();
@@ -321,7 +346,6 @@ public final class ShipFire {
 
         // catching: a block's cube (its corners, a little in) in a fire block's cell or in lava, for long enough
         if (fire && near) {
-            Coating coat = Coatings.ofShip(level, id).orElse(null);
             boolean fuel = coat != null && coat.flammable();
             // a fuel's coat burns on any block; otherwise only the ship's flammable blocks can catch
             LongArrayList cells = fuel || (f != null && f.coat) ? hull.surface : hull.flammable;
@@ -341,27 +365,26 @@ public final class ShipFire {
                     addSeed(f, where[0], growth(at) * f.boost);
                 } else {
                     f.contact += EVERY;
-                    if (f.contact >= catchDelay(at, touch == 2, coat)) {
-                        f.contact = 0;
-                        f.ticks = want;
-                        if (fuel) {
-                            f.coat = true;
-                            f.boost = COAT_BOOST;
-                            f.ticks += coat.flammability() * COAT_TICKS_PER_FLAMMABILITY;
-                            Coatings.clearShip(level, id); // the coat is what burns now
-                        }
-                        addSeed(f, where[0], growth(at) * f.boost);
-                        Vector3d p = new Vector3d(BlockPos.getX(where[0]) + 0.5, BlockPos.getY(where[0]) + 0.5, BlockPos.getZ(where[0]) + 0.5);
-                        toWorld.transformPosition(p);
-                        level.playSound(null, p.x, p.y, p.z, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 1.0F,
-                                0.8F + level.getRandom().nextFloat() * 0.4F);
-                        caught++;
-                    }
+                    if (f.contact >= catchDelay(at, touch == 2, coat)) catchAt(level, id, f, where[0], want, coat, toWorld);
                 }
                 changed = true;
             } else if (f != null && f.ticks <= 0 && now - f.lastContact > 2L * EVERY) {
                 data.fires.remove(id); // it let go of the fire before it caught
                 f = null;
+                changed = true;
+            }
+        }
+        // a fuel's coat within its reach of a flame: alight at once, at the ship's block nearest the flame
+        if (fire && flameInReach && (f == null || f.ticks <= 0) && !hull.surface.isEmpty() && !inRain(level, ref)) {
+            long[] where = new long[1];
+            if (flameWithinReach(level, ref, hull.surface, toWorld, scale, reach, where)) {
+                if (f == null) {
+                    f = new Fire();
+                    data.fires.put(id, f);
+                }
+                f.lastContact = now;
+                catchAt(level, id, f, where[0], FIRE_TICKS, coat, toWorld);
+                reachCaught++;
                 changed = true;
             }
         }
@@ -405,6 +428,113 @@ public final class ShipFire {
         if (lava) delay = Math.max(EVERY, delay / 4);
         if (coat != null && coat.wet()) delay *= 3;
         return delay;
+    }
+
+    /**
+     * The ship catches at its block {@code where} (shipyard) for {@code ticks}: longer and hotter in a fuel's coat,
+     * which is what burns now (taken off). The fire starts there and spreads.
+     */
+    private static void catchAt(ServerLevel level, long id, Fire f, long where, int ticks, @Nullable Coating coat, Matrix4d toWorld) {
+        f.contact = 0;
+        f.ticks = ticks;
+        if (coat != null && coat.flammable()) {
+            f.coat = true;
+            f.boost = COAT_BOOST;
+            f.ticks += coat.flammability() * COAT_TICKS_PER_FLAMMABILITY;
+            Coatings.clearShip(level, id); // the coat is what burns now
+        }
+        addSeed(f, where, growth(level.getBlockState(BlockPos.of(where))) * f.boost);
+        Vector3d p = new Vector3d(BlockPos.getX(where) + 0.5, BlockPos.getY(where) + 0.5, BlockPos.getZ(where) + 0.5);
+        toWorld.transformPosition(p);
+        level.playSound(null, p.x, p.y, p.z, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 1.0F,
+                0.8F + level.getRandom().nextFloat() * 0.4F);
+        caught++;
+    }
+
+    /** Whether a flame may be within {@code reach} of the ship's box: the palettes of the world sections round it, and burning bodies in it. */
+    private static boolean flameNear(ServerLevel level, ShipRef ref, double reach) {
+        if (near(level, ref, Coatings::isFlame, reach)) return true;
+        AABB box = ref.worldAabb();
+        return box != null && !level.getEntities((net.minecraft.world.entity.Entity) null, box.inflate(reach), ShipFire::burningBody).isEmpty();
+    }
+
+    private static boolean burningBody(net.minecraft.world.entity.Entity e) {
+        return e.isAlive() && e.isOnFire() && !e.isSpectator();
+    }
+
+    /**
+     * Whether a flame ({@link Coatings#isFlame}'s blocks, or a burning body) is within {@code reach} blocks of one of
+     * the ship's blocks in {@code cells}: the largest gap along the ship's axes between the block's cube and the
+     * flame's cell (or the body's box), as an entity's box grown by the reach meets a flame's cell. {@code where[0]}:
+     * the ship block nearest a flame. Only loaded chunks, only the sections round the ship's grown box whose palettes
+     * may hold a flame, at most {@value #REACH_CELL_BUDGET} cells read and {@value #REACH_FLAMES} flames weighed a look.
+     */
+    private static boolean flameWithinReach(ServerLevel level, ShipRef ref, LongArrayList cells, Matrix4d toWorld, double scale,
+                                            double reach, long[] where) {
+        AABB box = ref.worldAabb();
+        Matrix4d toShip = ref.worldToShip(ShipRef.Pose.TICK);
+        if (box == null || toShip == null || cells.isEmpty() || !(scale > 0.0)) return false;
+        // a hair more than the reach: a flame's cell exactly the reach off the box's low side would be floored away
+        box = box.inflate(reach + REACH_MARGIN);
+        DoubleArrayList flames = new DoubleArrayList(); // x, y, z, half size (world)
+        int minX = Mth.floor(box.minX), maxX = Mth.floor(box.maxX), minZ = Mth.floor(box.minZ), maxZ = Mth.floor(box.maxZ);
+        int minY = Math.max(level.getMinBuildHeight(), Mth.floor(box.minY)), maxY = Math.min(level.getMaxBuildHeight() - 1, Mth.floor(box.maxY));
+        int budget = REACH_CELL_BUDGET;
+        scan:
+        for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+                if (chunk == null) continue;
+                for (int sy = minY >> 4; sy <= maxY >> 4; sy++) {
+                    LevelChunkSection section = chunk.getSection(level.getSectionIndexFromSectionY(sy));
+                    if (section.hasOnlyAir() || !section.maybeHas(Coatings::isFlame)) continue;
+                    int x0 = Math.max(minX, cx << 4), x1 = Math.min(maxX, (cx << 4) + 15);
+                    int y0 = Math.max(minY, sy << 4), y1 = Math.min(maxY, (sy << 4) + 15);
+                    int z0 = Math.max(minZ, cz << 4), z1 = Math.min(maxZ, (cz << 4) + 15);
+                    for (int y = y0; y <= y1; y++) {
+                        for (int z = z0; z <= z1; z++) {
+                            for (int x = x0; x <= x1; x++) {
+                                if (--budget < 0) break scan;
+                                if (!Coatings.isFlame(section.getBlockState(x & 15, y & 15, z & 15))) continue;
+                                flames.add(x + 0.5);
+                                flames.add(y + 0.5);
+                                flames.add(z + 0.5);
+                                flames.add(0.5);
+                                if (flames.size() >= 4 * REACH_FLAMES) break scan;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (net.minecraft.world.entity.Entity e : level.getEntities((net.minecraft.world.entity.Entity) null, box, ShipFire::burningBody)) {
+            if (flames.size() >= 4 * (REACH_FLAMES + 8)) break;
+            AABB body = e.getBoundingBox();
+            flames.add(body.getCenter().x);
+            flames.add(body.getCenter().y);
+            flames.add(body.getCenter().z);
+            flames.add(0.5 * Math.max(body.getXsize(), Math.max(body.getYsize(), body.getZsize())));
+        }
+        if (flames.isEmpty()) return false;
+        double best = Double.MAX_VALUE;
+        Vector3d c = new Vector3d();
+        for (int k = 0; k < flames.size(); k += 4) {
+            c.set(flames.getDouble(k), flames.getDouble(k + 1), flames.getDouble(k + 2));
+            toShip.transformPosition(c);
+            double half = 0.5 + flames.getDouble(k + 3) / scale; // the ship block's half and the flame's, in the ship's blocks
+            for (int i = 0; i < cells.size(); i++) {
+                long packed = cells.getLong(i);
+                double gx = Math.abs(BlockPos.getX(packed) + 0.5 - c.x) - half;
+                double gy = Math.abs(BlockPos.getY(packed) + 0.5 - c.y) - half;
+                double gz = Math.abs(BlockPos.getZ(packed) + 0.5 - c.z) - half;
+                double gap = Math.max(0.0, Math.max(gx, Math.max(gy, gz))) * scale;
+                if (gap < best) {
+                    best = gap;
+                    where[0] = packed;
+                }
+            }
+        }
+        return best <= reach + REACH_MARGIN;
     }
 
     /** How fast a burning part grows from a block (blocks a tick): half a block a second, and its ignite odds over 20. */
@@ -648,9 +778,14 @@ public final class ShipFire {
 
     /** Whether any world section round the ship's box (a block out) may hold a block state {@code test} accepts (palettes only). */
     private static boolean near(ServerLevel level, ShipRef ref, java.util.function.Predicate<BlockState> test) {
+        return near(level, ref, test, 1.0);
+    }
+
+    /** Whether any world section round the ship's box grown by {@code grow} may hold a block state {@code test} accepts (palettes only). */
+    private static boolean near(ServerLevel level, ShipRef ref, java.util.function.Predicate<BlockState> test, double grow) {
         AABB box = ref.worldAabb();
         if (box == null) return false;
-        box = box.inflate(1.0);
+        box = box.inflate(grow);
         int minY = Math.max(level.getMinBuildHeight(), (int) Math.floor(box.minY));
         int maxY = Math.min(level.getMaxBuildHeight() - 1, (int) Math.floor(box.maxY));
         if (minY > maxY) return false;
@@ -818,6 +953,7 @@ public final class ShipFire {
         burned = 0;
         caught = 0;
         litLiquids = 0;
+        reachCaught = 0;
     }
 
     // ---- saved ----------------------------------------------------------------------------------
