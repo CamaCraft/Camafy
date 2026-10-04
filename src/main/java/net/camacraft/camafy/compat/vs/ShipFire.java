@@ -6,6 +6,7 @@ import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.camacraft.camafy.CamafyConfig;
 import net.camacraft.camafy.data.SavedDataUtil;
+import net.camacraft.camafy.liquid.LiquidFire;
 import net.camacraft.camafy.liquid.coating.Coating;
 import net.camacraft.camafy.liquid.coating.Coatings;
 import net.camacraft.camafy.minigame.MatchPolicies;
@@ -56,7 +57,8 @@ import java.util.Map;
  *
  * <p><b>Ships catch fire</b> ({@code valkyrienSkies.shipsCatchFire}, experimental), like an entity: a ship
  * whose flammable blocks (vanilla's flammability: planks, logs, wool and the rest burn; stone, metal and obsidian
- * don't) touch a world fire block or lava catches fire. It doesn't catch at a touch: the contact has to last, about
+ * don't) touch a world fire block, a burning liquid ({@link LiquidFire#isBurning}: Flow Fun!'s burning fuels, since
+ * 0.1.34) or lava catches fire. It doesn't catch at a touch: the contact has to last, about
  * a second for planks in fire (500 ticks over the block's burn and ignite odds, between a quarter second and two),
  * a quarter of that in lava, three times as long for a ship that is wet ({@link Coatings#ofShip}: afloat, rained on)
  * and no time at all for one carrying a fuel's coat, which also burns on blocks that don't (its coat burns, hotter
@@ -67,7 +69,9 @@ import java.util.Map;
  * second it tries to set its own flammable blocks in the burning part on real fire (a fire block in an empty cell
  * beside one, more tries the bigger the ship, each as likely as the block is flammable), and vanilla's fire rules
  * take it from there, as long as {@code doFireTick} is on; and whatever lives and stands on or touches the burning
- * part is set alight and hurt as by a fire block (not the fire-immune; fire resistance takes the damage). It goes
+ * part is set alight and hurt as by a fire block (not the fire-immune; fire resistance takes the damage), and every
+ * half second it lights a burnable liquid its burning part is in or beside (a fuel pool, {@link LiquidFire#ignite};
+ * since 0.1.34), as a burning entity falling into it does. It goes
  * out when its time runs out, when it is mostly under water (half its solid blocks or more in water; the real fire
  * blocks on it whose cell is under water go out too), in the rain (as a burning entity does), and when something
  * takes its fire time away ({@link #reduceFireTicks}: Full Stop's wind of its own speed). A minigame that protects
@@ -107,7 +111,7 @@ public final class ShipFire {
     private static final Map<ServerLevel, LongOpenHashSet> SENT = new HashMap<>();
 
     /** How many fire blocks ships smothered, and set on ships, this server run (for the harness and the log). */
-    private static long smothered, spread, burned, caught;
+    private static long smothered, spread, burned, caught, litLiquids;
 
     private ShipFire() {}
 
@@ -222,6 +226,15 @@ public final class ShipFire {
     /** Times a ship caught fire from a touch this server run. */
     public static long caughtCount() {
         return caught;
+    }
+
+    /**
+     * Times a burning ship lit a burnable liquid ({@link LiquidFire}) it was in or beside this server run.
+     *
+     * @since 0.1.34
+     */
+    public static long liquidsLitCount() {
+        return litLiquids;
     }
 
     /**
@@ -370,6 +383,7 @@ public final class ShipFire {
                     spread(level, hull, f, level.getRandom());
                 }
                 burnEntities(level, ref, f, burning, toWorld, scale);
+                if (now % (2L * EVERY) == 0) lightLiquids(level, ref, f, burning, toWorld);
             } else {
                 data.fires.remove(id);
             }
@@ -461,7 +475,40 @@ public final class ShipFire {
         }
     }
 
-    /** 0: touches nothing; 1: a fire block; 2: lava. {@code where[0]}: the ship block that touches it. */
+    /**
+     * A burning ship lights the burnable liquids (Flow Fun!'s fuels, {@link LiquidFire}) its burning blocks are in or
+     * beside, as a burning entity lights the pool it falls into: the world cell of each burning block's centre and
+     * that cell's six neighbours, once the world sections round its box hold such a liquid (their palettes); a few
+     * tries a look, and the pool's own fire spreads from there.
+     */
+    private static void lightLiquids(ServerLevel level, ShipRef ref, Fire f, LongArrayList cells, Matrix4d toWorld) {
+        if (cells.isEmpty() || !near(level, ref, LiquidFire::isUnlit)) return;
+        Vector3d p = new Vector3d();
+        LongOpenHashSet seen = new LongOpenHashSet();
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos(), at = new BlockPos.MutableBlockPos();
+        int tries = 0;
+        for (int i = 0; i < cells.size(); i++) {
+            long packed = cells.getLong(i);
+            if (!f.burns(packed)) continue;
+            p.set(BlockPos.getX(packed) + 0.5, BlockPos.getY(packed) + 0.5, BlockPos.getZ(packed) + 0.5);
+            toWorld.transformPosition(p);
+            cell.set(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
+            for (int k = 0; k < 7; k++) {
+                if (k == 0) at.set(cell);
+                else at.setWithOffset(cell, Direction.from3DDataValue(k - 1));
+                if (!seen.add(at.asLong())) continue;
+                BlockState state = loaded(level, at);
+                if (state == null || !LiquidFire.isUnlit(state) || !MatchPolicies.mayAlter(level, at, null)) continue;
+                if (LiquidFire.ignite(level, at.immutable())) {
+                    litLiquids++;
+                    return;
+                }
+                if (++tries >= 8) return;
+            }
+        }
+    }
+
+    /** 0: touches nothing; 1: a fire block or a burning liquid; 2: lava. {@code where[0]}: the ship block that touches it. */
     private static int touching(ServerLevel level, LongArrayList cells, Matrix4d toWorld, long[] where) {
         Vector3d p = new Vector3d();
         BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
@@ -481,7 +528,7 @@ public final class ShipFire {
                     where[0] = packed;
                     return 2;
                 }
-                if (found == 0 && state.getBlock() instanceof BaseFireBlock) {
+                if (found == 0 && (state.getBlock() instanceof BaseFireBlock || LiquidFire.isBurning(state))) {
                     found = 1;
                     where[0] = packed;
                 }
@@ -592,10 +639,15 @@ public final class ShipFire {
     // ---- blocks ---------------------------------------------------------------------------------
 
     /**
-     * Whether any world section round the ship's box (a block out) may hold a fire block or lava: their palettes only,
-     * so a ship far from fire costs a few lookups.
+     * Whether any world section round the ship's box (a block out) may hold a fire block, a burning liquid or lava:
+     * their palettes only, so a ship far from fire costs a few lookups.
      */
     private static boolean fireOrLavaNear(ServerLevel level, ShipRef ref) {
+        return near(level, ref, ShipFire::isFireOrLava);
+    }
+
+    /** Whether any world section round the ship's box (a block out) may hold a block state {@code test} accepts (palettes only). */
+    private static boolean near(ServerLevel level, ShipRef ref, java.util.function.Predicate<BlockState> test) {
         AABB box = ref.worldAabb();
         if (box == null) return false;
         box = box.inflate(1.0);
@@ -609,7 +661,7 @@ public final class ShipFire {
                 for (int sy = minY >> 4; sy <= maxY >> 4; sy++) {
                     var section = chunk.getSection(level.getSectionIndexFromSectionY(sy));
                     if (section.hasOnlyAir()) continue;
-                    if (section.maybeHas(ShipFire::isFireOrLava)) return true;
+                    if (section.maybeHas(test)) return true;
                 }
             }
         }
@@ -617,7 +669,7 @@ public final class ShipFire {
     }
 
     private static boolean isFireOrLava(BlockState state) {
-        return state.getBlock() instanceof BaseFireBlock || state.getFluidState().is(FluidTags.LAVA);
+        return state.getBlock() instanceof BaseFireBlock || state.getFluidState().is(FluidTags.LAVA) || LiquidFire.isBurning(state);
     }
 
     /** The block at {@code pos} if its chunk is loaded now (never loads one). */
@@ -765,6 +817,7 @@ public final class ShipFire {
         spread = 0;
         burned = 0;
         caught = 0;
+        litLiquids = 0;
     }
 
     // ---- saved ----------------------------------------------------------------------------------
