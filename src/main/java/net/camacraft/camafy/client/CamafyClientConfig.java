@@ -27,6 +27,8 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue ENTITY_SHADOWS_ON_SHIPS;
     private static final ForgeConfigSpec.BooleanValue FLYWHEEL_FAST_LIGHT_SECTIONS;
     private static final ForgeConfigSpec.BooleanValue FAST_SHIP_CHUNK_LOOKUPS;
+    private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS;
+    private static final ForgeConfigSpec.IntValue INSTANCED_SHIPS_MIN_FAMILY;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -72,6 +74,19 @@ public final class CamafyClientConfig {
                         "chunks outside the area ships live in skip that table (the same answer). Off: VS's own lookup.",
                         "Applies to worlds joined after the change.")
                 .define("fastShipChunkLookups", true);
+        INSTANCED_SHIPS = b.comment(
+                        "EXPERIMENTAL. Valkyrien Skies ships made of exactly the same blocks are drawn as instances of one",
+                        "Flywheel model (one draw for all of them) instead of each ship's own chunk meshes. Needs Flywheel 1.0",
+                        "with its backend on (not under a shader pack), Embeddium and Valkyrien Skies 2.4.11; anything else, or",
+                        "an error, and ships draw as Valkyrien Skies draws them. Such ships are lit by the world around them",
+                        "(not by the shipyard) plus their own light sources; block entities draw as before; a ship whose blocks",
+                        "change goes back to Valkyrien Skies' drawing at once and is looked at again a second later.",
+                        "Applies at once, no restart.")
+                .define("instancedShips", true);
+        INSTANCED_SHIPS_MIN_FAMILY = b.comment(
+                        "How many identical ships it takes before they are drawn as instances. Each ship drawn that way saves",
+                        "about 0.016 ms a frame, so a pair or a handful gain nothing and keep Valkyrien Skies' exact look.")
+                .defineInRange("instancedShipsMinFamily", 8, 2, 4096);
         b.pop();
         SPEC = b.build();
     }
@@ -135,6 +150,24 @@ public final class CamafyClientConfig {
      */
     public static boolean fastShipChunkLookups() {
         return ConfigUtil.getOr(FAST_SHIP_CHUNK_LOOKUPS, true);
+    }
+
+    /**
+     * Whether identical ships are drawn as Flywheel instances ({@code valkyrienSkies.instancedShips}, experimental).
+     *
+     * @since 0.1.31
+     */
+    public static boolean instancedShips() {
+        return ConfigUtil.getOr(INSTANCED_SHIPS, true);
+    }
+
+    /**
+     * How many identical ships make a family that is instanced ({@code valkyrienSkies.instancedShipsMinFamily}).
+     *
+     * @since 0.1.31
+     */
+    public static int instancedShipsMinFamily() {
+        return ConfigUtil.getOr(INSTANCED_SHIPS_MIN_FAMILY, 8);
     }
 
     /** Whether another mod's muffle owns this dimension ({@code audio.foreignMuffledDimensions}). */

@@ -241,6 +241,25 @@ if (bundleFlywheel) {
 }
 // ---- end BUNDLED FLYWHEEL -----------------------------------------------------------------------
 
+// ---- INSTANCED SHIPS (client.vs.instancing, experimental) ------------------------------------------
+// Draws identical Valkyrien Skies ships as instances of one Flywheel model. Only that package names
+// Flywheel's classes (and only when Flywheel is loaded); this puts Flywheel on the compile classpath,
+// never on the runtime (the pack's Flywheel, or the bundled one above, is what runs).
+// To remove the module: this block, the package, its two mixins (mixin/vs/SodiumCompatInstancedShipsMixin,
+// mixin/client/vs/ClientLevelInstancedShipsMixin), their lines in camafy.mixins.json and CamafyMixinPlugin,
+// the two settings in CamafyClientConfig and the bootstrap line in CamafyClient.
+repositories {
+    maven {
+        name = 'Create (Flywheel, compile)'
+        url = 'https://maven.createmod.net'
+        content { includeGroup 'dev.engine-room.flywheel' }
+    }
+}
+dependencies {
+    compileOnly fg.deobf("dev.engine-room.flywheel:flywheel-forge-1.20.1:${flywheel_version}") { transitive = false }
+}
+// ---- end INSTANCED SHIPS ------------------------------------------------------------------------
+
 tasks.named('processResources', ProcessResources).configure {
     var replaceProperties = [
             minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,

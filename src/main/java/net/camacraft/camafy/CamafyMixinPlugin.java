@@ -41,8 +41,17 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         return null;
     }
 
+    /** The instanced-ships module's mixins (client.vs.instancing): VS 2.4.11, Flywheel 1.0.x and Embeddium together. */
+    private static final Set<String> INSTANCED_SHIPS = Set.of(
+            "net.camacraft.camafy.mixin.client.vs.ClientLevelInstancedShipsMixin",
+            "net.camacraft.camafy.mixin.vs.SodiumCompatInstancedShipsMixin");
+
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (INSTANCED_SHIPS.contains(mixinClassName)) {
+            String vs = vsVersion();
+            return vs != null && vs.startsWith("2.4.11") && hasMod("embeddium") && hasFlywheel10();
+        }
         if (mixinClassName.startsWith(EMBEDDIUM_MIXINS)) return hasMod("embeddium");
         if (mixinClassName.startsWith(FLYWHEEL_MIXINS)) return isFlywheel10();
         if (!VS_2_4_11_ONLY.contains(mixinClassName)) return true;
@@ -69,6 +78,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (version.startsWith("1.0.")) return true;
         LoggerFactory.getLogger("Camafy").warn("Camafy: Flywheel {} isn't the 1.0 its light-section fix was written for; it is left out", version);
         return false;
+    }
+
+    /** Whether Flywheel 1.0.x is loading (no warning: for mixins that simply stand down without it). */
+    private static boolean hasFlywheel10() {
+        LoadingModList mods = LoadingModList.get();
+        if (mods == null) return false;
+        ModFileInfo flywheel = mods.getModFileById("flywheel");
+        return flywheel != null && !flywheel.getMods().isEmpty() && flywheel.getMods().get(0).getVersion().toString().startsWith("1.0.");
     }
 
     /** Whether a mod is in FML's loading list (mixin plugins run before {@code ModList} exists). */

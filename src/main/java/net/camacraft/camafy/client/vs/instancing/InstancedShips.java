@@ -1,0 +1,621 @@
+package net.camacraft.camafy.client.vs.instancing;
+
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.longs.LongSets;
+import net.camacraft.camafy.client.CamafyClientConfig;
+import net.camacraft.camafy.compat.vs.ShipRef;
+import net.camacraft.camafy.compat.vs.Ships;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.ModList;
+import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * EXPERIMENTAL ({@code valkyrienSkies.instancedShips} in {@code camafy-client.toml}): Valkyrien Skies ships made of exactly
+ * the same blocks are drawn as instances of one Flywheel model, one instanced draw for the whole family, instead of each
+ * ship's own chunk meshes drawn one ship at a time.
+ *
+ * <p><b>How.</b> Each client tick the loaded ships are looked at (a few per tick): a ship whose shipyard chunks are all here
+ * is read into its canonical form ({@link ShipContent}: block states relative to the lowest corner of the box its blocks
+ * fill). Ships with equal forms (hash, then compared) make a <i>family</i>. A family of {@code instancedShipsMinFamily}
+ * ships or more gets one Flywheel model, baked once from the form by Flywheel's own block model builder (faces between the
+ * ship's blocks culled, liquids and translucent blocks included), and each of its ships becomes one instance of it whose
+ * matrix is the ship's interpolated ship-to-world transform, composed in doubles relative to Flywheel's render origin (the
+ * model lives near its own origin: shipyard coordinates never reach a float). While a ship is drawn that way, Valkyrien
+ * Skies' own draw of its chunk sections is skipped ({@code SodiumCompatInstancedShipsMixin}); Embeddium still builds those
+ * sections, so the ship is back on Valkyrien Skies' path the frame it leaves its family.
+ *
+ * <p><b>Light.</b> The instances use Flywheel's smooth shader light: every fragment samples the world's light where it
+ * actually is (the sections the family's ships are in are handed to Flywheel as shader-light sections), so each clone is
+ * lit by its own surroundings. The ship's own light sources are baked into the model's vertex light as a floor. That is
+ * NOT how Valkyrien Skies lights a ship (from the shipyard: its own roof shades its inside, the world's lamps and caves
+ * don't reach it); the differences are listed in Camafy's README.
+ *
+ * <p><b>Leaving a family.</b> Any change of a visible block in a ship ({@code ClientLevelInstancedShipsMixin}), a chunk
+ * of it going, or the ship unloading takes it out at once; it is read again a second after its last change and
+ * rejoins, or founds, a family. Block entities are untouched: they draw as before, whatever draws the blocks.
+ *
+ * <p><b>Standing down.</b> Without Flywheel 1.0, Embeddium and Valkyrien Skies 2.4.11 the mixins don't apply and nothing
+ * here runs. With Flywheel's backend off (the {@code flywheel:off} backend, a shader pack) nothing is instanced and
+ * Valkyrien Skies draws every ship; the same after any error here (logged once, off for the session), and whenever
+ * Flywheel hasn't drawn a frame for a second.
+ *
+ * <p>Only {@code FlywheelShips} and {@code ShipModels} name Flywheel's classes; they are loaded only with Flywheel present.
+ *
+ * @since 0.1.31
+ */
+public final class InstancedShips {
+    private static final Logger LOGGER = LoggerFactory.getLogger("Camafy");
+    /** {@code -Dcamafy.debugInstancedShips=true}: every ship joining or leaving a family, and why, in the log. */
+    private static final boolean DEBUG = Boolean.getBoolean("camafy.debugInstancedShips");
+    /** {@code -Dcamafy.instancedShips=false}: off whatever the config says (a test run that must see Valkyrien Skies' own drawing). */
+    private static final boolean FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.instancedShips"));
+
+    /** Ticks a ship is left alone after it appears or changes before it is read (a second). */
+    static final int QUIET_TICKS = 20;
+    /** Ticks before a ship whose chunks aren't all here yet is tried again. */
+    private static final int RETRY_TICKS = 20;
+    /** Ticks between a ship joining a family and its instance being shown (its light sections reach Flywheel meanwhile). */
+    static final int SHOW_DELAY_TICKS = 4;
+    /** The most time a tick spends reading ships, nanoseconds. */
+    private static final long READ_BUDGET_NANOS = 2_000_000L;
+    /** A member is read again and compared this often, one ship at a time (a missed change is caught here). */
+    private static final int VERIFY_EVERY_TICKS = 5;
+    /** How far past a ship's box its light sections reach, blocks, plus what it covers in half a second. */
+    private static final double LIGHT_MARGIN = 4.0;
+    /** With no frame from Flywheel for this long, Valkyrien Skies draws every ship (nanoseconds). */
+    private static final long STALE_FRAME_NANOS = 1_000_000_000L;
+
+    private enum State {
+        /** Waiting to be read (at {@code readAt}). */
+        PENDING,
+        /** In a family (which may be too small to be instanced). */
+        MEMBER,
+        /** Can't be instanced as it is; read again only after it changes. */
+        UNSUITABLE
+    }
+
+    private static final class Tracked {
+        final long id;
+        State state = State.PENDING;
+        long readAt;
+        @Nullable Family family;
+        int minX, minY, minZ;
+        long joinedTick;
+
+        Tracked(long id, long readAt) {
+            this.id = id;
+            this.readAt = readAt;
+        }
+    }
+
+    static final class Family {
+        final int id;
+        final ShipContent content;
+        final LongArrayList members = new LongArrayList();
+        /** The Flywheel model (a {@code dev.engine_room.flywheel.api.model.Model}), baked when the family is big enough. */
+        @Nullable Object model;
+        boolean bakeFailed;
+
+        Family(int id, ShipContent content) {
+            this.id = id;
+            this.content = content;
+        }
+    }
+
+    /** One family as the renderer sees it: immutable, replaced whole. */
+    public record FamilyView(int id, Object model, long[] ships, int[] mins, long[] joinedTicks, int sizeX, int sizeY, int sizeZ) {
+    }
+
+    /** What the renderer draws from: the families big enough to instance, with their models baked. */
+    public record View(@Nullable ClientLevel level, FamilyView[] families, long tick) {
+        static final View EMPTY = new View(null, new FamilyView[0], 0L);
+    }
+
+    /** The renderer side (Flywheel); present only with Flywheel loaded. */
+    public interface Renderer {
+        /** Keeps the effect that draws the families attached to the level's visualization (or detached, when not wanted). */
+        void attach(ClientLevel level, boolean wanted);
+
+        /** Whether Flywheel is visualizing this level right now (its backend is on). */
+        boolean live(ClientLevel level);
+
+        /** Bakes a family's model; {@code ref*} is where one of its ships' boxes starts in the shipyard (for biome tints). */
+        Object bake(ShipContent content, ClientLevel level, int refX, int refY, int refZ);
+
+        /** The world sections whose light the instances sample. */
+        void lightSections(LongSet sections);
+    }
+
+    private static final Long2ObjectOpenHashMap<Tracked> SHIPS = new Long2ObjectOpenHashMap<>();
+    private static final Long2ObjectOpenHashMap<List<Family>> FAMILIES = new Long2ObjectOpenHashMap<>();
+    /** Ships whose instance is being drawn: Valkyrien Skies' own draw of them is skipped. */
+    private static final LongSet HIDDEN = LongSets.synchronize(new LongOpenHashSet());
+
+    private static volatile View view = View.EMPTY;
+    private static volatile long lastFrameNanos;
+    private static @Nullable Renderer renderer;
+    private static boolean rendererLooked;
+    private static boolean failed;
+    private static @Nullable ClientLevel level;
+    private static long ticks;
+    private static int nextFamilyId = 1;
+    private static boolean viewDirty;
+    private static LongSet lastSections = new LongOpenHashSet();
+    private static int verifyCursor;
+
+    // debug counters (render thread writes, anyone reads)
+    private static volatile long vsDraws;
+    private static volatile long vsDrawsSkipped;
+    private static volatile long lastTickNanos;
+    private static volatile long lastBakeNanos;
+    private static volatile int bakes;
+    private static volatile long noPoses;
+
+    private InstancedShips() {
+    }
+
+    public static void bootstrap(IEventBus forgeBus) {
+        forgeBus.addListener((TickEvent.ClientTickEvent event) -> {
+            if (event.phase == TickEvent.Phase.END) clientTick();
+        });
+    }
+
+    // ---- what the mixins ask ------------------------------------------------------------------------------------
+
+    /**
+     * Whether Valkyrien Skies should skip drawing this ship's chunk sections this frame: its instance is being drawn.
+     * Called for every ship and render pass ({@code SodiumCompatInstancedShipsMixin}).
+     */
+    public static boolean skipVsDraw(long shipId) {
+        vsDraws++;
+        if (HIDDEN.isEmpty() || !HIDDEN.contains(shipId)) return false;
+        if (System.nanoTime() - lastFrameNanos > STALE_FRAME_NANOS) return false; // Flywheel stopped drawing
+        vsDrawsSkipped++;
+        return true;
+    }
+
+    /**
+     * A block changed on the client ({@code ClientLevelInstancedShipsMixin}): its ship leaves its family at once. A
+     * change between blocks nothing is drawn for (air, light blocks: Lively Lighting moves those about inside ships all
+     * the time) is none.
+     */
+    public static void blockChanged(ClientLevel in, BlockPos pos, BlockState oldState, BlockState newState) {
+        if (SHIPS.isEmpty() || in != level) return;
+        if ((oldState.isAir() || ShipContent.invisible(oldState)) && (newState.isAir() || ShipContent.invisible(newState))) return;
+        try {
+            if (!Ships.inShipyard(in, pos)) return;
+            ShipRef ship = Ships.managing(in, pos);
+            if (ship == null) return;
+            Tracked t = SHIPS.get(ship.id());
+            if (t != null) changed(t, "a block changed at " + pos.toShortString());
+        } catch (Throwable e) {
+            fail(e);
+        }
+    }
+
+    // ---- the renderer's side ------------------------------------------------------------------------------------
+
+    /** What to draw now. */
+    public static View view() {
+        return view;
+    }
+
+    /** The renderer drew (or planned) a frame: Valkyrien Skies' draws of hidden ships stay skipped. */
+    public static void frame() {
+        lastFrameNanos = System.nanoTime();
+    }
+
+    /** The renderer now draws this ship's instance (or no longer does). */
+    public static void hidden(long shipId, boolean hidden) {
+        if (hidden) HIDDEN.add(shipId);
+        else HIDDEN.remove(shipId);
+    }
+
+    /** The renderer found no pose for a ship of a family this frame (debug: counted, logged now and then). */
+    public static void noPose(long shipId) {
+        long n = ++noPoses;
+        if (DEBUG && (n & (n - 1)) == 0) LOGGER.info("[Camafy] instanced ships: no render pose for ship {} ({} times so far)", shipId, n);
+    }
+
+    public static long noPoses() {
+        return noPoses;
+    }
+
+    /** The renderer draws nothing any more (its visual was deleted): Valkyrien Skies draws every ship. */
+    public static void nothingDrawn() {
+        HIDDEN.clear();
+    }
+
+    /** Something went wrong in here: logged once, and the module is off until the game restarts. */
+    public static void fail(Throwable t) {
+        if (!failed) {
+            failed = true;
+            LOGGER.error("Camafy: instanced ships failed and are off for this session; Valkyrien Skies draws every ship", t);
+        }
+        HIDDEN.clear();
+        view = View.EMPTY;
+    }
+
+    // ---- debug ----------------------------------------------------------------------------------------------------
+
+    /** Families that are being instanced right now (big enough, model baked). */
+    public static int instancedFamilies() {
+        return view.families.length;
+    }
+
+    /** All families, instanced or not (a family is one or more ships with the same blocks). */
+    public static int families() {
+        int n = 0;
+        for (List<Family> list : FAMILIES.values()) n += list.size();
+        return n;
+    }
+
+    /** Ships whose instance is drawn in place of Valkyrien Skies' own draw. */
+    public static int hiddenShips() {
+        return HIDDEN.size();
+    }
+
+    /** Whether this ship's instance is drawn in place of Valkyrien Skies' own draw. */
+    public static boolean isHidden(long shipId) {
+        return HIDDEN.contains(shipId);
+    }
+
+    public static int trackedShips() {
+        return SHIPS.size();
+    }
+
+    /** Ship draws Valkyrien Skies' path was asked for since start (one per ship per render pass per frame). */
+    public static long vsDraws() {
+        return vsDraws;
+    }
+
+    /** How many of those were skipped. */
+    public static long vsDrawsSkipped() {
+        return vsDrawsSkipped;
+    }
+
+    public static long lastTickNanos() {
+        return lastTickNanos;
+    }
+
+    public static long lastBakeNanos() {
+        return lastBakeNanos;
+    }
+
+    public static int bakes() {
+        return bakes;
+    }
+
+    public static boolean failed() {
+        return failed;
+    }
+
+    /** Whether the module is doing anything right now (switch on, Flywheel live, no failure). */
+    public static boolean active() {
+        Renderer r = renderer;
+        ClientLevel l = level;
+        return !failed && !FORCED_OFF && r != null && l != null && CamafyClientConfig.instancedShips() && r.live(l);
+    }
+
+    // ---- the tick -------------------------------------------------------------------------------------------------
+
+    private static void clientTick() {
+        if (failed) return;
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel now = mc.level;
+        try {
+            Renderer r = renderer();
+            if (r == null) return;
+            if (now != level) {
+                reset();
+                level = now;
+            }
+            if (now == null) return;
+            boolean wanted = !FORCED_OFF && CamafyClientConfig.instancedShips() && Ships.available();
+            r.attach(now, wanted);
+            if (!wanted || !r.live(now)) {
+                if (!SHIPS.isEmpty() || view.families.length != 0) {
+                    ClientLevel keep = level;
+                    reset();
+                    level = keep;
+                }
+                return;
+            }
+            long start = System.nanoTime();
+            ticks++;
+            track(now);
+            read(now, start);
+            verify(now);
+            bake(now, r);
+            if (viewDirty) publish();
+            if ((ticks & 1) == 0) lightSections(now, r);
+            lastTickNanos = System.nanoTime() - start;
+        } catch (Throwable t) {
+            fail(t);
+        }
+    }
+
+    private static @Nullable Renderer renderer() {
+        if (!rendererLooked) {
+            rendererLooked = true;
+            if (ModList.get().isLoaded("flywheel") && ModList.get().isLoaded("valkyrienskies") && ModList.get().isLoaded("embeddium")) {
+                try {
+                    renderer = (Renderer) Class.forName("net.camacraft.camafy.client.vs.instancing.FlywheelShips")
+                            .getDeclaredConstructor().newInstance();
+                } catch (Throwable t) {
+                    LOGGER.warn("Camafy: instanced ships are off: Flywheel's API isn't the one they were written for ({})", t.toString());
+                }
+            }
+        }
+        return renderer;
+    }
+
+    private static void reset() {
+        SHIPS.clear();
+        FAMILIES.clear();
+        HIDDEN.clear();
+        view = View.EMPTY;
+        viewDirty = false;
+        lastSections = new LongOpenHashSet();
+        level = null;
+        Renderer r = renderer;
+        if (r != null) r.lightSections(new LongOpenHashSet());
+    }
+
+    /** New ships are tracked, unloaded ones forgotten. */
+    private static void track(ClientLevel in) {
+        if ((ticks % 5) != 0 && !SHIPS.isEmpty()) return;
+        LongSet loaded = Ships.loadedIds(in);
+        for (long id : loaded) {
+            if (!SHIPS.containsKey(id)) SHIPS.put(id, new Tracked(id, ticks + QUIET_TICKS));
+        }
+        if (SHIPS.size() != loaded.size()) {
+            var it = SHIPS.long2ObjectEntrySet().fastIterator();
+            while (it.hasNext()) {
+                Long2ObjectMap.Entry<Tracked> e = it.next();
+                if (loaded.contains(e.getLongKey())) continue;
+                if (DEBUG) LOGGER.info("[Camafy] instanced ships: ship {} unloaded", e.getLongKey());
+                leave(e.getValue());
+                it.remove();
+            }
+        }
+    }
+
+    /** Reads the ships that are due, within the tick's budget, and puts each into its family. */
+    private static void read(ClientLevel in, long start) {
+        for (Tracked t : SHIPS.values()) {
+            if (t.state != State.PENDING || t.readAt > ticks) continue;
+            if (System.nanoTime() - start > READ_BUDGET_NANOS) break;
+            ShipRef ship = ShipRef.of(in, t.id);
+            BoundingBox box = ship.shipyardBlocks();
+            if (box == null) {
+                t.readAt = ticks + RETRY_TICKS;
+                if (DEBUG) LOGGER.info("[Camafy] instanced ships: ship {} has no box yet, again in a second", t.id);
+                continue;
+            }
+            ShipContent.Read read = ShipContent.read(in, box);
+            if (read.content() == null) {
+                if (read.failure() == ShipContent.Failure.RETRY) t.readAt = ticks + RETRY_TICKS;
+                else t.state = State.UNSUITABLE;
+                if (DEBUG) LOGGER.info("[Camafy] instanced ships: ship {} not read ({}), box {}", t.id, read.failure(), box);
+                continue;
+            }
+            join(t, read.content(), box);
+        }
+    }
+
+    private static void join(Tracked t, ShipContent content, BoundingBox box) {
+        List<Family> sameHash = FAMILIES.computeIfAbsent(content.hash, h -> new ArrayList<>(1));
+        Family family = null;
+        for (Family f : sameHash) {
+            if (f.content.sameAs(content)) {
+                family = f;
+                break;
+            }
+        }
+        if (family == null) {
+            family = new Family(nextFamilyId++, content);
+            sameHash.add(family);
+        }
+        family.members.add(t.id);
+        t.family = family;
+        t.state = State.MEMBER;
+        t.minX = content.minX;
+        t.minY = content.minY;
+        t.minZ = content.minZ;
+        t.joinedTick = ticks;
+        viewDirty = true;
+        if (DEBUG) {
+            LOGGER.info("[Camafy] instanced ships: ship {} joins family {} ({} ships, {}x{}x{}, {} blocks, hash {})", t.id, family.id,
+                    family.members.size(), content.sizeX, content.sizeY, content.sizeZ, content.blocks, Long.toHexString(content.hash));
+        }
+    }
+
+    /** Takes a ship out of its family (the family goes when it was the last). */
+    private static void leave(Tracked t) {
+        Family family = t.family;
+        if (family == null) return;
+        t.family = null;
+        family.members.rem(t.id);
+        HIDDEN.remove(t.id);
+        if (family.members.isEmpty()) {
+            List<Family> sameHash = FAMILIES.get(family.content.hash);
+            if (sameHash != null) {
+                sameHash.remove(family);
+                if (sameHash.isEmpty()) FAMILIES.remove(family.content.hash);
+            }
+            family.model = null;
+        }
+        viewDirty = true;
+    }
+
+    /** A ship's blocks changed: out of its family now, read again after the quiet time. */
+    private static void changed(Tracked t, String why) {
+        boolean wasMember = t.state == State.MEMBER;
+        if (DEBUG && wasMember) LOGGER.info("[Camafy] instanced ships: ship {} leaves family {}: {}", t.id, t.family == null ? -1 : t.family.id, why);
+        leave(t);
+        t.state = State.PENDING;
+        t.readAt = ticks + QUIET_TICKS;
+        // the renderer may plan a frame before the next tick: it must not see the ship in its family
+        if (wasMember) publish();
+    }
+
+    /** One member a few ticks: its box, then its blocks, against what it joined with (a change the hook missed). */
+    private static void verify(ClientLevel in) {
+        if ((ticks % VERIFY_EVERY_TICKS) != 0 || SHIPS.isEmpty()) return;
+        // the n-th member in iteration order, moving on by one each time
+        int index = 0;
+        int target = verifyCursor++;
+        Tracked pick = null;
+        int members = 0;
+        for (Tracked t : SHIPS.values()) {
+            if (t.state != State.MEMBER) continue;
+            members++;
+        }
+        if (members == 0) return;
+        target %= members;
+        for (Tracked t : SHIPS.values()) {
+            if (t.state != State.MEMBER) continue;
+            if (index++ == target) {
+                pick = t;
+                break;
+            }
+        }
+        if (pick == null || pick.family == null) return;
+        BoundingBox box = ShipRef.of(in, pick.id).shipyardBlocks();
+        if (box == null) {
+            changed(pick, "it has no blocks any more");
+            return;
+        }
+        ShipContent.Read read = ShipContent.read(in, box);
+        ShipContent now = read.content();
+        if (now == null) changed(pick, "it can't be read any more (" + read.failure() + ")");
+        else if (!now.sameAs(pick.family.content)) changed(pick, "its blocks differ from what it joined with");
+        else if (now.minX != pick.minX || now.minY != pick.minY || now.minZ != pick.minZ) changed(pick, "its blocks moved in the shipyard");
+    }
+
+    /** Bakes the model of one family that has grown big enough (one a tick: a bake takes a while). */
+    private static void bake(ClientLevel in, Renderer r) {
+        int min = CamafyClientConfig.instancedShipsMinFamily();
+        for (List<Family> list : FAMILIES.values()) {
+            for (Family f : list) {
+                if (f.model != null || f.bakeFailed || f.members.size() < min) continue;
+                Tracked ref = SHIPS.get(f.members.getLong(0));
+                if (ref == null) continue;
+                long start = System.nanoTime();
+                try {
+                    f.model = r.bake(f.content, in, ref.minX, ref.minY, ref.minZ);
+                } catch (Throwable t) {
+                    f.bakeFailed = true;
+                    LOGGER.warn("Camafy: couldn't bake the model of {} identical ships ({} blocks); Valkyrien Skies draws them: {}",
+                            f.members.size(), f.content.blocks, t.toString());
+                }
+                lastBakeNanos = System.nanoTime() - start;
+                bakes++;
+                if (DEBUG) LOGGER.info("[Camafy] instanced ships: family {} baked in {} ms ({} ships)", f.id, lastBakeNanos / 1_000_000.0, f.members.size());
+                viewDirty = true;
+                return;
+            }
+        }
+    }
+
+    private static void publish() {
+        viewDirty = false;
+        ClientLevel in = level;
+        if (in == null) {
+            view = View.EMPTY;
+            return;
+        }
+        int min = CamafyClientConfig.instancedShipsMinFamily();
+        List<FamilyView> out = new ArrayList<>();
+        for (List<Family> list : FAMILIES.values()) {
+            for (Family f : list) {
+                if (f.model == null || f.members.size() < min) continue;
+                int n = f.members.size();
+                long[] ids = new long[n];
+                int[] mins = new int[n * 3];
+                long[] joined = new long[n];
+                int k = 0;
+                for (int i = 0; i < n; i++) {
+                    Tracked t = SHIPS.get(f.members.getLong(i));
+                    if (t == null) continue;
+                    ids[k] = t.id;
+                    mins[k * 3] = t.minX;
+                    mins[k * 3 + 1] = t.minY;
+                    mins[k * 3 + 2] = t.minZ;
+                    joined[k] = t.joinedTick;
+                    k++;
+                }
+                if (k != n) {
+                    ids = java.util.Arrays.copyOf(ids, k);
+                    mins = java.util.Arrays.copyOf(mins, k * 3);
+                    joined = java.util.Arrays.copyOf(joined, k);
+                }
+                out.add(new FamilyView(f.id, f.model, ids, mins, joined, f.content.sizeX, f.content.sizeY, f.content.sizeZ));
+            }
+        }
+        view = new View(in, out.toArray(new FamilyView[0]), ticks);
+        // a ship that is no longer in an instanced family is Valkyrien Skies' again
+        if (!HIDDEN.isEmpty()) {
+            LongOpenHashSet drawn = new LongOpenHashSet();
+            for (FamilyView f : out) for (long id : f.ships) drawn.add(id);
+            synchronized (HIDDEN) {
+                HIDDEN.removeIf((java.util.function.LongPredicate) id -> !drawn.contains(id));
+            }
+        }
+    }
+
+    /** The ticks counted here (the renderer shows an instance {@link #SHOW_DELAY_TICKS} after its ship joined). */
+    public static long ticks() {
+        return ticks;
+    }
+
+    public static int showDelayTicks() {
+        return SHOW_DELAY_TICKS;
+    }
+
+    /** Hands Flywheel the world sections the instanced ships are in (and are about to be in), when they change. */
+    private static void lightSections(ClientLevel in, Renderer r) {
+        LongOpenHashSet sections = new LongOpenHashSet();
+        for (FamilyView f : view.families) {
+            for (long id : f.ships) {
+                ShipRef ship = ShipRef.of(in, id);
+                AABB box = ship.worldAabb();
+                if (box == null) continue;
+                Vec3 v = ship.velocity();
+                double margin = LIGHT_MARGIN + (v == null ? 0.0 : Math.min(32.0, v.length() * 0.5));
+                int x0 = SectionPos.blockToSectionCoord(box.minX - margin), x1 = SectionPos.blockToSectionCoord(box.maxX + margin);
+                int y0 = SectionPos.blockToSectionCoord(box.minY - margin), y1 = SectionPos.blockToSectionCoord(box.maxY + margin);
+                int z0 = SectionPos.blockToSectionCoord(box.minZ - margin), z1 = SectionPos.blockToSectionCoord(box.maxZ + margin);
+                if ((long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 4096) continue; // absurd box: leave its light out
+                for (int x = x0; x <= x1; x++) {
+                    for (int y = y0; y <= y1; y++) {
+                        for (int z = z0; z <= z1; z++) sections.add(SectionPos.asLong(x, y, z));
+                    }
+                }
+            }
+        }
+        if (!sections.equals(lastSections)) {
+            lastSections = sections;
+            r.lightSections(sections);
+        }
+    }
+}

@@ -41,7 +41,9 @@
     "client.embeddium.EmbeddiumFluidRendererFluidLogMixin",
     "client.flywheel.FlywheelLightDataCollectorMixin",
     "client.flywheel.FlywheelLightStorageMixin",
-    "client.vs.ClientChunkCacheShipChunksMixin"
+    "client.vs.ClientChunkCacheShipChunksMixin",
+    "client.vs.ClientLevelInstancedShipsMixin",
+    "vs.SodiumCompatInstancedShipsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -50,6 +50,7 @@ public final class CamafyClient {
         ClientWeatherHooks.init(forgeBus, modBus);
         ShipShadows.bootstrap(forgeBus);
         net.camacraft.camafy.client.render.ShipFireRender.bootstrap(forgeBus);
+        net.camacraft.camafy.client.vs.instancing.InstancedShips.bootstrap(forgeBus);
         LiquidDrinkingClient.bootstrap(forgeBus);
         net.camacraft.camafy.client.liquid.FluidLogClient.init();
         forgeBus.addListener((TickEvent.RenderTickEvent event) -> {
