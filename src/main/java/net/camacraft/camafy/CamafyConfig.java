@@ -27,6 +27,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue REDSTONE_BRIDGE;
     private static final ForgeConfigSpec.DoubleValue REDSTONE_BRIDGE_HYSTERESIS;
     private static final ForgeConfigSpec.BooleanValue WEIGHTLESS_LIGHT_BLOCKS;
+    private static final ForgeConfigSpec.BooleanValue SHIPYARD_READS_DONT_LOAD;
     private static final ForgeConfigSpec.BooleanValue SHIPS_SMOTHER_FIRE;
     private static final ForgeConfigSpec.BooleanValue SHIPS_CATCH_FIRE;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING;
@@ -86,6 +87,15 @@ public final class CamafyConfig {
                         "such blocks have their mass worked out again once when they load. Off: Valkyrien Skies' own behaviour.",
                         "Takes effect at the next game start.")
                 .define("weightlessLightBlocks", true);
+        SHIPYARD_READS_DONT_LOAD = b.comment(
+                        "Valkyrien Skies 2.4.11's checks between the world and nearby ships (fire spreading to a ship, lava,",
+                        "explosions, ladders, mobs' paths) read the shipyard where a world position lands in a ship within a few",
+                        "blocks. Where that's a shipyard chunk that isn't loaded (none of the ship's blocks in it, or a ship VS has",
+                        "unloaded: past shipUnloadDistance, 196 blocks, while fire still ticks out to the simulation distance) each",
+                        "check loaded the chunk on the server thread and waited for it, and the chunk unloaded again: a fire",
+                        "burning beside such a ship stalled the server on every one of its ticks. On: such a read finds air",
+                        "without loading anything. Off: Valkyrien Skies' own behaviour.")
+                .define("shipyardReadsDontLoad", true);
         SHIPS_SMOTHER_FIRE = b.comment(
                         "Ships put out fire: a fire block whose cell a solid block of a ship covers (a hull set down on burning",
                         "ground, or sliding through a fire) goes out, as placing a block there would. Off: ships pass through fire.")
@@ -149,6 +159,11 @@ public final class CamafyConfig {
     /** {@code valkyrienSkies.redstoneBridge} (default true). @since 0.1.20 */
     public static boolean redstoneBridge() {
         return ConfigUtil.getOr(REDSTONE_BRIDGE, true);
+    }
+
+    /** {@code valkyrienSkies.shipyardReadsDontLoad} (default true). @since 0.1.29 */
+    public static boolean shipyardReadsDontLoad() {
+        return ConfigUtil.getOr(SHIPYARD_READS_DONT_LOAD, true);
     }
 
     /** {@code valkyrienSkies.weightlessLightBlocks} (default true). @since 0.1.26 */

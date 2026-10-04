@@ -12,6 +12,8 @@
     "vs.ClearedChunkHeightmapsMixin",
     "vs.PhysShipForceLedgerMixin",
     "vs.BlockStateInfoWeightlessMixin",
+    "vs.VsShipCheckCallbackMixin",
+    "vs.ServerChunkCacheShipyardMixin",
     "redstone.LevelShipRedstoneMixin",
     "liquid.LevelChunkFluidLogMixin",
     "liquid.ServerLevelFluidLogMixin",

@@ -23,6 +23,8 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.vs.ClearedChunkHeightmapsMixin",
             "net.camacraft.camafy.mixin.vs.PhysShipForceLedgerMixin",
             "net.camacraft.camafy.mixin.vs.BlockStateInfoWeightlessMixin",
+            "net.camacraft.camafy.mixin.vs.VsShipCheckCallbackMixin",
+            "net.camacraft.camafy.mixin.vs.ServerChunkCacheShipyardMixin",
             "net.camacraft.camafy.mixin.client.vs.ClientChunkCacheShipChunksMixin");
 
     /** Fluid-logging's mixins into Embeddium's chunk meshing: only with Embeddium installed. */
