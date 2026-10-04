@@ -14,6 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.PoweredRailBlock;
@@ -406,6 +407,175 @@ public class RedstoneBridgeGameTests {
                 .thenExecute(() -> report(scene, "done"))
                 .thenExecute(scene::close)
                 .thenSucceed();
+    }
+
+    // ---- the world working a ship (0.1.28: the owner's button beside a piston ship) ----------------
+
+    /** A world stone button on the floor beside a raft's piston: pressing it fires the piston, its release retracts it. */
+    @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void aWorldButtonWorksAPistonOnARaft(GameTestHelper helper) {
+        Scene scene = Scene.open(helper, 11);
+        if (scene == null) return;
+        BlockPos button = scene.base;
+        floorButton(scene.level, button);
+        Raft raft = scene.raft(Blocks.PISTON, 0);
+        if (raft == null) return;
+        buttonPressFiresTheRaftsPiston(helper, scene, raft, button, () -> raft.put(button.east()), "floor button beside");
+    }
+
+    /** A button on a world wall: the wall block it powers works a raft's piston touching the wall's other side. */
+    @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void aButtonOnAWorldWallWorksAPistonBehindIt(GameTestHelper helper) {
+        Scene scene = Scene.open(helper, 12);
+        if (scene == null) return;
+        BlockPos wall = scene.base;
+        scene.level.setBlock(wall, Blocks.STONE.defaultBlockState(), 3);
+        BlockPos button = wall.west();
+        scene.level.setBlock(button, Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACE, AttachFace.WALL)
+                .setValue(ButtonBlock.FACING, Direction.WEST), 3);
+        Raft raft = scene.raft(Blocks.PISTON, 0);
+        if (raft == null) return;
+        buttonPressFiresTheRaftsPiston(helper, scene, raft, button, () -> raft.put(wall.east()), "wall button, piston behind the wall at");
+    }
+
+    /**
+     * The owner's case as it happens in play: a free (unpinned) piston ship set down on the ground beside a world
+     * button, left to come to rest under Valkyrien Skies' physics, then the button pressed.
+     */
+    @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void aFreeShipRestingBesideAButtonHearsIt(GameTestHelper helper) {
+        Scene scene = Scene.open(helper, 13);
+        if (scene == null) return;
+        BlockPos button = scene.base;
+        floorButton(scene.level, button);
+        Raft raft = scene.raft(Blocks.PISTON, 0);
+        if (raft == null) return;
+        long[] since = {0};
+        helper.startSequence()
+                .thenWaitUntil(raft::demandReady)
+                .thenExecute(() -> {
+                    // just above its resting place, then let go: it settles on the ground under physics
+                    raft.putCentre(new Vector3d(button.getX() + 1.5, button.getY() + 0.55, button.getZ() + 0.5),
+                            new Quaterniond(raft.ship.getTransform().getShipToWorldRotation()));
+                    raft.ship.setStatic(false);
+                    since[0] = scene.level.getGameTime();
+                })
+                .thenWaitUntil(() -> helper.assertTrue(scene.level.getGameTime() - since[0] >= 60, "letting the ship come to rest"))
+                .thenExecute(() -> report(scene, "free piston ship at rest: " + raft.where()))
+                .thenExecute(() -> helper.assertFalse(extended(scene.level, raft.shipBlock), "the resting ship's piston fired before the button"))
+                .thenExecute(() -> press(scene.level, button))
+                .thenWaitUntil(() -> helper.assertTrue(extended(scene.level, raft.shipBlock), "the resting ship's piston didn't fire when "
+                        + "the world button beside it was pressed (" + raft.where() + ")"))
+                .thenExecute(() -> report(scene, "piston out on the free ship: " + raft.where()))
+                .thenWaitUntil(() -> helper.assertFalse(extended(scene.level, raft.shipBlock), "the free ship's piston stayed out after the "
+                        + "button let go"))
+                .thenExecute(() -> report(scene, "done"))
+                .thenExecute(scene::close)
+                .thenSucceed();
+    }
+
+    /** A raft's piston brought beside a world redstone block fires as it arrives, and retracts when the raft leaves. */
+    @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void aRaftBroughtBesideAPoweredBlockFiresItsPiston(GameTestHelper helper) {
+        Scene scene = Scene.open(helper, 14);
+        if (scene == null) return;
+        BlockPos source = scene.base;
+        scene.level.setBlock(source, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        Raft raft = scene.raft(Blocks.PISTON, 0);
+        if (raft == null) return;
+        long[] since = {0};
+        helper.startSequence()
+                .thenWaitUntil(raft::demandReady)
+                .thenExecute(() -> {
+                    raft.put(source.east(5));
+                    since[0] = scene.level.getGameTime();
+                })
+                .thenWaitUntil(() -> helper.assertTrue(scene.level.getGameTime() - since[0] >= 10, "letting the raft settle"))
+                .thenExecute(() -> helper.assertFalse(extended(scene.level, raft.shipBlock), "the piston fired 5 blocks from the redstone block"))
+                .thenExecute(() -> raft.put(source.east()))
+                .thenWaitUntil(() -> helper.assertTrue(extended(scene.level, raft.shipBlock), "the raft's piston didn't fire when brought "
+                        + "beside the world's redstone block (" + raft.where() + ")"))
+                .thenExecute(() -> raft.put(source.east(6)))
+                .thenWaitUntil(() -> helper.assertFalse(extended(scene.level, raft.shipBlock), "the piston stayed out after the raft left"))
+                .thenExecute(() -> report(scene, "done"))
+                .thenExecute(scene::close)
+                .thenSucceed();
+    }
+
+    /** A world lever beside a raft's lamp switches it on and off. */
+    @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void aWorldLeverSwitchesALampOnARaft(GameTestHelper helper) {
+        Scene scene = Scene.open(helper, 15);
+        if (scene == null) return;
+        BlockPos lever = scene.base;
+        scene.level.setBlock(lever, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR)
+                .setValue(LeverBlock.FACING, Direction.NORTH), 3);
+        Raft raft = scene.raft(Blocks.REDSTONE_LAMP, 0);
+        if (raft == null) return;
+        long[] since = {0};
+        helper.startSequence()
+                .thenWaitUntil(raft::demandReady)
+                .thenExecute(() -> {
+                    raft.put(lever.east());
+                    since[0] = scene.level.getGameTime();
+                })
+                .thenWaitUntil(() -> helper.assertTrue(scene.level.getGameTime() - since[0] >= 10, "letting the raft settle"))
+                .thenExecute(() -> helper.assertFalse(lit(scene.level, raft.shipBlock), "the raft's lamp is lit with the lever off"))
+                .thenExecute(() -> pull(scene.level, lever))
+                .thenWaitUntil(() -> helper.assertTrue(lit(scene.level, raft.shipBlock), "the raft's lamp didn't light when the world "
+                        + "lever beside it was switched on (" + raft.where() + ")"))
+                .thenExecute(() -> pull(scene.level, lever))
+                .thenWaitUntil(() -> helper.assertFalse(lit(scene.level, raft.shipBlock), "the raft's lamp stayed lit after the lever "
+                        + "was switched off"))
+                .thenExecute(() -> report(scene, "done"))
+                .thenExecute(scene::close)
+                .thenSucceed();
+    }
+
+    /** A raft turned 20 degrees: the world button in the cell its piston's side faces into still works it. */
+    @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void aTurnedRaftsPistonHearsAWorldButton(GameTestHelper helper) {
+        Scene scene = Scene.open(helper, 16);
+        if (scene == null) return;
+        BlockPos button = scene.base;
+        floorButton(scene.level, button);
+        Raft raft = scene.raft(Blocks.PISTON, 0);
+        if (raft == null) return;
+        Quaterniond turned = new Quaterniond().rotateY(Math.toRadians(20.0));
+        buttonPressFiresTheRaftsPiston(helper, scene, raft, button, () -> raft.put(button.east(), turned), "a raft turned 20 degrees beside");
+    }
+
+    /** Puts the raft beside the button, presses it: the raft's piston fires, then retracts when the button lets go. */
+    private static void buttonPressFiresTheRaftsPiston(GameTestHelper helper, Scene scene, Raft raft, BlockPos button, Runnable place,
+                                                      String what) {
+        long[] since = {0};
+        helper.startSequence()
+                .thenWaitUntil(raft::demandReady)
+                .thenExecute(() -> {
+                    place.run();
+                    since[0] = scene.level.getGameTime();
+                })
+                .thenWaitUntil(() -> helper.assertTrue(scene.level.getGameTime() - since[0] >= 10, "letting the raft settle"))
+                .thenExecute(() -> helper.assertFalse(extended(scene.level, raft.shipBlock), "the raft's piston fired before the button"))
+                .thenExecute(() -> press(scene.level, button))
+                .thenWaitUntil(() -> helper.assertTrue(extended(scene.level, raft.shipBlock), "the raft's piston didn't fire when the "
+                        + what + " it was pressed (" + raft.where() + ")"))
+                .thenExecute(() -> report(scene, "piston out: " + what + " " + raft.where()))
+                .thenWaitUntil(() -> helper.assertFalse(extended(scene.level, raft.shipBlock), "the raft's piston stayed out after the "
+                        + "button let go (" + what + ")"))
+                .thenExecute(() -> report(scene, "done"))
+                .thenExecute(scene::close)
+                .thenSucceed();
+    }
+
+    private static void floorButton(ServerLevel level, BlockPos pos) {
+        level.setBlock(pos, Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACE, AttachFace.FLOOR)
+                .setValue(ButtonBlock.FACING, Direction.NORTH), 3);
+    }
+
+    private static void press(ServerLevel level, BlockPos button) {
+        BlockState state = level.getBlockState(button);
+        if (state.getBlock() instanceof ButtonBlock block) block.press(state, level, button);
     }
 
     // ---- helpers ---------------------------------------------------------------------------------

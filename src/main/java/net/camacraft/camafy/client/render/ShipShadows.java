@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -32,6 +33,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import org.jetbrains.annotations.Nullable;
@@ -67,9 +69,13 @@ import java.util.List;
  *       regrouped along its new vertical axis.</li>
  *   <li><b>Blocks, not the box.</b> Only blocks that would cast a shadow count: not air, light
  *       blocks, barriers or anything invisible, nor see-through blocks (glass and panes, except
- *       tinted glass, iron bars, and {@code #camafy:ship_shadow_see_through}), so a ship wrapped in
- *       light blocks shades only its blocks' footprint, and a glass ship shades nothing. The block
- *       list is kept per ship and rebuilt only when its blocks change (at most every few ticks).</li>
+ *       tinted glass, iron bars, and {@code #camafy:ship_shadow_see_through}), nor blocks drawn
+ *       see-through (cut-out or translucent, with no solid layer: rails, torches, ladders, flowers, chains,
+ *       lanterns, doors, ice, slime; leaves still cast), nor those whose outline covers less than
+ *       {@link #MIN_FOOTPRINT} of the cell seen along the grouping axis (buttons, levers, a fence line;
+ *       since 0.1.28). So a ship wrapped in light blocks shades only its blocks' footprint, a button beside a
+ *       group doesn't widen it, and a glass ship shades nothing. The block list is kept per ship and
+ *       rebuilt only when its blocks change (at most every few ticks).</li>
  *   <li><b>Resting on the ground.</b> The ground under each column is searched from a block above
  *       the hull's lowest point, so a hull resting on the ground, touching it with one end, or sunk
  *       a little into it is shaded at full strength like an entity standing on the ground.</li>
@@ -253,23 +259,112 @@ public final class ShipShadows {
     }
 
     /**
-     * Whether a block of a ship casts a shadow: anything drawn and solid enough to see, but not
-     * air, light blocks, barriers and other invisible blocks, nor see-through ones (glass and glass
-     * panes and iron bars, tinted glass excepted, and {@link #SEE_THROUGH}).
+     * Whether a block of a ship casts a shadow while the ship stands upright (seen along its Y axis):
+     * {@link #castsShadow(BlockState, int) castsShadow(state, 1)}.
      *
      * @since 0.1.19
      */
     public static boolean castsShadow(BlockState state) {
-        if (state.isAir() || state.getRenderShape() == RenderShape.INVISIBLE) return false;
+        return (castMask(state) & 2) != 0;
+    }
+
+    /**
+     * Whether a block of a ship casts a shadow seen along ship axis {@code axis} (0 X, 1 Y, 2 Z: the one
+     * nearest world vertical). Not air, light blocks, barriers or other invisible blocks; not see-through
+     * ones (glass, panes and iron bars, tinted glass excepted, and {@link #SEE_THROUGH}); not blocks drawn
+     * see-through (no solid layer: only cut-out pixels, as rails, torches, ladders, flowers, chains, lanterns,
+     * doors and cobwebs are drawn, leaves excepted; or translucent, as ice, slime and honey); and only when
+     * the block's outline covers at least {@link #MIN_FOOTPRINT} of the cell seen along that axis (buttons,
+     * levers, a straight fence and a post don't; slabs, stairs, carpets, plates, chests, beds and walls do).
+     * Worked out once per block state.
+     *
+     * @since 0.1.28
+     */
+    public static boolean castsShadow(BlockState state, int axis) {
+        return (castMask(state) & (1 << axis)) != 0;
+    }
+
+    /** Share of a cell a block's outline must cover, seen along the shadow's axis, for the block to cast. */
+    public static final double MIN_FOOTPRINT = 0.3;
+    /** Per block state: bit {@code a} set when it casts seen along ship axis {@code a}. */
+    private static final java.util.Map<BlockState, Byte> CAST_MASKS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static int castMask(BlockState state) {
+        Byte cached = CAST_MASKS.get(state);
+        if (cached != null) return cached;
+        int mask = computeCastMask(state);
+        CAST_MASKS.put(state, (byte) mask);
+        return mask;
+    }
+
+    private static int computeCastMask(BlockState state) {
+        if (state.isAir() || state.getRenderShape() == RenderShape.INVISIBLE) return 0;
         Block block = state.getBlock();
-        if (block instanceof TintedGlassBlock) return true;
-        if (block instanceof AbstractGlassBlock || block instanceof IronBarsBlock) return false;
-        if (state.is(SEE_THROUGH)) return false;
-        try {
-            return !state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty();
-        } catch (RuntimeException e) {
-            return true; // a block whose shape needs a real world: count it
+        if (!(block instanceof TintedGlassBlock)) {
+            if (block instanceof AbstractGlassBlock || block instanceof IronBarsBlock) return 0;
+            if (state.is(SEE_THROUGH)) return 0;
+            if (drawnSeeThrough(state)) return 0;
         }
+        VoxelShape shape;
+        try {
+            shape = state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+        } catch (RuntimeException e) {
+            return 7; // a block whose shape needs a real world: count it
+        }
+        if (shape.isEmpty()) return 0;
+        // the outline seen along each axis, in sixteenths: which of the 16x16 squares any of its boxes covers
+        boolean[] seenX = new boolean[256], seenY = new boolean[256], seenZ = new boolean[256];
+        for (AABB box : shape.toAabbs()) {
+            int x0 = sixteenthFrom(box.minX), x1 = sixteenthTo(box.maxX);
+            int y0 = sixteenthFrom(box.minY), y1 = sixteenthTo(box.maxY);
+            int z0 = sixteenthFrom(box.minZ), z1 = sixteenthTo(box.maxZ);
+            for (int a = y0; a < y1; a++) for (int b = z0; b < z1; b++) seenX[a * 16 + b] = true;
+            for (int a = x0; a < x1; a++) for (int b = z0; b < z1; b++) seenY[a * 16 + b] = true;
+            for (int a = x0; a < x1; a++) for (int b = y0; b < y1; b++) seenZ[a * 16 + b] = true;
+        }
+        int mask = 0;
+        if (covered(seenX) >= MIN_FOOTPRINT) mask |= 1;
+        if (covered(seenY) >= MIN_FOOTPRINT) mask |= 2;
+        if (covered(seenZ) >= MIN_FOOTPRINT) mask |= 4;
+        return mask;
+    }
+
+    /**
+     * Whether the block is drawn see-through: with no solid layer, only cut-out pixels (rails, torches,
+     * ladders, flowers, chains, lanterns, doors, cobwebs; leaves excepted, which shade like a solid) or
+     * translucent ones (ice, slime, honey). Its model's render types, as the chunk renderer draws it.
+     */
+    private static boolean drawnSeeThrough(BlockState state) {
+        try {
+            net.minecraftforge.client.ChunkRenderTypeSet types = Minecraft.getInstance().getBlockRenderer().getBlockModel(state)
+                    .getRenderTypes(state, net.minecraft.util.RandomSource.create(42L), net.minecraftforge.client.model.data.ModelData.EMPTY);
+            if (types.contains(net.minecraft.client.renderer.RenderType.solid())) return false;
+            if (types.contains(net.minecraft.client.renderer.RenderType.translucent())) return true;
+            boolean cutout = types.contains(net.minecraft.client.renderer.RenderType.cutout())
+                    || types.contains(net.minecraft.client.renderer.RenderType.cutoutMipped());
+            return cutout && !state.is(BlockTags.LEAVES);
+        } catch (RuntimeException e) {
+            return false; // no model to ask (models not loaded yet): count the block
+        }
+    }
+
+    /** Forgets every block's casting (the level changed: a resource reload may have changed how blocks are drawn). */
+    private static void forgetCastMasks() {
+        CAST_MASKS.clear();
+    }
+
+    private static int sixteenthFrom(double v) {
+        return Mth.clamp(Mth.floor(v * 16.0 + 1.0E-6), 0, 16);
+    }
+
+    private static int sixteenthTo(double v) {
+        return Mth.clamp(Mth.ceil(v * 16.0 - 1.0E-6), 0, 16);
+    }
+
+    private static double covered(boolean[] squares) {
+        int n = 0;
+        for (boolean s : squares) if (s) n++;
+        return n / 256.0;
     }
 
     private static void onRenderStage(RenderLevelStageEvent event) {
@@ -285,6 +380,7 @@ public final class ShipShadows {
         if (level != shapesLevel) {
             SHAPES.clear();
             GROUND.clear();
+            forgetCastMasks();
             shapesLevel = level;
         }
         if (level == null || !CamafyClientConfig.shipShadows() || !Ships.available()) return;
@@ -622,26 +718,34 @@ public final class ShipShadows {
      */
     private static void build(Shape shape, ShipRef ship, long now) {
         LongArrayList blocks = new LongArrayList();
-        ship.forEachBlock(ShipShadows::castsShadow, (pos, state) -> blocks.add(pos.asLong()));
+        it.unimi.dsi.fastutil.bytes.ByteArrayList masks = new it.unimi.dsi.fastutil.bytes.ByteArrayList();
+        ship.forEachBlock(state -> castMask(state) != 0, (pos, state) -> {
+            blocks.add(pos.asLong());
+            masks.add((byte) castMask(state));
+        });
         int size = 1;
         int shift = 0;
-        LongOpenHashSet cells = null;
+        // each cell keeps the axes it casts along (a binned cell: any of its blocks')
+        it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap cells = null;
         if (blocks.size() > MAX_CELLS_PER_SHIP) {
             for (shift = 1; shift <= 6; shift++) {
-                cells = new LongOpenHashSet();
+                cells = new it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap();
                 for (int i = 0; i < blocks.size(); i++) {
                     long p = blocks.getLong(i);
-                    cells.add(BlockPos.asLong(BlockPos.getX(p) >> shift, BlockPos.getY(p) >> shift, BlockPos.getZ(p) >> shift));
+                    long key = BlockPos.asLong(BlockPos.getX(p) >> shift, BlockPos.getY(p) >> shift, BlockPos.getZ(p) >> shift);
+                    cells.put(key, (byte) (cells.get(key) | masks.getByte(i)));
                 }
                 size = 1 << shift;
                 if (cells.size() <= MAX_CELLS_PER_SHIP) break;
             }
         }
         if (cells == null) {
-            cells = new LongOpenHashSet(blocks.size());
-            for (int k = 0; k < blocks.size(); k++) cells.add(blocks.getLong(k));
+            cells = new it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap(blocks.size());
+            for (int k = 0; k < blocks.size(); k++) cells.put(blocks.getLong(k), (byte) (cells.get(blocks.getLong(k)) | masks.getByte(k)));
         }
-        shape.raw = cells.toLongArray();
+        shape.raw = cells.keySet().toLongArray();
+        shape.rawMask = new byte[shape.raw.length];
+        for (int k = 0; k < shape.raw.length; k++) shape.rawMask[k] = cells.get(shape.raw[k]);
         shape.size = size;
         group(shape);
         shape.dirty = false;
@@ -656,9 +760,18 @@ public final class ShipShadows {
      * together. Cheap enough to redo when the ship turns onto another face (a few thousand cells at most).
      */
     private static void group(Shape shape) {
-        long[] list = shape.raw;
-        int n = list.length;
         int axis = shape.axis;
+        // only the cells that cast seen along this axis (a slab on its side still does, a fence line doesn't)
+        int bit = 1 << axis;
+        long[] all = shape.raw;
+        byte[] allMask = shape.rawMask;
+        int n = 0;
+        for (int i = 0; i < all.length; i++) if (allMask.length <= i || (allMask[i] & bit) != 0) n++;
+        long[] list = n == all.length ? all : new long[n];
+        if (list != all) {
+            int k = 0;
+            for (int i = 0; i < all.length; i++) if ((allMask[i] & bit) != 0) list[k++] = all[i];
+        }
         Long2IntOpenHashMap columnIndex = new Long2IntOpenHashMap();
         columnIndex.defaultReturnValue(-1);
         int[] cellColumn = new int[n];
@@ -777,6 +890,8 @@ public final class ShipShadows {
         long builtAt;
         /** Its shadow-casting cells as packed block positions (in cells of {@link #size} blocks). */
         long[] raw = new long[0];
+        /** For each of {@link #raw}: the ship axes it casts along (bit 0 X, 1 Y, 2 Z). */
+        byte[] rawMask = new byte[0];
         /** The ship axis its cells are grouped along: 0 X, 1 Y, 2 Z. */
         int axis = 1;
         /** The grouped cells' centres in ship space, part by part. */

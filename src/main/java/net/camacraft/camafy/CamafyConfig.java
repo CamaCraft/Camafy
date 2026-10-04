@@ -27,6 +27,8 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue REDSTONE_BRIDGE;
     private static final ForgeConfigSpec.DoubleValue REDSTONE_BRIDGE_HYSTERESIS;
     private static final ForgeConfigSpec.BooleanValue WEIGHTLESS_LIGHT_BLOCKS;
+    private static final ForgeConfigSpec.BooleanValue SHIPS_SMOTHER_FIRE;
+    private static final ForgeConfigSpec.BooleanValue SHIPS_CATCH_FIRE;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING_WITHOUT_THIRST;
     private static final ForgeConfigSpec.IntValue HAND_DRINKING_COOLDOWN;
@@ -84,6 +86,16 @@ public final class CamafyConfig {
                         "such blocks have their mass worked out again once when they load. Off: Valkyrien Skies' own behaviour.",
                         "Takes effect at the next game start.")
                 .define("weightlessLightBlocks", true);
+        SHIPS_SMOTHER_FIRE = b.comment(
+                        "Ships put out fire: a fire block whose cell a solid block of a ship covers (a hull set down on burning",
+                        "ground, or sliding through a fire) goes out, as placing a block there would. Off: ships pass through fire.")
+                .define("shipsSmotherFire", true);
+        SHIPS_CATCH_FIRE = b.comment(
+                        "Experimental. Ships catch fire like entities: a ship whose flammable blocks (wood, wool...) touch fire or lava",
+                        "burns for 8 seconds (15 after lava) after it last touched it, drawn with the entity flames, and while it",
+                        "burns sets its own flammable blocks on real fire (with doFireTick on). It goes out mostly under water or in",
+                        "the rain. Stone, metal and obsidian ships never catch. Off: ships never catch fire.")
+                .define("shipsCatchFire", true);
         b.pop();
         b.comment("Thirst Was Taken").push("thirst");
         HAND_DRINKING = b.comment(
@@ -142,6 +154,16 @@ public final class CamafyConfig {
     /** {@code valkyrienSkies.weightlessLightBlocks} (default true). @since 0.1.26 */
     public static boolean weightlessLightBlocks() {
         return ConfigUtil.getOr(WEIGHTLESS_LIGHT_BLOCKS, true);
+    }
+
+    /** {@code valkyrienSkies.shipsSmotherFire} (default true). @since 0.1.28 */
+    public static boolean shipsSmotherFire() {
+        return ConfigUtil.getOr(SHIPS_SMOTHER_FIRE, true);
+    }
+
+    /** {@code valkyrienSkies.shipsCatchFire} (default true). @since 0.1.28 */
+    public static boolean shipsCatchFire() {
+        return ConfigUtil.getOr(SHIPS_CATCH_FIRE, true);
     }
 
     /** {@code valkyrienSkies.redstoneBridgeHysteresis} (default 0.2 blocks). @since 0.1.20 */

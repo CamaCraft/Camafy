@@ -38,6 +38,18 @@ public final class CamafyVs {
         MinecraftForge.EVENT_BUS.addListener(ShipRedstone::onNeighborNotify);
         MinecraftForge.EVENT_BUS.addListener(ShipRedstone::onLevelUnload);
         MinecraftForge.EVENT_BUS.addListener(ShipRedstone::onServerStopped);
+        // Ships and fire (valkyrienSkies.shipsSmotherFire / shipsCatchFire): each level's ships looked at every few ticks,
+        // the burning ones sent to the players on camafy:shipfire.
+        ShipFireNet.register();
+        MinecraftForge.EVENT_BUS.addListener(ShipFire::onLevelTick);
+        MinecraftForge.EVENT_BUS.addListener(ShipFire::onLevelUnload);
+        MinecraftForge.EVENT_BUS.addListener(ShipFire::onServerStopped);
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent e) -> {
+            if (e.getEntity() instanceof net.minecraft.server.level.ServerPlayer p) ShipFire.onPlayerChangedLevel(p);
+        });
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent e) -> {
+            if (e.getEntity() instanceof net.minecraft.server.level.ServerPlayer p) ShipFire.onPlayerChangedLevel(p);
+        });
         // Ad Astra's gravity for ships: VS reads its dimension table while the levels are built,
         // just after ServerAboutToStart. LOWEST, so an entry any other mod adds then is kept.
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, ShipGravitySync::onServerAboutToStart);
