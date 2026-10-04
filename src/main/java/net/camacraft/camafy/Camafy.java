@@ -35,6 +35,7 @@ public final class Camafy {
         CamafyWeather.init(context);
         LiquidDrinks.init();
         net.camacraft.camafy.liquid.logging.FluidLogging.init();
+        net.camacraft.camafy.liquid.coating.Coatings.init(); // liquids.coatings: bodies stay covered in the liquid they were in
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();
     }

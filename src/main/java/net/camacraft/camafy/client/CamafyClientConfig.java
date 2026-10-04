@@ -78,8 +78,8 @@ public final class CamafyClientConfig {
                         "EXPERIMENTAL. Valkyrien Skies ships made of exactly the same blocks are drawn as instances of one",
                         "Flywheel model (one draw for all of them) instead of each ship's own chunk meshes. Needs Flywheel 1.0",
                         "with its backend on (not under a shader pack), Embeddium and Valkyrien Skies 2.4.11; anything else, or",
-                        "an error, and ships draw as Valkyrien Skies draws them. Such ships are lit by the world around them",
-                        "(not by the shipyard) plus their own light sources; block entities draw as before; a ship whose blocks",
+                        "an error, and ships draw as Valkyrien Skies draws them. Such ships are lit as Valkyrien Skies lights",
+                        "them, each by its own light in the shipyard; block entities draw as before; a ship whose blocks",
                         "change goes back to Valkyrien Skies' drawing at once and is looked at again a second later.",
                         "Applies at once, no restart.")
                 .define("instancedShips", true);

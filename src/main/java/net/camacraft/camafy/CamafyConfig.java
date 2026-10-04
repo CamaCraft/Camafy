@@ -33,6 +33,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue SHIPYARD_CHUNKS_WITHOUT_HALO;
     private static final ForgeConfigSpec.BooleanValue SHIPS_SMOTHER_FIRE;
     private static final ForgeConfigSpec.BooleanValue SHIPS_CATCH_FIRE;
+    private static final ForgeConfigSpec.BooleanValue LIQUID_COATINGS;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING_WITHOUT_THIRST;
     private static final ForgeConfigSpec.IntValue HAND_DRINKING_COOLDOWN;
@@ -148,6 +149,14 @@ public final class CamafyConfig {
                         "up: vanilla never lava-logs either) and liquids their mod keeps out stay out. Off: no new block takes",
                         "another liquid (blocks already holding one keep it).")
                 .define("fluidLogging", true);
+        LIQUID_COATINGS = b.comment(
+                        "Coats: a living thing (or a Valkyrien Skies ship) that has been in a liquid stays covered in it for a",
+                        "while, the liquid's own short status effect. A fuel's coat catches from any flame near it and burns",
+                        "longer, water (and rain) leaves it wet: its fire goes out and it doesn't catch until it has dried; other",
+                        "coats hold an effect. Which liquids coat and how is up to the mod that adds them (Flow Fun!). A coat grows",
+                        "with how deep and how long the body was in, runs down afterwards and is washed off by another liquid.",
+                        "Off: nothing is coated (coats there are go at once).")
+                .define("coatings", true);
         b.pop();
         b.comment("C2ME (Concurrent Chunk Management Engine)").push("c2me");
         C2ME_STORAGE_THREADS_ALWAYS_WAKE = b.comment(
@@ -221,6 +230,11 @@ public final class CamafyConfig {
     /** {@code valkyrienSkies.shipsSmotherFire} (default true). @since 0.1.28 */
     public static boolean shipsSmotherFire() {
         return ConfigUtil.getOr(SHIPS_SMOTHER_FIRE, true);
+    }
+
+    /** {@code liquids.coatings} (default true). @since 0.1.33 */
+    public static boolean liquidCoatings() {
+        return ConfigUtil.getOr(LIQUID_COATINGS, true);
     }
 
     /** {@code valkyrienSkies.shipsCatchFire} (default true). @since 0.1.28 */

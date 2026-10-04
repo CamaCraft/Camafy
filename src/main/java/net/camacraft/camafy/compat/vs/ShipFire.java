@@ -1,12 +1,13 @@
 package net.camacraft.camafy.compat.vs;
 
-import it.unimi.dsi.fastutil.longs.Long2IntMap;
-import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.camacraft.camafy.CamafyConfig;
 import net.camacraft.camafy.data.SavedDataUtil;
+import net.camacraft.camafy.liquid.coating.Coating;
+import net.camacraft.camafy.liquid.coating.Coatings;
 import net.camacraft.camafy.minigame.MatchPolicies;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,8 +16,12 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
@@ -33,8 +38,10 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -49,21 +56,30 @@ import java.util.Map;
  *
  * <p><b>Ships catch fire</b> ({@code valkyrienSkies.shipsCatchFire}, experimental), like an entity: a ship
  * whose flammable blocks (vanilla's flammability: planks, logs, wool and the rest burn; stone, metal and obsidian
- * don't) touch a world fire block or lava catches fire, for 8 seconds after it last touched fire or 15 after
- * lava (an entity's), drawn with the entity flames over its burning part (Camafy's client half). While it burns,
- * every half second it tries to set its own flammable blocks on real fire (a fire block in an empty cell beside
- * one, more tries the bigger the burning part, each as likely as the block is flammable), and vanilla's fire
- * rules take it from there, as long as {@code doFireTick} is on. It goes out when its time runs out, when it is
- * mostly under water (half its solid blocks or more in water; the real fire blocks on it whose cell is under water
- * go out too), and in the rain (as a burning entity does). A minigame that protects a block keeps fire out of it
- * and in it ({@link MatchPolicies#mayAlter}).
+ * don't) touch a world fire block or lava catches fire. It doesn't catch at a touch: the contact has to last, about
+ * a second for planks in fire (500 ticks over the block's burn and ignite odds, between a quarter second and two),
+ * a quarter of that in lava, three times as long for a ship that is wet ({@link Coatings#ofShip}: afloat, rained on)
+ * and no time at all for one carrying a fuel's coat, which also burns on blocks that don't (its coat burns, hotter
+ * and longer). The fire starts where the ship touched and spreads over it from there: a burning part round each
+ * such place, growing by the block's ignite odds (planks three quarters of a block a second, wool two blocks),
+ * with the entity flames drawn on that part (Camafy's client half) and the rest of the ship still whole.
+ * It burns for 8 seconds after it last touched fire or 15 after lava (an entity's). While it burns, every half
+ * second it tries to set its own flammable blocks in the burning part on real fire (a fire block in an empty cell
+ * beside one, more tries the bigger the ship, each as likely as the block is flammable), and vanilla's fire rules
+ * take it from there, as long as {@code doFireTick} is on; and whatever lives and stands on or touches the burning
+ * part is set alight and hurt as by a fire block (not the fire-immune; fire resistance takes the damage). It goes
+ * out when its time runs out, when it is mostly under water (half its solid blocks or more in water; the real fire
+ * blocks on it whose cell is under water go out too), in the rain (as a burning entity does), and when something
+ * takes its fire time away ({@link #reduceFireTicks}: Full Stop's wind of its own speed). A minigame that protects
+ * a block keeps fire out of it and in it ({@link MatchPolicies#mayAlter}); the burn itself is the world's, like a
+ * fire block's, and asks nobody.
  *
  * <p>Server side, each level's ships looked at every {@value #EVERY} ticks. A ship that isn't burning and has no
  * fire or lava in the world sections round its box (their palettes only) costs nothing more; otherwise its blocks
  * are listed once every {@value #HULL_TICKS} ticks (its solid blocks, and of those and of its flammable blocks the
  * ones on its surface, the only ones that can cover or touch anything; at most {@value #MAX_CELLS} of each, sampled
- * evenly beyond that). Burning ships are saved with the level and sent to the players in it on Camafy's
- * {@code camafy:shipfire} channel ({@link ShipFireNet}).
+ * evenly beyond that). Burning ships are saved with the level, burning parts and all, and sent to the players in
+ * it on Camafy's {@code camafy:shipfire} channel ({@link ShipFireNet}).
  *
  * @since 0.1.28
  */
@@ -78,6 +94,12 @@ public final class ShipFire {
     static final int FIRE_TICKS = 160, LAVA_TICKS = 300;
     /** A ship's scale below which it covers too little of a cell to smother its fire. */
     static final double SMOTHER_MIN_SCALE = 0.75;
+    /** Burning parts kept per ship at most, and the radius (blocks) a new one starts with. */
+    static final int MAX_SEEDS = 8;
+    static final float SEED_RADIUS = 0.75F;
+    /** A fuel-coated ship's fire: this many times the growth and the spread tries, and this many fire ticks more per point of the coat's flammability. */
+    static final float COAT_BOOST = 3.0F;
+    static final int COAT_TICKS_PER_FLAMMABILITY = 4;
 
     private static final byte SOLID = 1, FLAMMABLE = 2;
     private static final Map<BlockState, Byte> FLAGS = new IdentityHashMap<>();
@@ -85,7 +107,7 @@ public final class ShipFire {
     private static final Map<ServerLevel, LongOpenHashSet> SENT = new HashMap<>();
 
     /** How many fire blocks ships smothered, and set on ships, this server run (for the harness and the log). */
-    private static long smothered, spread;
+    private static long smothered, spread, burned, caught;
 
     private ShipFire() {}
 
@@ -93,28 +115,93 @@ public final class ShipFire {
 
     /** Whether the ship is on fire (server: its fire ticks; see the client half for clients). */
     public static boolean burning(ServerLevel level, long shipId) {
-        return data(level).ticks.get(shipId) > 0;
+        Fire f = data(level).fires.get(shipId);
+        return f != null && f.ticks > 0;
     }
 
     /** The ship's remaining fire ticks (0 when not burning). */
     public static int fireTicks(ServerLevel level, long shipId) {
-        return Math.max(0, data(level).ticks.get(shipId));
+        Fire f = data(level).fires.get(shipId);
+        return f == null ? 0 : Math.max(0, f.ticks);
     }
 
-    /** Sets a ship on fire for at least {@code ticks} (as touching fire would), when catching fire is switched on. */
+    /**
+     * Sets the whole ship on fire at once for at least {@code ticks}, when catching fire is switched on (a command,
+     * a test; touching fire catches where it touched and spreads: {@link #ignite(ServerLevel, long, int, BlockPos)}).
+     */
     public static void ignite(ServerLevel level, long shipId, int ticks) {
+        ignite(level, shipId, ticks, null);
+    }
+
+    /**
+     * Sets a ship on fire for at least {@code ticks}, starting at one of its blocks ({@code shipyardAt}, from where
+     * the fire spreads over it) or, with {@code null}, all of it at once. Only when catching fire is switched on.
+     *
+     * @since 0.1.33
+     */
+    public static void ignite(ServerLevel level, long shipId, int ticks, @Nullable BlockPos shipyardAt) {
         if (!CamafyConfig.shipsCatchFire() || ticks <= 0) return;
         Data d = data(level);
-        if (d.ticks.get(shipId) < ticks) {
-            d.ticks.put(shipId, ticks);
-            d.setDirty();
-        }
+        Fire f = d.fires.computeIfAbsent(shipId, k -> new Fire());
+        if (f.ticks < ticks) f.ticks = ticks;
+        if (shipyardAt == null) f.whole = true;
+        else addSeed(f, shipyardAt.asLong(), growth(level.getBlockState(shipyardAt)));
+        d.setDirty();
     }
 
     /** Puts a burning ship out. */
     public static void extinguish(ServerLevel level, long shipId) {
         Data d = data(level);
-        if (d.ticks.remove(shipId) > 0) d.setDirty();
+        if (d.fires.remove(shipId) != null) d.setDirty();
+    }
+
+    /**
+     * Takes {@code ticks} off a burning ship's remaining fire time (wind, a splash): at 0 it is out, with vanilla's
+     * extinguish sound. Returns what is left; 0 and nothing done for a ship that isn't burning.
+     *
+     * @since 0.1.33
+     */
+    public static int reduceFireTicks(ServerLevel level, long shipId, int ticks) {
+        Data d = data(level);
+        Fire f = d.fires.get(shipId);
+        if (f == null || f.ticks <= 0) return 0;
+        if (ticks <= 0) return f.ticks;
+        f.ticks -= ticks;
+        d.setDirty();
+        if (f.ticks > 0) return f.ticks;
+        d.fires.remove(shipId);
+        ShipRef ref = Ships.byId(level, shipId);
+        if (ref != null && ref.position() != null) {
+            level.levelEvent(null, LevelEvent.SOUND_EXTINGUISH_FIRE, BlockPos.containing(ref.position()), 0);
+        }
+        return 0;
+    }
+
+    /**
+     * Sets a burning ship's remaining fire time outright (0 or less: out, silently). Nothing happens for a ship
+     * that isn't burning: {@link #ignite} sets one alight.
+     *
+     * @since 0.1.33
+     */
+    public static void setFireTicks(ServerLevel level, long shipId, int ticks) {
+        Data d = data(level);
+        Fire f = d.fires.get(shipId);
+        if (f == null || f.ticks <= 0) return;
+        if (ticks <= 0) d.fires.remove(shipId);
+        else f.ticks = ticks;
+        d.setDirty();
+    }
+
+    /**
+     * How much of a burning ship burns, 0..1: the share of its flammable surface blocks inside its burning parts
+     * (1 once the fire has spread all over it; 0 for a ship that isn't burning). Worked out each time the ship is
+     * looked at.
+     *
+     * @since 0.1.33
+     */
+    public static float burningShare(ServerLevel level, long shipId) {
+        Fire f = data(level).fires.get(shipId);
+        return f == null || f.ticks <= 0 ? 0.0F : f.share;
     }
 
     /** Fire blocks smothered by ships this server run. */
@@ -127,6 +214,41 @@ public final class ShipFire {
         return spread;
     }
 
+    /** Times a burning ship set alight or hurt something on it this server run. */
+    public static long burnedCount() {
+        return burned;
+    }
+
+    /** Times a ship caught fire from a touch this server run. */
+    public static long caughtCount() {
+        return caught;
+    }
+
+    /**
+     * A burning ship's burning parts for a test: each one's block (shipyard), radius and growth a tick, flattened
+     * as {@code x, y, z, radius, rate}; empty for a ship that isn't burning or burns all over.
+     */
+    public static double[] burningParts(ServerLevel level, long shipId) {
+        Fire f = data(level).fires.get(shipId);
+        if (f == null || f.ticks <= 0) return new double[0];
+        double[] out = new double[5 * f.seeds.size()];
+        for (int i = 0; i < f.seeds.size(); i++) {
+            Seed seed = f.seeds.get(i);
+            out[5 * i] = BlockPos.getX(seed.block);
+            out[5 * i + 1] = BlockPos.getY(seed.block);
+            out[5 * i + 2] = BlockPos.getZ(seed.block);
+            out[5 * i + 3] = seed.radius;
+            out[5 * i + 4] = seed.rate;
+        }
+        return out;
+    }
+
+    /** Ticks of unbroken contact with fire a ship that hasn't caught yet has had (0 for any other). */
+    public static int contactTicks(ServerLevel level, long shipId) {
+        Fire f = data(level).fires.get(shipId);
+        return f == null || f.ticks > 0 ? 0 : f.contact;
+    }
+
     // ---- the tick -------------------------------------------------------------------------------
 
     static void onLevelTick(TickEvent.LevelTickEvent event) {
@@ -135,8 +257,8 @@ public final class ShipFire {
         long now = level.getGameTime();
         if (now % EVERY != 0) return;
         Data data = data(level);
-        if (!fire && !data.ticks.isEmpty()) {
-            data.ticks.clear();
+        if (!fire && !data.fires.isEmpty()) {
+            data.fires.clear();
             data.setDirty();
         }
         if (!smother && !fire) {
@@ -161,11 +283,15 @@ public final class ShipFire {
     private static void tickShip(ServerLevel level, ShipRef ref, Long2ObjectOpenHashMap<Hull> hulls, Data data,
                                  long now, boolean smother, boolean fire) {
         long id = ref.id();
-        int ticks = data.ticks.get(id);
+        Fire f = data.fires.get(id);
         // nothing to do for a ship that isn't burning and has no fire or lava anywhere near it (a palette check of the
         // world sections round its box): its blocks aren't even listed
         boolean near = fireOrLavaNear(level, ref);
-        if (!near && ticks <= 0) {
+        if (!near && (f == null || f.ticks <= 0)) {
+            if (f != null) {
+                data.fires.remove(id); // it was catching and left the fire in time
+                data.setDirty();
+            }
             if (now % 20 == 0) douseOwnFire(level, ref);
             return;
         }
@@ -180,46 +306,169 @@ public final class ShipFire {
         double scale = ref.scale();
         boolean changed = false;
 
-        // catching: a flammable block's cube (its corners, a little in) in a fire block's cell or in lava
-        if (fire && near && !hull.flammable.isEmpty()) {
-            int touch = touching(level, hull, toWorld, scale);
-            int want = touch == 2 ? LAVA_TICKS : touch == 1 ? FIRE_TICKS : 0;
-            if (want > ticks) {
-                ticks = want;
+        // catching: a block's cube (its corners, a little in) in a fire block's cell or in lava, for long enough
+        if (fire && near) {
+            Coating coat = Coatings.ofShip(level, id).orElse(null);
+            boolean fuel = coat != null && coat.flammable();
+            // a fuel's coat burns on any block; otherwise only the ship's flammable blocks can catch
+            LongArrayList cells = fuel || (f != null && f.coat) ? hull.surface : hull.flammable;
+            long[] where = new long[1];
+            int touch = cells.isEmpty() ? 0 : touching(level, cells, toWorld, where);
+            if (touch != 0) {
+                if (f == null) {
+                    f = new Fire();
+                    data.fires.put(id, f);
+                }
+                f.lastContact = now;
+                int want = touch == 2 ? LAVA_TICKS : FIRE_TICKS;
+                BlockState at = level.getBlockState(BlockPos.of(where[0]));
+                if (f.ticks > 0) {
+                    // already burning: its time starts again, and the fire takes hold here too
+                    if (f.ticks < want) f.ticks = want;
+                    addSeed(f, where[0], growth(at) * f.boost);
+                } else {
+                    f.contact += EVERY;
+                    if (f.contact >= catchDelay(at, touch == 2, coat)) {
+                        f.contact = 0;
+                        f.ticks = want;
+                        if (fuel) {
+                            f.coat = true;
+                            f.boost = COAT_BOOST;
+                            f.ticks += coat.flammability() * COAT_TICKS_PER_FLAMMABILITY;
+                            Coatings.clearShip(level, id); // the coat is what burns now
+                        }
+                        addSeed(f, where[0], growth(at) * f.boost);
+                        Vector3d p = new Vector3d(BlockPos.getX(where[0]) + 0.5, BlockPos.getY(where[0]) + 0.5, BlockPos.getZ(where[0]) + 0.5);
+                        toWorld.transformPosition(p);
+                        level.playSound(null, p.x, p.y, p.z, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 1.0F,
+                                0.8F + level.getRandom().nextFloat() * 0.4F);
+                        caught++;
+                    }
+                }
+                changed = true;
+            } else if (f != null && f.ticks <= 0 && now - f.lastContact > 2L * EVERY) {
+                data.fires.remove(id); // it let go of the fire before it caught
+                f = null;
                 changed = true;
             }
         }
         // smothering: fire in a cell a solid block covers
         if (smother && near && scale >= SMOTHER_MIN_SCALE && !hull.surface.isEmpty()) smother(level, hull, toWorld, scale);
 
-        if (ticks > 0) {
-            ticks -= EVERY;
+        if (f != null && f.ticks > 0) {
+            f.ticks -= EVERY;
             changed = true;
-            if (ticks > 0 && (mostlyUnderWater(level, hull, toWorld) || inRain(level, ref))) {
-                ticks = 0;
+            for (Seed seed : f.seeds) seed.radius = Math.min(512.0F, seed.radius + seed.rate * EVERY);
+            if (f.ticks > 0 && (mostlyUnderWater(level, hull, toWorld) || inRain(level, ref))) {
+                f.ticks = 0;
                 level.levelEvent(null, LevelEvent.SOUND_EXTINGUISH_FIRE, BlockPos.containing(ref.position()), 0);
             }
-            if (ticks > 0 && now % (2L * EVERY) == 0 && level.getGameRules().getBoolean(GameRules.RULE_DOFIRETICK)) {
-                spread(level, hull, level.getRandom());
+            if (f.ticks > 0) {
+                LongArrayList burning = f.coat ? hull.surface : hull.flammable;
+                f.share = share(f, burning);
+                if (now % (2L * EVERY) == 0 && level.getGameRules().getBoolean(GameRules.RULE_DOFIRETICK)) {
+                    spread(level, hull, f, level.getRandom());
+                }
+                burnEntities(level, ref, f, burning, toWorld, scale);
+            } else {
+                data.fires.remove(id);
             }
         }
         // the ship's own fire blocks under water go out (burning or not: a ship sunk with fire on its deck)
         if (now % 20 == 0) douseOwnFire(level, ref);
-        if (changed) {
-            if (ticks > 0) data.ticks.put(id, ticks);
-            else data.ticks.remove(id);
-            data.setDirty();
+        if (changed) data.setDirty();
+    }
+
+    /**
+     * Ticks a block has to stay in fire before its ship catches: 500 over the block's burn and ignite odds (planks 20
+     * ticks, wool and leaves 6, logs 40 at most), a quarter of it in lava, three times as long on a wet ship, none
+     * for one that carries a fuel's coat.
+     */
+    static int catchDelay(BlockState at, boolean lava, @Nullable Coating coat) {
+        if (coat != null && coat.flammable()) return 0;
+        int odds = flammability(at) + igniteOdds(at);
+        int delay = odds <= 0 ? 40 : Mth.clamp(Math.round(500.0F / odds), 5, 40);
+        if (lava) delay = Math.max(EVERY, delay / 4);
+        if (coat != null && coat.wet()) delay *= 3;
+        return delay;
+    }
+
+    /** How fast a burning part grows from a block (blocks a tick): half a block a second, and its ignite odds over 20. */
+    static float growth(BlockState at) {
+        return (float) ((0.5 + igniteOdds(at) / 20.0) / 20.0);
+    }
+
+    /** A new burning part at a block, unless the block is in one already or the ship has {@link #MAX_SEEDS}. */
+    private static void addSeed(Fire f, long packed, float rate) {
+        if (f.whole) return;
+        for (Seed seed : f.seeds) {
+            if (seed.within(packed, 1.5F)) return;
+        }
+        if (f.seeds.size() >= MAX_SEEDS) return;
+        f.seeds.add(new Seed(packed, SEED_RADIUS, rate));
+    }
+
+    /** The share of {@code cells} inside the fire's burning parts. */
+    private static float share(Fire f, LongArrayList cells) {
+        if (f.whole) return 1.0F;
+        if (cells.isEmpty()) return 0.0F;
+        int in = 0;
+        for (int i = 0; i < cells.size(); i++) {
+            if (f.burns(cells.getLong(i))) in++;
+        }
+        return in / (float) cells.size();
+    }
+
+    /**
+     * Whatever lives and stands on or touches the ship's burning part is set alight and hurt, as by a fire block
+     * (vanilla's {@code BaseFireBlock.entityInside}: eight seconds of fire, one point of fire damage).
+     */
+    private static void burnEntities(ServerLevel level, ShipRef ref, Fire f, LongArrayList cells, Matrix4d toWorld, double scale) {
+        AABB box = ref.worldAabb();
+        if (box == null || cells.isEmpty()) return;
+        List<LivingEntity> near = level.getEntitiesOfClass(LivingEntity.class, box.inflate(0.75),
+                e -> e.isAlive() && !e.isSpectator());
+        if (near.isEmpty()) return;
+        Matrix4d toShip = ref.worldToShip(ShipRef.Pose.TICK);
+        if (toShip == null) return;
+        double reach = 0.5 * scale + 0.2; // from a burning block's centre to the body's box: on it, or against its side
+        Vector3d c = new Vector3d(), p = new Vector3d();
+        for (LivingEntity e : near) {
+            AABB body = e.getBoundingBox();
+            c.set((body.minX + body.maxX) * 0.5, (body.minY + body.maxY) * 0.5, (body.minZ + body.maxZ) * 0.5);
+            toShip.transformPosition(c);
+            // in the ship's frame the body is within this of its centre (its box's half diagonal) plus a block
+            double r = 0.5 * Math.sqrt(2.0 * body.getXsize() * body.getXsize() + body.getYsize() * body.getYsize()) / scale + 1.0;
+            boolean touched = false;
+            for (int i = 0; i < cells.size() && !touched; i++) {
+                long packed = cells.getLong(i);
+                double dx = BlockPos.getX(packed) + 0.5 - c.x, dy = BlockPos.getY(packed) + 0.5 - c.y, dz = BlockPos.getZ(packed) + 0.5 - c.z;
+                if (dx * dx + dy * dy + dz * dz > r * r || !f.burns(packed)) continue;
+                p.set(BlockPos.getX(packed) + 0.5, BlockPos.getY(packed) + 0.5, BlockPos.getZ(packed) + 0.5);
+                toWorld.transformPosition(p);
+                double ox = Math.max(0.0, Math.max(body.minX - p.x, p.x - body.maxX));
+                double oy = Math.max(0.0, Math.max(body.minY - p.y, p.y - body.maxY));
+                double oz = Math.max(0.0, Math.max(body.minZ - p.z, p.z - body.maxZ));
+                touched = ox * ox + oy * oy + oz * oz <= reach * reach;
+            }
+            if (!touched) continue;
+            if (!e.fireImmune()) {
+                e.setRemainingFireTicks(e.getRemainingFireTicks() + 1);
+                if (e.getRemainingFireTicks() < 8 * 20) e.setSecondsOnFire(8);
+            }
+            e.hurt(level.damageSources().inFire(), 1.0F);
+            burned++;
         }
     }
 
-    /** 0: touches nothing; 1: a fire block; 2: lava. */
-    private static int touching(ServerLevel level, Hull hull, Matrix4d toWorld, double scale) {
+    /** 0: touches nothing; 1: a fire block; 2: lava. {@code where[0]}: the ship block that touches it. */
+    private static int touching(ServerLevel level, LongArrayList cells, Matrix4d toWorld, long[] where) {
         Vector3d p = new Vector3d();
         BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
         double in = 0.45; // the cube's corners, a little in from its faces
         int found = 0;
-        for (int i = 0; i < hull.flammable.size(); i++) {
-            long packed = hull.flammable.getLong(i);
+        for (int i = 0; i < cells.size(); i++) {
+            long packed = cells.getLong(i);
             int x = BlockPos.getX(packed), y = BlockPos.getY(packed), z = BlockPos.getZ(packed);
             for (int corner = 0; corner < 8; corner++) {
                 p.set(x + 0.5 + ((corner & 1) == 0 ? -in : in), y + 0.5 + ((corner & 2) == 0 ? -in : in),
@@ -228,8 +477,14 @@ public final class ShipFire {
                 cell.set(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
                 BlockState state = loaded(level, cell);
                 if (state == null) continue;
-                if (state.getFluidState().is(FluidTags.LAVA)) return 2;
-                if (state.getBlock() instanceof BaseFireBlock) found = 1;
+                if (state.getFluidState().is(FluidTags.LAVA)) {
+                    where[0] = packed;
+                    return 2;
+                }
+                if (found == 0 && state.getBlock() instanceof BaseFireBlock) {
+                    found = 1;
+                    where[0] = packed;
+                }
             }
         }
         return found;
@@ -284,13 +539,20 @@ public final class ShipFire {
         return level.isRainingAt(BlockPos.containing(box.getCenter().x, box.maxY + 0.5, box.getCenter().z));
     }
 
-    /** Sets fire in an empty cell beside some of the ship's flammable blocks. */
-    private static void spread(ServerLevel level, Hull hull, RandomSource random) {
+    /** Sets fire in an empty cell beside some of the ship's flammable blocks in its burning part. */
+    private static void spread(ServerLevel level, Hull hull, Fire f, RandomSource random) {
         if (hull.flammable.isEmpty()) return;
-        int attempts = 1 + Math.min(7, hull.flammableTotal / 100);
+        int attempts = Math.round((1 + Math.min(7, hull.flammableTotal / 100)) * f.boost);
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
         for (int a = 0; a < attempts; a++) {
-            long packed = hull.flammable.getLong(random.nextInt(hull.flammable.size()));
+            // a block of the burning part: a few picks, as the part may be a small corner of a big ship
+            long packed = 0L;
+            boolean inPart = false;
+            for (int pick = 0; pick < 8 && !inPart; pick++) {
+                packed = hull.flammable.getLong(random.nextInt(hull.flammable.size()));
+                inPart = f.burns(packed);
+            }
+            if (!inPart) continue;
             BlockPos block = BlockPos.of(packed);
             BlockState state = level.getBlockState(block);
             int odds = flammability(state);
@@ -391,6 +653,15 @@ public final class ShipFire {
         }
     }
 
+    /** Vanilla's chance fire spreads to a block (its "ignite odds": planks 5, wool and leaves 30; 0 for blocks that don't burn). */
+    public static int igniteOdds(BlockState state) {
+        try {
+            return state.getFireSpreadSpeed(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, Direction.UP);
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
     /**
      * A ship's blocks (shipyard positions): its solid blocks, those of them on its surface (a side open to the outside:
      * only those can cover a world cell's fire), and its flammable blocks on its surface (only those can touch fire or
@@ -442,24 +713,41 @@ public final class ShipFire {
 
     // ---- clients ----------------------------------------------------------------------------------
 
-    /** Sends the level's burning ships to its players when they change, and every two seconds anyway. */
+    /** Sends the level's burning ships, with their burning parts, to its players when the set changes, and every second anyway. */
     private static void sync(ServerLevel level, Data data, long now) {
         LongOpenHashSet burning = new LongOpenHashSet();
-        for (Long2IntMap.Entry e : data.ticks.long2IntEntrySet()) {
-            if (e.getIntValue() > 0) burning.add(e.getLongKey());
+        for (Long2ObjectMap.Entry<Fire> e : data.fires.long2ObjectEntrySet()) {
+            if (e.getValue().ticks > 0) burning.add(e.getLongKey());
         }
         LongOpenHashSet last = SENT.get(level);
         boolean changed = last == null ? !burning.isEmpty() : !last.equals(burning);
-        if (!changed && (burning.isEmpty() || now % 40 != 0)) return;
+        if (!changed && (burning.isEmpty() || now % 20 != 0)) return;
         SENT.put(level, burning);
-        long[] ids = burning.toLongArray();
-        for (ServerPlayer player : level.players()) ShipFireNet.sendBurning(player, ids);
+        ShipFireNet.Burning message = message(data);
+        for (ServerPlayer player : level.players()) ShipFireNet.send(player, message);
+    }
+
+    private static ShipFireNet.Burning message(Data data) {
+        List<ShipFireNet.Ship> ships = new ArrayList<>();
+        for (Long2ObjectMap.Entry<Fire> e : data.fires.long2ObjectEntrySet()) {
+            Fire f = e.getValue();
+            if (f.ticks <= 0) continue;
+            long[] blocks = new long[f.seeds.size()];
+            float[] radii = new float[blocks.length], rates = new float[blocks.length];
+            for (int i = 0; i < blocks.length; i++) {
+                Seed seed = f.seeds.get(i);
+                blocks[i] = seed.block;
+                radii[i] = seed.radius;
+                rates[i] = seed.rate;
+            }
+            ships.add(new ShipFireNet.Ship(e.getLongKey(), f.whole, f.coat, blocks, radii, rates));
+        }
+        return new ShipFireNet.Burning(ships);
     }
 
     static void onPlayerChangedLevel(ServerPlayer player) {
         if (!(player.level() instanceof ServerLevel level)) return;
-        LongOpenHashSet ids = SENT.get(level);
-        ShipFireNet.sendBurning(player, ids == null ? new long[0] : ids.toLongArray());
+        ShipFireNet.send(player, message(data(level)));
     }
 
     static void onLevelUnload(Unload event) {
@@ -475,6 +763,8 @@ public final class ShipFire {
         FLAGS.clear();
         smothered = 0;
         spread = 0;
+        burned = 0;
+        caught = 0;
     }
 
     // ---- saved ----------------------------------------------------------------------------------
@@ -483,9 +773,57 @@ public final class ShipFire {
         return SavedDataUtil.get(level, "camafy_ship_fire", Data::load, Data::new);
     }
 
-    /** Each burning ship's remaining fire ticks, saved with the level. */
+    /** One burning part of a ship: the block it started at (shipyard), its radius now and its growth a tick. */
+    static final class Seed {
+        final long block;
+        float radius;
+        final float rate;
+
+        Seed(long block, float radius, float rate) {
+            this.block = block;
+            this.radius = radius;
+            this.rate = rate;
+        }
+
+        /** Whether the block at {@code packed} is within the part's radius plus {@code margin}. */
+        boolean within(long packed, float margin) {
+            double dx = BlockPos.getX(packed) - BlockPos.getX(block), dy = BlockPos.getY(packed) - BlockPos.getY(block),
+                    dz = BlockPos.getZ(packed) - BlockPos.getZ(block);
+            double r = radius + margin;
+            return dx * dx + dy * dy + dz * dz <= r * r;
+        }
+    }
+
+    /** A ship's fire: catching (ticks 0, contact counted) or burning. */
+    static final class Fire {
+        /** Remaining fire ticks; 0 while it is only catching. */
+        int ticks;
+        /** Ticks of unbroken contact with fire or lava before it has caught. */
+        int contact;
+        long lastContact = Long.MIN_VALUE;
+        /** The whole ship burns ({@link #ignite(ServerLevel, long, int)}, a fire saved by 0.1.28). */
+        boolean whole;
+        /** Its fuel coat burns: every solid surface block, flammable or not. */
+        boolean coat;
+        /** Growth and spread multiplier (a fuel's coat burns hotter). */
+        float boost = 1.0F;
+        /** The share of its flammable surface that burns, as of its last look. */
+        float share;
+        final List<Seed> seeds = new ArrayList<>();
+
+        /** Whether the block at {@code packed} is in a burning part. */
+        boolean burns(long packed) {
+            if (whole) return true;
+            for (Seed seed : seeds) {
+                if (seed.within(packed, 0.0F)) return true;
+            }
+            return false;
+        }
+    }
+
+    /** Each burning ship's fire, saved with the level. */
     static final class Data extends SavedData {
-        final Long2IntOpenHashMap ticks = new Long2IntOpenHashMap();
+        final Long2ObjectOpenHashMap<Fire> fires = new Long2ObjectOpenHashMap<>();
 
         static Data load(CompoundTag tag) {
             Data d = new Data();
@@ -493,7 +831,19 @@ public final class ShipFire {
             for (int i = 0; i < list.size(); i++) {
                 CompoundTag e = list.getCompound(i);
                 int t = e.getInt("ticks");
-                if (t > 0) d.ticks.put(e.getLong("id"), t);
+                if (t <= 0) continue;
+                Fire f = new Fire();
+                f.ticks = t;
+                f.coat = e.getBoolean("coat");
+                f.boost = e.contains("boost") ? e.getFloat("boost") : 1.0F;
+                ListTag seeds = e.getList("parts", Tag.TAG_COMPOUND);
+                for (int k = 0; k < seeds.size(); k++) {
+                    CompoundTag part = seeds.getCompound(k);
+                    f.seeds.add(new Seed(part.getLong("block"), part.getFloat("radius"), part.getFloat("rate")));
+                }
+                // 0.1.28 saved the time alone: such a ship burns all over, as it did
+                f.whole = e.getBoolean("whole") || f.seeds.isEmpty();
+                d.fires.put(e.getLong("id"), f);
             }
             return d;
         }
@@ -501,11 +851,24 @@ public final class ShipFire {
         @Override
         public CompoundTag save(CompoundTag tag) {
             ListTag list = new ListTag();
-            for (Long2IntMap.Entry e : ticks.long2IntEntrySet()) {
-                if (e.getIntValue() <= 0) continue;
+            for (Long2ObjectMap.Entry<Fire> e : fires.long2ObjectEntrySet()) {
+                Fire f = e.getValue();
+                if (f.ticks <= 0) continue;
                 CompoundTag t = new CompoundTag();
                 t.putLong("id", e.getLongKey());
-                t.putInt("ticks", e.getIntValue());
+                t.putInt("ticks", f.ticks);
+                t.putBoolean("whole", f.whole);
+                t.putBoolean("coat", f.coat);
+                t.putFloat("boost", f.boost);
+                ListTag seeds = new ListTag();
+                for (Seed seed : f.seeds) {
+                    CompoundTag part = new CompoundTag();
+                    part.putLong("block", seed.block);
+                    part.putFloat("radius", seed.radius);
+                    part.putFloat("rate", seed.rate);
+                    seeds.add(part);
+                }
+                t.put("parts", seeds);
                 list.add(t);
             }
             tag.put("ships", list);

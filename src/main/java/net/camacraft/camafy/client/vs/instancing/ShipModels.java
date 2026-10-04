@@ -2,7 +2,8 @@ package net.camacraft.camafy.client.vs.instancing;
 
 import dev.engine_room.flywheel.api.material.Material;
 import dev.engine_room.flywheel.api.model.Model;
-import dev.engine_room.flywheel.lib.material.LightShaders;
+import dev.engine_room.flywheel.api.material.LightShader;
+import dev.engine_room.flywheel.lib.material.SimpleLightShader;
 import dev.engine_room.flywheel.lib.material.SimpleMaterial;
 import dev.engine_room.flywheel.lib.model.ModelUtil;
 import dev.engine_room.flywheel.lib.model.baked.ForgeBlockModelBuilder;
@@ -11,6 +12,7 @@ import it.unimi.dsi.fastutil.ints.IntArrayFIFOQueue;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -28,13 +30,15 @@ import java.util.Map;
  * blocks), at positions relative to the lowest corner of the ship's box. Liquids and translucent blocks are in it; blocks
  * that aren't drawn from a block model (chests, signs, banners...) are not, they keep their own renderers.
  *
- * <p>The meshes' materials are Flywheel's chunk materials with the light shader swapped for {@code LightShaders.SMOOTH}:
- * each fragment samples the world's light where the instance puts it. The vertices carry the light of the ship's own
- * light sources (a flood fill through the ship's air, as vanilla's block light spreads) and no sky light; the shader takes
- * the larger of that and what it samples.
+ * <p>The meshes' materials are Flywheel's chunk materials with the light shader swapped for
+ * {@code camafy:light/shipyard.glsl}: each fragment reads its own ship's light in the shipyard (see {@link ShipInstance}).
+ * The vertices carry the light of the ship's own light sources (a flood fill through the ship's air, as vanilla's block
+ * light spreads) and no sky light; the shader takes the larger of that and what it reads.
  */
 final class ShipModels {
     private static final Map<Material, Material> SMOOTH = new IdentityHashMap<>();
+    /** Each fragment lit from its own ship's shipyard cells (the instance carries the ship's corner there). */
+    private static final LightShader SHIPYARD_LIGHT = new SimpleLightShader(new ResourceLocation("camafy", "light/shipyard.glsl"));
 
     private ShipModels() {
     }
@@ -57,12 +61,12 @@ final class ShipModels {
                 .build();
     }
 
-    /** Flywheel's material for a chunk layer, lit by the world's light at each fragment. One object per kind, so draws batch. */
+    /** Flywheel's material for a chunk layer, lit by the ship's own light at each fragment. One object per kind, so draws batch. */
     private static @Nullable Material material(RenderType chunkLayer, boolean shaded, boolean ambientOcclusion) {
         Material base = ModelUtil.getMaterial(chunkLayer, shaded, ambientOcclusion);
         if (base == null) return null;
         synchronized (SMOOTH) {
-            return SMOOTH.computeIfAbsent(base, b -> SimpleMaterial.builderOf(b).light(LightShaders.SMOOTH).build());
+            return SMOOTH.computeIfAbsent(base, b -> SimpleMaterial.builderOf(b).light(SHIPYARD_LIGHT).build());
         }
     }
 

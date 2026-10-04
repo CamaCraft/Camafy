@@ -39,6 +39,7 @@ public final class Liquids {
             .evaporation(LiquidProperties.EvaporationTrigger.NETHER, 1.0)
             .waterLike(true)
             .boatable(true)
+            .coat(LiquidProperties.Coat.wet(200)) // ten seconds wet: fire goes out and doesn't catch
             .build();
 
     /** Vanilla lava. */

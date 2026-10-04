@@ -120,6 +120,40 @@ public final class LiquidProperties {
     }
 
     /**
+     * What the liquid leaves on a body that has been in it: a coat, the liquid's own short "status effect" (see
+     * {@code liquid.coating.Coatings}). {@code durationTicks} is how long a full coat lasts once the body is out
+     * (0: the liquid coats nothing); a body gets a full coat after about two seconds fully submerged, less for a
+     * dip. {@code flammability} (0..100, vanilla's block scale: planks 20, a thin fuel 60) makes the coated body
+     * catch from fire near it, the further off the higher, and burn until the coat has burned away. {@code wet}:
+     * the coat puts the body's fire out and keeps it from catching, drying a little each time. {@code effects}
+     * are held on a coated living entity for as long as the coat lasts.
+     *
+     * @since 0.1.33
+     */
+    public record Coat(int durationTicks, int flammability, boolean wet, List<EffectSpec> effects) {
+        public static final Coat NONE = new Coat(0, 0, false, List.of());
+        public Coat {
+            durationTicks = Math.max(0, durationTicks);
+            flammability = Math.max(0, Math.min(100, flammability));
+            effects = List.copyOf(effects);
+        }
+        /** A coat that only wets (water's). */
+        public static Coat wet(int durationTicks) { return new Coat(durationTicks, 0, true, List.of()); }
+        /** A coat that burns. */
+        public static Coat flammable(int durationTicks, int flammability) { return new Coat(durationTicks, flammability, false, List.of()); }
+        /** A coat that only holds effects. */
+        public static Coat effects(int durationTicks, EffectSpec... effects) { return new Coat(durationTicks, 0, false, List.of(effects)); }
+        /** This coat with these effects held as well. */
+        public Coat with(EffectSpec... more) {
+            List<EffectSpec> all = new ArrayList<>(effects);
+            all.addAll(List.of(more));
+            return new Coat(durationTicks, flammability, wet, all);
+        }
+        public boolean coats() { return durationTicks > 0; }
+        public boolean burns() { return flammability > 0; }
+    }
+
+    /**
      * An entity rule: {@code matcher} is an entity type id ({@code minecraft:slime}) or an entity
      * type tag ({@code #minecraft:undead}); {@code amount} is bonus damage per contact hit or
      * healing per hit (unused for IMMUNE).
@@ -184,6 +218,7 @@ public final class LiquidProperties {
     private final float fallDistanceModifier;
     private final float explosionResistance;
     private final double solidAboveMps;
+    private final Coat coat;
 
     private LiquidProperties(Builder b) {
         this.id = b.id;
@@ -218,6 +253,7 @@ public final class LiquidProperties {
         this.fallDistanceModifier = b.fallDistanceModifier;
         this.explosionResistance = b.explosionResistance;
         this.solidAboveMps = b.solidAboveMps;
+        this.coat = b.coat;
     }
 
     public static Builder builder(ResourceLocation id) {
@@ -238,6 +274,7 @@ public final class LiquidProperties {
         b.pushesEntities = pushesEntities; b.fallDistanceModifier = fallDistanceModifier;
         b.explosionResistance = explosionResistance;
         b.solidAboveMps = solidAboveMps;
+        b.coat = coat;
         return b;
     }
 
@@ -293,6 +330,8 @@ public final class LiquidProperties {
      * @since 0.1.20
      */
     public double solidAboveMps() { return solidAboveMps; }
+    /** What the liquid leaves on a body that has been in it ({@link Coat#NONE}: nothing). @since 0.1.33 */
+    public Coat coat() { return coat; }
 
     // ---- behaviour ----
 
@@ -380,6 +419,7 @@ public final class LiquidProperties {
         private float fallDistanceModifier = 0.0F;
         private float explosionResistance = 100.0F;
         private double solidAboveMps = 0.0;
+        private Coat coat = Coat.NONE;
 
         private Builder(ResourceLocation id) {
             this.id = Objects.requireNonNull(id, "id");
@@ -440,6 +480,9 @@ public final class LiquidProperties {
         public Builder explosionResistance(float v) { this.explosionResistance = v; return this; }
         /** Acts as a solid block for a body moving into it at this speed (m/s) or faster; 0 = never. @since 0.1.20 */
         public Builder solidAboveMps(double mps) { this.solidAboveMps = Math.max(0.0, mps); return this; }
+
+        /** What the liquid leaves on a body that has been in it. @since 0.1.33 */
+        public Builder coat(Coat coat) { this.coat = coat == null ? Coat.NONE : coat; return this; }
 
         public LiquidProperties build() {
             return new LiquidProperties(this);

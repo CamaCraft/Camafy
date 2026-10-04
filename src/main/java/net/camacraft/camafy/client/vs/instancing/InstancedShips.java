@@ -15,8 +15,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModList;
@@ -42,11 +40,15 @@ import java.util.List;
  * Skies' own draw of its chunk sections is skipped ({@code SodiumCompatInstancedShipsMixin}); Embeddium still builds those
  * sections, so the ship is back on Valkyrien Skies' path the frame it leaves its family.
  *
- * <p><b>Light.</b> The instances use Flywheel's smooth shader light: every fragment samples the world's light where it
- * actually is (the sections the family's ships are in are handed to Flywheel as shader-light sections), so each clone is
- * lit by its own surroundings. The ship's own light sources are baked into the model's vertex light as a floor. That is
- * NOT how Valkyrien Skies lights a ship (from the shipyard: its own roof shades its inside, the world's lamps and caves
- * don't reach it); the differences are listed in Camafy's README.
+ * <p><b>Light.</b> Every fragment of an instance takes its own ship's light: the light of the shipyard cells that
+ * ship's blocks stand in, read to the block from the ship's corner in the shipyard that each instance carries
+ * ({@code ShipInstance}, {@code camafy:light/shipyard.glsl}; the shipyard sections of the family's ships are handed to
+ * Flywheel as shader-light sections). That is the light Valkyrien Skies' own draw of the ship bakes into its chunk
+ * meshes, so a ship looks the same in a family and out of it: its own lamps, its own roof's shade, and whatever Lively
+ * Lighting puts into its shipyard for the world's lamps and held lights round it. (0.1.31 and 0.1.32 sampled the
+ * WORLD's light where the ship is instead: under a held torch an instanced ship stayed near black while the ship next
+ * to it that had just left the family, drawn by Valkyrien Skies again, was lit, "full bright" by comparison.) The
+ * ship's own light sources are also baked into the model's vertex light, as a floor.
  *
  * <p><b>Leaving a family.</b> Any change of a visible block in a ship ({@code ClientLevelInstancedShipsMixin}), a chunk
  * of it going, or the ship unloading takes it out at once; it is read again a second after its last change and
@@ -78,8 +80,11 @@ public final class InstancedShips {
     private static final long READ_BUDGET_NANOS = 2_000_000L;
     /** A member is read again and compared this often, one ship at a time (a missed change is caught here). */
     private static final int VERIFY_EVERY_TICKS = 5;
-    /** How far past a ship's box its light sections reach, blocks, plus what it covers in half a second. */
-    private static final double LIGHT_MARGIN = 4.0;
+    /**
+     * How far past a ship's box in the shipyard its light sections reach, blocks: a face reads the cell in front of it,
+     * and that cell's neighbours from the same section's own border copies.
+     */
+    private static final int LIGHT_MARGIN = 1;
     /** With no frame from Flywheel for this long, Valkyrien Skies draws every ship (nanoseconds). */
     private static final long STALE_FRAME_NANOS = 1_000_000_000L;
 
@@ -140,7 +145,7 @@ public final class InstancedShips {
         /** Bakes a family's model; {@code ref*} is where one of its ships' boxes starts in the shipyard (for biome tints). */
         Object bake(ShipContent content, ClientLevel level, int refX, int refY, int refZ);
 
-        /** The world sections whose light the instances sample. */
+        /** The light sections the instances read: the shipyard sections of the ships drawn. */
         void lightSections(LongSet sections);
     }
 
@@ -242,6 +247,16 @@ public final class InstancedShips {
     /** The renderer draws nothing any more (its visual was deleted): Valkyrien Skies draws every ship. */
     public static void nothingDrawn() {
         HIDDEN.clear();
+    }
+
+    /** The module can't work with what is installed (the renderer says why): logged once, off until the game restarts. */
+    public static void standDown(String why) {
+        if (!failed) {
+            failed = true;
+            LOGGER.warn("Camafy: instanced ships are off for this session; Valkyrien Skies draws every ship ({})", why);
+        }
+        HIDDEN.clear();
+        view = View.EMPTY;
     }
 
     /** Something went wrong in here: logged once, and the module is off until the game restarts. */
@@ -592,20 +607,19 @@ public final class InstancedShips {
         return SHOW_DELAY_TICKS;
     }
 
-    /** Hands Flywheel the world sections the instanced ships are in (and are about to be in), when they change. */
+    /**
+     * Hands Flywheel the light sections the instances read, when they change: the shipyard sections each instanced
+     * ship's box is in, a block past it on every side. (Flywheel keeps 6.4 KB of light per section, Colorful Lighting
+     * 23 KB more, and Valkyrien Skies centres a ship on a chunk corner: even a 5x5 ship is in eight.)
+     */
     private static void lightSections(ClientLevel in, Renderer r) {
         LongOpenHashSet sections = new LongOpenHashSet();
         for (FamilyView f : view.families) {
-            for (long id : f.ships) {
-                ShipRef ship = ShipRef.of(in, id);
-                AABB box = ship.worldAabb();
-                if (box == null) continue;
-                Vec3 v = ship.velocity();
-                double margin = LIGHT_MARGIN + (v == null ? 0.0 : Math.min(32.0, v.length() * 0.5));
-                int x0 = SectionPos.blockToSectionCoord(box.minX - margin), x1 = SectionPos.blockToSectionCoord(box.maxX + margin);
-                int y0 = SectionPos.blockToSectionCoord(box.minY - margin), y1 = SectionPos.blockToSectionCoord(box.maxY + margin);
-                int z0 = SectionPos.blockToSectionCoord(box.minZ - margin), z1 = SectionPos.blockToSectionCoord(box.maxZ + margin);
-                if ((long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 4096) continue; // absurd box: leave its light out
+            int[] mins = f.mins;
+            for (int i = 0; i < f.ships.length; i++) {
+                int x0 = SectionPos.blockToSectionCoord(mins[i * 3] - LIGHT_MARGIN), x1 = SectionPos.blockToSectionCoord(mins[i * 3] + f.sizeX - 1 + LIGHT_MARGIN);
+                int y0 = SectionPos.blockToSectionCoord(mins[i * 3 + 1] - LIGHT_MARGIN), y1 = SectionPos.blockToSectionCoord(mins[i * 3 + 1] + f.sizeY - 1 + LIGHT_MARGIN);
+                int z0 = SectionPos.blockToSectionCoord(mins[i * 3 + 2] - LIGHT_MARGIN), z1 = SectionPos.blockToSectionCoord(mins[i * 3 + 2] + f.sizeZ - 1 + LIGHT_MARGIN);
                 for (int x = x0; x <= x1; x++) {
                     for (int y = y0; y <= y1; y++) {
                         for (int z = z0; z <= z1; z++) sections.add(SectionPos.asLong(x, y, z));

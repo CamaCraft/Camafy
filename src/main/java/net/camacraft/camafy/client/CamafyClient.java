@@ -53,6 +53,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.vs.instancing.InstancedShips.bootstrap(forgeBus);
         LiquidDrinkingClient.bootstrap(forgeBus);
         net.camacraft.camafy.client.liquid.FluidLogClient.init();
+        net.camacraft.camafy.client.liquid.CoatDrips.init(forgeBus);
         forgeBus.addListener((TickEvent.RenderTickEvent event) -> {
             if (event.phase == TickEvent.Phase.START) GuiEntityRender.resetFrame();
         });

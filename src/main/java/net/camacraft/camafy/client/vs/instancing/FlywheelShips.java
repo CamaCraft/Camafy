@@ -1,5 +1,6 @@
 package net.camacraft.camafy.client.vs.instancing;
 
+import dev.engine_room.flywheel.api.instance.InstanceType;
 import dev.engine_room.flywheel.api.instance.Instancer;
 import dev.engine_room.flywheel.api.model.Model;
 import dev.engine_room.flywheel.api.task.Plan;
@@ -9,25 +10,35 @@ import dev.engine_room.flywheel.api.visual.EffectVisual;
 import dev.engine_room.flywheel.api.visual.ShaderLightVisual;
 import dev.engine_room.flywheel.api.visualization.VisualizationContext;
 import dev.engine_room.flywheel.api.visualization.VisualizationManager;
-import dev.engine_room.flywheel.lib.instance.InstanceTypes;
-import dev.engine_room.flywheel.lib.instance.TransformedInstance;
 import dev.engine_room.flywheel.lib.task.RunnablePlan;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.camacraft.camafy.compat.vs.ShipRef;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Vec3i;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.level.LevelAccessor;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
 
+import java.io.BufferedReader;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
 /**
  * The Flywheel half of {@link InstancedShips}: one {@link Effect} per level whose visual holds an instance per ship of
  * every instanced family, each from the instancer of its family's model, so a family is one instanced draw per material
- * however many ships it has. With {@link ShipModels}, the only class of the module that names Flywheel's classes; both
- * are loaded only when Flywheel is.
+ * however many ships it has. With {@link ShipModels} and {@link ShipInstance}, the only classes of the module that name
+ * Flywheel's classes; they are loaded only when Flywheel is.
+ *
+ * <p>The instances are lit by {@code camafy:light/shipyard.glsl}, which uses pieces of Flywheel's own
+ * {@code internal/light_lut.glsl}: each time a visual is made (a level, a resource reload) the file in effect is checked
+ * for them ({@link #LIGHT_LUT_PIECES}), and the module stands down for the session if one is missing, rather than hand
+ * Flywheel a shader that doesn't compile (a failed compile switches Flywheel off for everything it draws).
  */
 final class FlywheelShips implements InstancedShips.Renderer {
 
@@ -36,9 +47,77 @@ final class FlywheelShips implements InstancedShips.Renderer {
     private static volatile @Nullable FamiliesVisual visual;
     private static volatile LongSet sections = new LongOpenHashSet();
 
+    /** What {@code camafy:light/shipyard.glsl} calls and reads in Flywheel's {@code internal/light_lut.glsl} (1.0.6's). */
+    private static final String[] LIGHT_LUT_PIECES = {
+            "bool _flw_chunkCoordToSectionIndex(ivec3 sectionPos, out uint index)",
+            "uvec2 _flw_lightAt(uint sectionOffset, uvec3 blockInSectionPos)",
+            "uint _flw_fetchSolid3x3x3(uint sectionOffset, ivec3 blockInSectionPos)",
+            "uint[27] _flw_fetchLight3x3x3(uint sectionOffset, ivec3 blockInSectionPos, uint solidMask)",
+            "vec3 _flw_lightForDirection(uint[27] lights, vec3 interpolant, uint c00, uint c01, uint c10, uint c11, uint oppositeMask)",
+            "_FLW_LIGHT_SECTION_SIZE_INTS", "_FLW_COMPLETELY_SOLID", "_flw_index3x3x3(x, y, z)", "_flw_validCountToAo(validCount)",
+            "_FLW_EPSILON", "_FLW_LIGHT_NORMALIZER", "_FLW_LIGHT_SMOOTHNESS"
+    };
+
     FlywheelShips() {
         // touch the API now, so a Flywheel that lacks it shows at construction (where it is caught)
-        if (InstanceTypes.TRANSFORMED == null) throw new IllegalStateException("no transformed instance type");
+        if (ShipInstance.PLAIN == null) throw new IllegalStateException("no ship instance type");
+    }
+
+    /** A Flywheel shader source ({@code namespace:path}) as the resource packs in effect give it, or null. */
+    private static @Nullable String shaderSource(String namespace, String path) {
+        try {
+            Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(new ResourceLocation(namespace, "flywheel/" + path));
+            if (resource.isEmpty()) return null;
+            try (BufferedReader reader = resource.get().openAsReader()) {
+                return reader.lines().collect(Collectors.joining("\n"));
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Whether the Flywheel shaders in effect are Colorful Lighting's: its vertex stage has a colored light to write. */
+    private static boolean colorful() {
+        String vertexApi = shaderSource("flywheel", "internal/api_impl.vert");
+        return vertexApi != null && vertexApi.contains("v_lightColor");
+    }
+
+    /** Whether Colorful Lighting's colored light has the shape the ship shaders write (its struct's three fields). */
+    private static boolean colorfulWritable() {
+        String vertexApi = shaderSource("flywheel", "internal/api_impl.vert");
+        String types = shaderSource("colorful_lighting", "colored_light_types.glsl");
+        return vertexApi != null && vertexApi.contains("ColoredLightFloatData data;") && types != null
+                && types.contains("vec3 lightColor;") && types.contains("float skyLight;") && types.contains("float alpha;");
+    }
+
+    /** Whether Colorful Lighting's sampler is the one {@code camafy:instance/ship_colorful.vert} calls. */
+    private static boolean colorfulReadable() {
+        String colored = shaderSource("colorful_lighting", "colored_light.glsl");
+        return colored != null && colored.contains("ColoredLightFloatData sampleLightColor(ivec3 blockPos, ivec2 instanceLight)");
+    }
+
+    /** Why the ship shaders can't be used with the Flywheel shaders in effect, or null when they can. */
+    private static @Nullable String shadersUnusable() {
+        String lut = shaderSource("flywheel", "internal/light_lut.glsl");
+        if (lut == null) return "Flywheel's internal/light_lut.glsl wasn't found";
+        for (String piece : LIGHT_LUT_PIECES) {
+            if (!lut.contains(piece)) return "Flywheel's internal/light_lut.glsl has no '" + piece + "'";
+        }
+        if (colorful() && !colorfulWritable()) {
+            return "Colorful Lighting's Flywheel shaders aren't the ones the ship shaders were written for";
+        }
+        return null;
+    }
+
+    /**
+     * The instance type for the Flywheel shaders in effect: plain Flywheel's; Colorful Lighting's with its colored light
+     * read in the shipyard; or Colorful Lighting's with white light, when its sampler isn't the known one or with
+     * {@code -Dcamafy.instancedShipsColoredLight=false}.
+     */
+    private static InstanceType<ShipInstance> instanceType() {
+        if (!colorful()) return ShipInstance.PLAIN;
+        boolean colored = !"false".equalsIgnoreCase(System.getProperty("camafy.instancedShipsColoredLight")) && colorfulReadable();
+        return colored ? ShipInstance.COLORFUL : ShipInstance.COLORFUL_WHITE;
     }
 
     @Override
@@ -97,10 +176,10 @@ final class FlywheelShips implements InstancedShips.Renderer {
     }
 
     private static final class Drawn {
-        final TransformedInstance instance;
+        final ShipInstance instance;
         final int family;
 
-        Drawn(TransformedInstance instance, int family) {
+        Drawn(ShipInstance instance, int family) {
             this.instance = instance;
             this.family = family;
         }
@@ -114,10 +193,14 @@ final class FlywheelShips implements InstancedShips.Renderer {
         private final LongOpenHashSet seen = new LongOpenHashSet();
         private @Nullable SectionCollector collector;
         private boolean deleted;
+        private final InstanceType<ShipInstance> type;
 
         FamiliesVisual(VisualizationContext ctx, ClientLevel level) {
             this.ctx = ctx;
             this.level = level;
+            String unusable = shadersUnusable();
+            if (unusable != null) InstancedShips.standDown(unusable);
+            this.type = instanceType();
         }
 
         @Override
@@ -139,7 +222,7 @@ final class FlywheelShips implements InstancedShips.Renderer {
                 int delay = InstancedShips.showDelayTicks();
                 seen.clear();
                 for (InstancedShips.FamilyView family : view.families()) {
-                    Instancer<TransformedInstance> instancer = null;
+                    Instancer<ShipInstance> instancer = null;
                     long[] ships = family.ships();
                     int[] mins = family.mins();
                     long[] joined = family.joinedTicks();
@@ -159,9 +242,13 @@ final class FlywheelShips implements InstancedShips.Renderer {
                         }
                         if (d == null) {
                             if (instancer == null) {
-                                instancer = ctx.instancerProvider().instancer(InstanceTypes.TRANSFORMED, (Model) family.model());
+                                instancer = ctx.instancerProvider().instancer(type, (Model) family.model());
                             }
                             d = new Drawn(instancer.createInstance(), family.id());
+                            // where the ship's box starts in the shipyard: its light is read there
+                            d.instance.cornerX = mins[i * 3];
+                            d.instance.cornerY = mins[i * 3 + 1];
+                            d.instance.cornerZ = mins[i * 3 + 2];
                             drawn.put(id, d);
                         }
                         // every frame, not only when the instance is made: a visual Flywheel replaced (its render origin
