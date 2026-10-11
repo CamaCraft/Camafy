@@ -66,6 +66,18 @@ public final class WeatherCommands {
     private static final SuggestionProvider<CommandSourceStack> TYPES = (ctx, builder) ->
             SharedSuggestionProvider.suggestResource(Weathers.types().stream().map(WeatherType::id), builder);
 
+    /**
+     * A cell's duration: TimeArgument's own completion (the units after a number), and with nothing typed yet a few
+     * examples, so the slot after a type shows that a duration goes there (only {@code all | here} did, 2026-10-10).
+     */
+    private static final SuggestionProvider<CommandSourceStack> DURATIONS = (ctx, builder) ->
+            builder.getRemaining().isEmpty() ? SharedSuggestionProvider.suggest(new String[]{"60s", "300s", "600s", "1d"}, builder)
+                    : TimeArgument.time(1).listSuggestions(ctx, builder);
+
+    /** A cell's radius in blocks: a few examples. */
+    private static final SuggestionProvider<CommandSourceStack> RADII = (ctx, builder) ->
+            SharedSuggestionProvider.suggest(new String[]{"64", "128", "256"}, builder);
+
     /** Everywhere in the dimension, or only what covers the executor. */
     private enum Scope { ALL, HERE }
 
@@ -95,13 +107,13 @@ public final class WeatherCommands {
                         .executes(ctx -> start(ctx, null, Scope.HERE))
                         .then(Commands.literal("all").executes(ctx -> start(ctx, null, Scope.ALL)))
                         .then(Commands.literal("here").executes(ctx -> start(ctx, null, Scope.HERE)))
-                        .then(Commands.argument("duration", TimeArgument.time(1))
+                        .then(Commands.argument("duration", TimeArgument.time(1)).suggests(DURATIONS)
                                 .executes(ctx -> start(ctx, duration(ctx), Scope.HERE))
                                 .then(Commands.literal("all").executes(ctx -> start(ctx, duration(ctx), Scope.ALL)))
                                 .then(Commands.literal("here").executes(ctx -> start(ctx, duration(ctx), Scope.HERE)))
                                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                         .executes(ctx -> startAt(ctx, duration(ctx), BlockPosArgument.getBlockPos(ctx, "pos"), null))
-                                        .then(Commands.argument("radius", DoubleArgumentType.doubleArg(1.0, 100000.0))
+                                        .then(Commands.argument("radius", DoubleArgumentType.doubleArg(1.0, 100000.0)).suggests(RADII)
                                                 .executes(ctx -> startAt(ctx, duration(ctx), BlockPosArgument.getBlockPos(ctx, "pos"),
                                                         DoubleArgumentType.getDouble(ctx, "radius"))))))));
     }

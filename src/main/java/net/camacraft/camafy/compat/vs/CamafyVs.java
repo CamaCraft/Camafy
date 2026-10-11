@@ -44,6 +44,19 @@ public final class CamafyVs {
         MinecraftForge.EVENT_BUS.addListener(ShipFire::onLevelTick);
         MinecraftForge.EVENT_BUS.addListener(ShipFire::onLevelUnload);
         MinecraftForge.EVENT_BUS.addListener(ShipFire::onServerStopped);
+        // A jukebox assembled into a ship while it plays resumes its disc there (valkyrienSkies.jukeboxesFollowShips).
+        ShipJukebox.register();
+        // A ship let go of after being static is woken in the physics engine (valkyrienSkies.wakeUnfrozenShips).
+        MinecraftForge.EVENT_BUS.addListener(ShipWake::onLevelTick);
+        MinecraftForge.EVENT_BUS.addListener(ShipWake::onLevelUnload);
+        MinecraftForge.EVENT_BUS.addListener(ShipWake::onServerStopped);
+        // Ships drift with the current of the water they float in (valkyrienSkies.shipsDriftInCurrents).
+        MinecraftForge.EVENT_BUS.addListener(ShipCurrents::onLevelTick);
+        MinecraftForge.EVENT_BUS.addListener(ShipCurrents::onLevelUnload);
+        // Shipyard cells across a chunk border from a ship's blocks relit once its chunks are in (valkyrienSkies.shipyardBorderLight).
+        MinecraftForge.EVENT_BUS.addListener(net.camacraft.camafy.compat.vs.impl.ShipyardBorderLight::onLevelTick);
+        MinecraftForge.EVENT_BUS.addListener(net.camacraft.camafy.compat.vs.impl.ShipyardBorderLight::onLevelUnload);
+        MinecraftForge.EVENT_BUS.addListener(net.camacraft.camafy.compat.vs.impl.ShipyardBorderLight::onServerStopped);
         // Ships' coats (liquids.coatings): each level's ships sampled once a second for the liquid they sit in.
         MinecraftForge.EVENT_BUS.addListener(ShipCoats::onLevelTick);
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent e) -> {

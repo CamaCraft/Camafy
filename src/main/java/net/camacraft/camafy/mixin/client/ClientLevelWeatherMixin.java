@@ -12,7 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * The sky colour, the lightmap's sky brightness and the cloud colour darken by the local weather's
  * sky darkening (not its rain: rain on a sunny day keeps a blue sky), then pass through the weather
- * renderers' sky, brightness and cloud hooks.
+ * renderers' sky, brightness and cloud hooks. While the clouds are shaded per cell (storm clouds), their
+ * colour is the background weather's alone.
  */
 @Mixin(ClientLevel.class)
 public abstract class ClientLevelWeatherMixin {
@@ -42,13 +43,11 @@ public abstract class ClientLevelWeatherMixin {
 
     @Inject(method = "getCloudColor", at = @At("HEAD"))
     private void camafy$cloudColorStart(float partialTick, CallbackInfoReturnable<Vec3> cir) {
-        WeatherHooks.beginDarkening((ClientLevel) (Object) this);
+        ClientWeatherHooks.cloudColorStart((ClientLevel) (Object) this);
     }
 
     @Inject(method = "getCloudColor", at = @At("RETURN"), cancellable = true)
     private void camafy$cloudColor(float partialTick, CallbackInfoReturnable<Vec3> cir) {
-        ClientLevel level = (ClientLevel) (Object) this;
-        WeatherHooks.endDarkening(level);
-        cir.setReturnValue(ClientWeatherHooks.cloudColor(level, cir.getReturnValue(), partialTick));
+        cir.setReturnValue(ClientWeatherHooks.cloudColorEnd((ClientLevel) (Object) this, cir.getReturnValue(), partialTick));
     }
 }

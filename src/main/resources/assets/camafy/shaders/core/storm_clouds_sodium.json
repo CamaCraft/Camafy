@@ -1,0 +1,39 @@
+{
+    "blend": {
+        "func": "add",
+        "srcrgb": "srcalpha",
+        "dstrgb": "1-srcalpha"
+    },
+    "vertex": "camafy:storm_clouds_sodium",
+    "fragment": "camafy:storm_clouds_sodium",
+    "attributes": [
+        "Color"
+    ],
+    "samplers": [
+    ],
+    "uniforms": [
+        { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "ColorModulator", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 1.0 ] },
+        { "name": "FogStart", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "FogEnd", "type": "float", "count": 1, "values": [ 1.0 ] },
+        { "name": "FogColor", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 1.0 ] },
+        { "name": "CamafyInvView", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "CamafyStormCell0", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "CamafyStormShade0", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 0.0 ] },
+        { "name": "CamafyStormCell1", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "CamafyStormShade1", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 0.0 ] },
+        { "name": "CamafyStormCell2", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "CamafyStormShade2", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 0.0 ] },
+        { "name": "CamafyStormCell3", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "CamafyStormShade3", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 0.0 ] },
+        { "name": "CamafyStormCell4", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "CamafyStormShade4", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 0.0 ] },
+        { "name": "CamafyStormCell5", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "CamafyStormShade5", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 0.0 ] },
+        { "name": "CamafyStormCell6", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "CamafyStormShade6", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 0.0 ] },
+        { "name": "CamafyStormCell7", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "CamafyStormShade7", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 0.0 ] }
+    ]
+}

@@ -3,7 +3,14 @@ package net.camacraft.camafy.compat.thirst;
 import net.camacraft.camafy.compat.ModPresence;
 import net.camacraft.camafy.compat.SoftDep;
 import net.camacraft.camafy.compat.thirst.impl.ThirstBridge;
+import net.camacraft.camafy.weather.LocalWeather;
+import net.camacraft.camafy.weather.RainDrink;
+import net.camacraft.camafy.weather.WeatherType;
+import net.camacraft.camafy.weather.Weathers;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 
 import java.util.OptionalInt;
 
@@ -15,7 +22,7 @@ import java.util.OptionalInt;
  * with one log line instead of crashing.
  *
  * <p>Drinking a liquid straight from the world, the way Thirst Was Taken drinks water, is
- * {@link LiquidDrinks}.
+ * {@link LiquidDrinks}. Drinking the rain follows the local weather there ({@link #rainSip}).
  *
  * @since 0.1.21
  */
@@ -66,6 +73,39 @@ public final class Thirst {
         if (!loaded()) return false;
         ThirstBridge b = bridge();
         return GUARD.call(b::waterByHand, false);
+    }
+
+    /** A cell with its own rain drink takes over from the rain around it from this intensity at the player's head. */
+    private static final float DRINK_TAKES_OVER = 0.25F;
+
+    /**
+     * Thirst Was Taken's rain sip: its {@code PlayerThirst.tick} asks {@code level.isRainingAt(above the player)} for a
+     * player looking straight up, about every half second, and adds rain water when it rains there (Camafy's mixin
+     * {@code mixin.thirst.PlayerThirstRainMixin} sends that question here). Answers as {@code isRainingAt} does, which
+     * already follows the local weather (a local rain cell is drinkable under a clear background), except where a
+     * cell whose type has a {@link RainDrink} of its own rains over the player's head: that drink decides whether it
+     * was water and does what it does instead (More Weathers' acid rain burns). The drink of the strongest such cell
+     * there counts once it is at least a quarter strength; otherwise the strongest cell's (water without one).
+     *
+     * @since 0.1.36
+     */
+    public static boolean rainSip(Level level, BlockPos pos, Player player) {
+        if (!level.isRainingAt(pos)) return false;
+        if (level.isClientSide() || !(player instanceof ServerPlayer sp)) return true;
+        LocalWeather here = Weathers.at(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+        LocalWeather.Sample strongest = null, drink = null;
+        for (LocalWeather.Sample s : here.cells()) {
+            if (s.intensity() <= 0.0F || !s.cell().profile().affectsPrecipitation()) continue;
+            if (strongest == null || s.intensity() > strongest.intensity()) strongest = s;
+            WeatherType type = s.cell().type();
+            RainDrink d = type == null ? null : type.rainDrink();
+            if (d != null && d != RainDrink.WATER && (drink == null || s.intensity() > drink.intensity())) drink = s;
+        }
+        LocalWeather.Sample pick = drink != null && drink.intensity() >= DRINK_TAKES_OVER ? drink : strongest;
+        if (pick == null) return true; // the background's rain
+        WeatherType type = pick.cell().type();
+        RainDrink d = type == null ? null : type.rainDrink();
+        return d == null || d.sip(sp, pick.cell(), pick.intensity());
     }
 
     private static int[] values(Player player) {

@@ -236,6 +236,7 @@ public final class CoatDrips {
                 if (drip != null) {
                     drips++;
                     tint(drip, coat.liquid.tint());
+                    DripLandings.mark(drip, coat.liquid.viscosity() >= 4000);
                 }
             }
             shipTick(mc, level, camera, random, draw);
@@ -305,6 +306,7 @@ public final class CoatDrips {
                     shipDrips++;
                     SHIP_DRIPS.addTo(id, 1L);
                     tint(drip, coat.liquid.tint());
+                    DripLandings.mark(drip, coat.liquid.viscosity() >= 4000);
                 }
             } catch (RuntimeException ignored) {
                 // a ship half unloaded this tick: drips again next time

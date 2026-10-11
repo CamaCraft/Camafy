@@ -48,6 +48,32 @@ public final class WeatherHooks {
 
     public static volatile @Nullable ClientCamera clientCamera;
 
+    /**
+     * Client: whether the calling thread is the render thread (installed by Camafy's client setup). Vanilla's weather
+     * getters are called from other threads on the client too (AsyncParticles runs {@code tickRain}, block animations
+     * and particles on its own workers); those answer at the camera from copies of their own and never touch the
+     * slot's context, which belongs to the render thread.
+     */
+    public static volatile @Nullable java.util.function.BooleanSupplier clientRenderThread;
+
+    /** A client level's getter called off the render thread. */
+    private static boolean foreign(Level level) {
+        if (!level.isClientSide()) return false;
+        java.util.function.BooleanSupplier onRenderThread = clientRenderThread;
+        return onRenderThread != null && !onRenderThread.getAsBoolean();
+    }
+
+    /** {@link #rainLevel} or {@link #thunderLevel} off the render thread: at the camera, the slot left alone. */
+    private static float foreignLevel(Level level, float partialTick, float background, int mode) {
+        WeatherSource src = slot(level).source;
+        ClientCamera camera = clientCamera;
+        if (src == null || src.isEmpty() || camera == null) return background;
+        Vec3 p = camera.position(level);
+        if (p == null) return background;
+        WeatherCell[] cells = src.candidates(p.x, p.z);
+        return cells.length == 0 ? background : WeatherMath.blend(cells, p.x, p.y, p.z, partialTick, background, mode);
+    }
+
     private static final Map<Level, LevelWeatherSlot> FALLBACK = Collections.synchronizedMap(new WeakHashMap<>());
 
     private WeatherHooks() {}
@@ -126,6 +152,7 @@ public final class WeatherHooks {
 
     /** {@code Level.getRainLevel}: {@code background} is vanilla's own value. */
     public static float rainLevel(Level level, float partialTick, float background) {
+        if (foreign(level)) return foreignLevel(level, partialTick, background, WeatherMath.RAIN);
         LevelWeatherSlot s = slot(level);
         if (s.suppressRainOnce) {
             s.suppressRainOnce = false;
@@ -140,6 +167,7 @@ public final class WeatherHooks {
 
     /** {@code Level.getThunderLevel}, before vanilla multiplies it by the rain level. */
     public static float thunderLevel(Level level, float partialTick, float background) {
+        if (foreign(level)) return foreignLevel(level, partialTick, background, WeatherMath.THUNDER);
         LevelWeatherSlot s = slot(level);
         WeatherSource src = s.source;
         if (src == null || s.bypassDepth > 0 || src.isEmpty() || !resolve(level, s)) return background;
@@ -158,11 +186,14 @@ public final class WeatherHooks {
     public static int isRainingAtStart(Level level, BlockPos pos, float backgroundRain) {
         LevelWeatherSlot s = slot(level);
         WeatherSource src = s.source;
-        if (src == null || s.bypassDepth > 0 || src.isEmpty()) return -1;
+        boolean foreign = foreign(level);
+        if (src == null || (!foreign && s.bypassDepth > 0) || src.isEmpty()) return -1;
         double x = pos.getX() + 0.5, y = pos.getY(), z = pos.getZ() + 0.5;
         WeatherCell[] cells = src.candidates(x, z);
         Precipitation kind = cells.length == 0 ? Precipitation.BIOME : WeatherMath.kind(cells, x, y, z, 1.0F);
         if (kind == Precipitation.BIOME) {
+            // off the render thread vanilla's own test is done here, with the rain at pos, the context untouched
+            if (foreign) return biomeRainingAt(level, pos, cells.length == 0 ? backgroundRain : WeatherMath.blend(cells, x, y, z, 1.0F, backgroundRain, WeatherMath.RAIN));
             s.push();
             s.setPos(x, y, z);
             return -1;
@@ -174,7 +205,14 @@ public final class WeatherHooks {
     }
 
     public static void isRainingAtEnd(Level level) {
-        slot(level).pop();
+        if (!foreign(level)) slot(level).pop();
+    }
+
+    /** Vanilla's {@code isRainingAt} with {@code rain} for its rain level at {@code pos}: 1 or 0. */
+    private static int biomeRainingAt(Level level, BlockPos pos, float rain) {
+        if (rain <= 0.2F || !level.canSeeSky(pos)) return 0;
+        if (level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, pos).getY() > pos.getY()) return 0;
+        return level.getBiome(pos).value().getPrecipitationAt(pos) == net.minecraft.world.level.biome.Biome.Precipitation.RAIN ? 1 : 0;
     }
 
     /**

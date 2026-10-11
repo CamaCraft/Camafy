@@ -282,6 +282,38 @@ public final class ShipEntities {
         }
     }
 
+    /**
+     * How Valkyrien Skies draws an entity it draws with a ship's render transform ({@link #drawnWithShipTransform}):
+     * VS's hook moves the pose to {@code origin} (world) and then turns and scales it by the ship's render rotation and
+     * scaling, so whatever the dispatcher draws after it in that pose (the model, and vanilla's shadow) is turned with
+     * the ship. {@code moved} is false when VS only turns the pose where vanilla put it (a rider of something living
+     * in a shipyard): the origin is then the entity's own drawn position.
+     *
+     * @since 0.1.36
+     */
+    public record DrawnPose(Vec3 origin, org.joml.Quaternionf rotation, org.joml.Vector3f scale, boolean moved) {
+    }
+
+    /**
+     * How Valkyrien Skies draws this entity with a ship's render transform this frame, or null when it doesn't (or
+     * without VS). A seated rider's shadow is drawn from it ({@code client.render.ShipShadows}): vanilla's, drawn in
+     * VS's turned pose, came out on its side and off to one side under a sideways seat. Client thread.
+     *
+     * @since 0.1.36
+     */
+    @Nullable
+    public static DrawnPose drawnPose(Entity entity, float partialTick) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return null;
+        try {
+            return b.drawnPose(entity, partialTick);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return null;
+        }
+    }
+
     /** Whether VS's dragger will carry this kind of entity at all. */
     public static boolean isDraggable(Entity entity) {
         Objects.requireNonNull(entity, "entity");

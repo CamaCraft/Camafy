@@ -11,11 +11,18 @@
 out vec3 camafy_shipPos;
 out vec3 camafy_shipNormal;
 flat out ivec3 camafy_shipCorner;
+// the ship's biome colours (0.1.36): the tinted meshes' light shaders (shipyard_grass.glsl...) multiply by one
+flat out vec3 camafy_shipGrass;
+flat out vec3 camafy_shipFoliage;
+flat out vec3 camafy_shipWater;
 
 void flw_instanceVertex(in FlwInstance i) {
     camafy_shipPos = flw_vertexPos.xyz;
     camafy_shipNormal = flw_vertexNormal;
     camafy_shipCorner = i.corner;
+    camafy_shipGrass = i.grass.rgb;
+    camafy_shipFoliage = i.foliage.rgb;
+    camafy_shipWater = i.water.rgb;
 
     vec3 front = flw_vertexPos.xyz + flw_vertexNormal * 0.5;
     vec3 along = abs(flw_vertexNormal);

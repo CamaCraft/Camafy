@@ -11,10 +11,12 @@ import net.camacraft.camafy.compat.vs.ShipRef;
 import net.camacraft.camafy.compat.vs.Ships;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModList;
@@ -33,8 +35,9 @@ import java.util.List;
  * <p><b>How.</b> Each client tick the loaded ships are looked at (a few per tick): a ship whose shipyard chunks are all here
  * is read into its canonical form ({@link ShipContent}: block states relative to the lowest corner of the box its blocks
  * fill). Ships with equal forms (hash, then compared) make a <i>family</i>. A family of {@code instancedShipsMinFamily}
- * ships or more gets one Flywheel model, baked once from the form by Flywheel's own block model builder (faces between the
- * ship's blocks culled, liquids and translucent blocks included), and each of its ships becomes one instance of it whose
+ * ships or more gets one Flywheel model, baked once from the form through vanilla's block renderers ({@code ShipModels}:
+ * faces between the ship's blocks culled, liquids and translucent blocks included, shaded in the ship's own frame), and
+ * each of its ships becomes one instance of it whose
  * matrix is the ship's interpolated ship-to-world transform, composed in doubles relative to Flywheel's render origin (the
  * model lives near its own origin: shipyard coordinates never reach a float). While a ship is drawn that way, Valkyrien
  * Skies' own draw of its chunk sections is skipped ({@code SodiumCompatInstancedShipsMixin}); Embeddium still builds those
@@ -49,6 +52,13 @@ import java.util.List;
  * WORLD's light where the ship is instead: under a held torch an instanced ship stayed near black while the ship next
  * to it that had just left the family, drawn by Valkyrien Skies again, was lit, "full bright" by comparison.) The
  * ship's own light sources are also baked into the model's vertex light, as a floor.
+ *
+ * <p><b>Biome tints</b> (0.1.36, {@code valkyrienSkies.instancedShipsBiomeTint}). Blocks tinted by the biome's grass,
+ * foliage or water colour are baked white into meshes of their own ({@code ShipModels}), and each instance carries its
+ * ship's three colours: those of the biome at the ship's place in the world, looked up once a second and eased over
+ * about two seconds when they change, so a family's ships each show their own biome and a ship flown into another fades
+ * into its colours. Switched off, every ship takes the colours of its place in the shipyard, as Valkyrien Skies' own
+ * draw does (a ship out of its family, drawn by Valkyrien Skies, always does).
  *
  * <p><b>Leaving a family.</b> Any change of a visible block in a ship ({@code ClientLevelInstancedShipsMixin}), a chunk
  * of it going, or the ship unloading takes it out at once; it is read again a second after its last change and
@@ -87,6 +97,10 @@ public final class InstancedShips {
     private static final int LIGHT_MARGIN = 1;
     /** With no frame from Flywheel for this long, Valkyrien Skies draws every ship (nanoseconds). */
     private static final long STALE_FRAME_NANOS = 1_000_000_000L;
+    /** Ticks between looks at the biome under a ship (each ship on its own phase, so the looks spread out). */
+    private static final int TINT_EVERY_TICKS = 20;
+    /** How much of the way to its biome's colours a ship's tint moves each tick: 1 - e^(-1/30), about two seconds to settle. */
+    private static final float TINT_EASE = 0.0328F;
 
     private enum State {
         /** Waiting to be read (at {@code readAt}). */
@@ -104,6 +118,13 @@ public final class InstancedShips {
         @Nullable Family family;
         int minX, minY, minZ;
         long joinedTick;
+        /** The tint drawn now, eased (grass, foliage, water; r g b each, 0..255), or null before the first look. */
+        @Nullable float[] tint;
+        /** The colours of the biome last looked up (grass, foliage, water as 0xRRGGBB). */
+        final int[] tintTarget = new int[3];
+        /** Where the ship's tints go in the published view (the renderer reads them from there every frame). */
+        @Nullable FamilyView view;
+        int viewIndex;
 
         Tracked(long id, long readAt) {
             this.id = id;
@@ -125,8 +146,11 @@ public final class InstancedShips {
         }
     }
 
-    /** One family as the renderer sees it: immutable, replaced whole. */
-    public record FamilyView(int id, Object model, long[] ships, int[] mins, long[] joinedTicks, int sizeX, int sizeY, int sizeZ) {
+    /**
+     * One family as the renderer sees it, replaced whole; only {@code tints} (grass, foliage, water as 0xRRGGBB, three per
+     * ship) is written in place every tick while a ship's colours ease (a frame may see one ship's three a tick apart).
+     */
+    public record FamilyView(int id, Object model, long[] ships, int[] mins, long[] joinedTicks, int[] tints, int sizeX, int sizeY, int sizeZ) {
     }
 
     /** What the renderer draws from: the families big enough to instance, with their models baked. */
@@ -361,6 +385,7 @@ public final class InstancedShips {
             verify(now);
             bake(now, r);
             if (viewDirty) publish();
+            tints(now);
             if ((ticks & 1) == 0) lightSections(now, r);
             lastTickNanos = System.nanoTime() - start;
         } catch (Throwable t) {
@@ -457,6 +482,9 @@ public final class InstancedShips {
         t.minY = content.minY;
         t.minZ = content.minZ;
         t.joinedTick = ticks;
+        t.tint = null;
+        ClientLevel in = level;
+        if (in != null) sampleTint(t, ShipRef.of(in, t.id), in);
         viewDirty = true;
         if (DEBUG) {
             LOGGER.info("[Camafy] instanced ships: ship {} joins family {} ({} ships, {}x{}x{}, {} blocks, hash {})", t.id, family.id,
@@ -469,6 +497,7 @@ public final class InstancedShips {
         Family family = t.family;
         if (family == null) return;
         t.family = null;
+        t.view = null;
         family.members.rem(t.id);
         HIDDEN.remove(t.id);
         if (family.members.isEmpty()) {
@@ -568,6 +597,8 @@ public final class InstancedShips {
                 long[] ids = new long[n];
                 int[] mins = new int[n * 3];
                 long[] joined = new long[n];
+                int[] tints = new int[n * 3];
+                Tracked[] tracked = new Tracked[n];
                 int k = 0;
                 for (int i = 0; i < n; i++) {
                     Tracked t = SHIPS.get(f.members.getLong(i));
@@ -577,14 +608,22 @@ public final class InstancedShips {
                     mins[k * 3 + 1] = t.minY;
                     mins[k * 3 + 2] = t.minZ;
                     joined[k] = t.joinedTick;
+                    packTint(t, tints, k);
+                    tracked[k] = t;
                     k++;
                 }
                 if (k != n) {
                     ids = java.util.Arrays.copyOf(ids, k);
                     mins = java.util.Arrays.copyOf(mins, k * 3);
                     joined = java.util.Arrays.copyOf(joined, k);
+                    tints = java.util.Arrays.copyOf(tints, k * 3);
                 }
-                out.add(new FamilyView(f.id, f.model, ids, mins, joined, f.content.sizeX, f.content.sizeY, f.content.sizeZ));
+                FamilyView fv = new FamilyView(f.id, f.model, ids, mins, joined, tints, f.content.sizeX, f.content.sizeY, f.content.sizeZ);
+                for (int i = 0; i < k; i++) {
+                    tracked[i].view = fv;
+                    tracked[i].viewIndex = i;
+                }
+                out.add(fv);
             }
         }
         view = new View(in, out.toArray(new FamilyView[0]), ticks);
@@ -605,6 +644,74 @@ public final class InstancedShips {
 
     public static int showDelayTicks() {
         return SHOW_DELAY_TICKS;
+    }
+
+    // ---- biome tints ---------------------------------------------------------------------------------------------
+
+    /** Every family member's tint: its biome looked up now and then, the colours drawn eased towards it. */
+    private static void tints(ClientLevel in) {
+        for (Tracked t : SHIPS.values()) {
+            if (t.state != State.MEMBER) continue;
+            if ((ticks + t.id) % TINT_EVERY_TICKS == 0) sampleTint(t, ShipRef.of(in, t.id), in);
+            float[] c = t.tint;
+            if (c == null) continue;
+            boolean moved = false;
+            for (int i = 0; i < 9; i++) {
+                float target = t.tintTarget[i / 3] >> (16 - 8 * (i % 3)) & 255;
+                float d = target - c[i];
+                if (Math.abs(d) < 0.25F) {
+                    if (c[i] != target) {
+                        c[i] = target;
+                        moved = true;
+                    }
+                    continue;
+                }
+                c[i] += d * TINT_EASE;
+                moved = true;
+            }
+            if (moved && t.view != null) packTint(t, t.view.tints(), t.viewIndex);
+        }
+    }
+
+    /**
+     * Looks up the colours a ship's tinted blocks take: the biome at the ship's place in the world, or (switch off, or
+     * no place known) at its place in the shipyard, as Valkyrien Skies' draw tints it. The first look sets the tint
+     * outright; later ones are eased towards.
+     */
+    private static void sampleTint(Tracked t, ShipRef ship, ClientLevel in) {
+        BlockPos at = null;
+        if (CamafyClientConfig.instancedShipsBiomeTint()) {
+            Vec3 world = ship.position();
+            if (world != null) at = BlockPos.containing(world);
+        }
+        if (at == null) at = new BlockPos(t.minX, t.minY, t.minZ);
+        t.tintTarget[0] = in.getBlockTint(at, BiomeColors.GRASS_COLOR_RESOLVER) & 0xFFFFFF;
+        t.tintTarget[1] = in.getBlockTint(at, BiomeColors.FOLIAGE_COLOR_RESOLVER) & 0xFFFFFF;
+        t.tintTarget[2] = in.getBlockTint(at, BiomeColors.WATER_COLOR_RESOLVER) & 0xFFFFFF;
+        if (t.tint == null) {
+            float[] c = new float[9];
+            for (int i = 0; i < 9; i++) c[i] = t.tintTarget[i / 3] >> (16 - 8 * (i % 3)) & 255;
+            t.tint = c;
+            if (t.view != null) packTint(t, t.view.tints(), t.viewIndex);
+        }
+    }
+
+    /** Writes a ship's three tints (0xRRGGBB) at its place in a view's array. */
+    private static void packTint(Tracked t, int[] into, int index) {
+        float[] c = t.tint;
+        for (int k = 0; k < 3; k++) {
+            into[index * 3 + k] = c == null ? 0xFFFFFF
+                    : Math.round(c[k * 3]) << 16 | Math.round(c[k * 3 + 1]) << 8 | Math.round(c[k * 3 + 2]);
+        }
+    }
+
+    /** A ship's tints as drawn now (grass, foliage, water as 0xRRGGBB), or null when it isn't in a family (harness). */
+    public static @Nullable int[] debugTint(long shipId) {
+        Tracked t = SHIPS.get(shipId);
+        if (t == null || t.tint == null) return null;
+        int[] out = new int[3];
+        for (int k = 0; k < 3; k++) out[k] = Math.round(t.tint[k * 3]) << 16 | Math.round(t.tint[k * 3 + 1]) << 8 | Math.round(t.tint[k * 3 + 2]);
+        return out;
     }
 
     /**

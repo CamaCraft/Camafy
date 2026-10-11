@@ -166,6 +166,13 @@ public interface VsBackend {
      */
     boolean drawnWithShipTransform(Entity entity, float partialTick);
 
+    /**
+     * How VS's entity renderer hook draws this entity, or null when it doesn't turn it: see
+     * {@link ShipEntities#drawnPose}. Client thread.
+     */
+    @org.jetbrains.annotations.Nullable
+    ShipEntities.DrawnPose drawnPose(Entity entity, float partialTick);
+
     boolean isDraggable(Entity entity);
 
     boolean collidingWithUnloadedShips(Entity entity);

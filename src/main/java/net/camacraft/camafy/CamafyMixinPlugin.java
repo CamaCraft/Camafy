@@ -29,7 +29,17 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.vs.DistanceManagerShipyardHaloMixin",
             "net.camacraft.camafy.mixin.vs.ChunkStatusShipyardGenMixin",
             "net.camacraft.camafy.mixin.vs.ChunkMapShipyardGenMixin",
+            "net.camacraft.camafy.mixin.vs.EntityShipCollisionUtilsHoldMixin",
+            "net.camacraft.camafy.mixin.vs.EntityShipStandMixin",
+            "net.camacraft.camafy.mixin.vs.EntityDraggerCarryMixin",
+            "net.camacraft.camafy.mixin.vs.FireBlockShipSpreadMixin",
             "net.camacraft.camafy.mixin.client.vs.ClientChunkCacheShipChunksMixin");
+
+    /** Mixins that only act with Valkyrien Skies (any version): left out without it (compat.vs.ShipJukebox). */
+    private static final Set<String> VS_ANY = Set.of(
+            "net.camacraft.camafy.mixin.vs.JukeboxBlockEntityShipMixin");
+    /** VMod 1.9's paste queue (VModUnfreezeMergeMixin, valkyrienSkies.vmodPastesAllLetGo): only with VMod 1.9.x. */
+    private static final String VMOD_MIXINS = "net.camacraft.camafy.mixin.vmod.";
 
     /** The fix for C2ME 0.2.0-alpha.13's storage thread (compat.c2me.C2meStorageWake): only with that build of it. */
     private static final String C2ME_MIXINS = "net.camacraft.camafy.mixin.c2me.";
@@ -37,6 +47,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     private static final String EMBEDDIUM_MIXINS = "net.camacraft.camafy.mixin.client.embeddium.";
     /** Fixes to Flywheel 1.0's internals (client.render.FlywheelLightSections): only with Flywheel 1.0.x. */
     private static final String FLYWHEEL_MIXINS = "net.camacraft.camafy.mixin.client.flywheel.";
+    /** Fixes to VS Genesis 0.7's clock (compat.genesis.GenesisSkyClock): only with Genesis 0.7.x (its version reads "1.20.1-0.7.x"). */
+    private static final String GENESIS_MIXINS = "net.camacraft.camafy.mixin.genesis.";
+    /** Thirst Was Taken's rain drinking follows the local weather (compat.thirst.Thirst.rainSip): only with the mod. */
+    private static final String THIRST_MIXINS = "net.camacraft.camafy.mixin.thirst.";
+    /** Create's flywheel as a real flywheel (compat.create.CreateFlywheels): only with Create 6.0.x. */
+    private static final String CREATE_MIXINS = "net.camacraft.camafy.mixin.create.";
+    /** Create's parts keep their angle through speed changes (client.create.SmoothKineticSpeeds): Create 6.0.x and Flywheel 1.0.x. */
+    private static final String CREATE_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.create.";
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -59,8 +77,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             return vs != null && vs.startsWith("2.4.11") && hasMod("embeddium") && hasFlywheel10();
         }
         if (mixinClassName.startsWith(C2ME_MIXINS)) return isC2meAlpha13();
+        if (mixinClassName.startsWith(VMOD_MIXINS)) return modVersionStartsWith("the_vmod", "1.9.");
+        if (VS_ANY.contains(mixinClassName)) return vsVersion() != null;
         if (mixinClassName.startsWith(EMBEDDIUM_MIXINS)) return hasMod("embeddium");
         if (mixinClassName.startsWith(FLYWHEEL_MIXINS)) return isFlywheel10();
+        if (mixinClassName.startsWith(THIRST_MIXINS)) return hasMod("thirst");
+        if (mixinClassName.startsWith(CREATE_MIXINS)) return modVersionStartsWith("create", "6.0.");
+        if (mixinClassName.startsWith(CREATE_CLIENT_MIXINS)) return modVersionStartsWith("create", "6.0.") && hasFlywheel10();
+        if (mixinClassName.startsWith(GENESIS_MIXINS)) return modVersionStartsWith("genesis", "1.20.1-0.7.");
         if (!VS_2_4_11_ONLY.contains(mixinClassName)) return true;
         String version = vsVersion();
         if (version == null) return false; // no Valkyrien Skies: nothing to fix
@@ -106,6 +130,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         LoggerFactory.getLogger("Camafy").warn("Camafy: C2ME {} isn't the 0.2.0+alpha.13 its storage-thread fix was written for;"
                 + " it is left out", version);
         return false;
+    }
+
+    /** Whether a mod is loading in a version starting with {@code prefix} (no warning: those mixins just stand down). */
+    private static boolean modVersionStartsWith(String modId, String prefix) {
+        LoadingModList mods = LoadingModList.get();
+        if (mods == null) return false;
+        ModFileInfo file = mods.getModFileById(modId);
+        return file != null && !file.getMods().isEmpty() && file.getMods().get(0).getVersion().toString().startsWith(prefix);
     }
 
     /** Whether a mod is in FML's loading list (mixin plugins run before {@code ModList} exists). */

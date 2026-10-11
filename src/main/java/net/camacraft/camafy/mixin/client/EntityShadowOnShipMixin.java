@@ -27,6 +27,11 @@ import org.spongepowered.asm.mixin.injection.At;
  * they handle gets their shadow, which lands on the deck when they pass the same context, and
  * the entities they hand to the original call get the deck shadow here.
  *
+ * <p>A body Valkyrien Skies draws with a ship's transform (seated on a ship, a chair turned into one) casts its shadow
+ * straight down from where it is drawn, the pose VS turned with the ship turned back
+ * ({@link BlobShadow#renderDrawnAt}, {@code render.seatedShadowsFromSeat}, since 0.1.36): vanilla's shadow, drawn in
+ * that turned pose round the body's own position, stood on its edge off to one side under a seat on its side.
+ *
  * @since 0.1.18
  */
 @Mixin(value = EntityRenderDispatcher.class, priority = 900)
@@ -36,6 +41,16 @@ public abstract class EntityShadowOnShipMixin {
                     target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;renderShadow(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/world/entity/Entity;FFLnet/minecraft/world/level/LevelReader;F)V"))
     private void camafy$shadowOnShip(PoseStack poseStack, MultiBufferSource buffers, Entity entity, float weight,
                                      float partialTick, LevelReader level, float radius, Operation<Void> original) {
+        if (net.camacraft.camafy.client.CamafyClientConfig.entityShadowsOnShips()
+                && net.camacraft.camafy.client.CamafyClientConfig.seatedShadowsFromSeat()
+                && !net.camacraft.camafy.client.render.GuiEntityRender.active()) {
+            net.camacraft.camafy.compat.vs.ShipEntities.DrawnPose drawn =
+                    net.camacraft.camafy.compat.vs.ShipEntities.drawnPose(entity, partialTick);
+            if (drawn != null) {
+                BlobShadow.renderDrawnAt(poseStack, buffers, entity, weight, level, radius, drawn);
+                return;
+            }
+        }
         ShipShadowContext ship = ShipShadows.under(entity, partialTick);
         if (ship == null) {
             original.call(poseStack, buffers, entity, weight, partialTick, level, radius);

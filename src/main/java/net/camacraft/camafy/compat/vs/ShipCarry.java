@@ -1,0 +1,264 @@
+package net.camacraft.camafy.compat.vs;
+
+import net.camacraft.camafy.CamafyConfig;
+import net.camacraft.camafy.compat.gravity.Gravity;
+import net.camacraft.camafy.physics.PhysicsAspect;
+import net.camacraft.camafy.physics.PhysicsOwnership;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4d;
+import org.joml.Vector3d;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+
+/**
+ * When Valkyrien Skies carries an entity with a ship ({@code valkyrienSkies.shipCarryFollowsTheDeck}, VS 2.4.11).
+ *
+ * <p>VS moves an entity with a ship, turning it with the ship too, for 25 ticks after it last counted as standing on
+ * the ship. It counts an entity as standing on a ship far too readily: every tick on the client, any entity with a
+ * block of a ship in the box half a block round the point 0.2 below its feet, or in the one a block under that, counts
+ * as standing on it (a ship's hull sliding past at the height of its feet, a deck up to 1.7 blocks below a player
+ * flying over it), and both sides count a body whose box (grown by half a block for a player) meets the ship anywhere
+ * while that same loose test finds the ship below. So a player walking beside a moving ship, or flying past one, was
+ * picked up and carried along with it, turned with it, and kept being carried for over a second after it was clear;
+ * one who walked off a fast spinning deck was swung round with it for 25 ticks instead of flying off.
+ *
+ * <p>Here two rules decide instead, both sides alike:
+ * <ul>
+ *   <li><b>Standing on a ship</b> ({@link #standsOn}): VS's counting of an entity as standing on a ship stands only
+ *   when a block of that ship holds the entity up: a point a little below its feet (the middle of its box and its
+ *   four corners) lies in the collision shape of a ship block, or the entity climbs, or is in a ship's water. A player
+ *   flying in creative never stands on anything. Otherwise what VS had before stays (the carry it was in goes on and
+ *   ends by the next rule), and a body on the ground is not on any ship.</li>
+ *   <li><b>Still over the deck</b> ({@link #overDeck}): a carried entity that didn't stand on the ship this tick is
+ *   carried on only while a block of the ship lies within two blocks under it (a jump, a step, a rotor that jitters
+ *   its riders up for a tick); once there is none, VS lets go of it in the same pass and hands it the motion the ship
+ *   gave it last tick, its own rotation included, so it flies off straight on that momentum.</li>
+ * </ul>
+ * Left to VS and to the mods that steer it: riders of Gravity Unbound's plating and cores ({@link
+ * Gravity#ridesShipField}, {@link Gravity#isAnchored}), weightless bodies (in space nothing brings a floating body
+ * back to the deck: VS carrying it is what keeps it there), passengers, and bodies another mod claims the motion of
+ * ({@link PhysicsOwnership}: MKW's karts). Mods that hand a released player its deck's momentum (Full Stop) can hear of
+ * each release with {@link #addReleaseListener}.
+ *
+ * @since 0.1.36
+ */
+public final class ShipCarry {
+    /** How far under a carried body's feet (world blocks) a block of its ship keeps it carried. */
+    public static final double DECK_REACH = 2.0;
+    /** How far (world blocks) from a ship's bounds a body it let go of still counts as having left its deck. */
+    private static final double NEAR = 6.0;
+    /** Depths (world blocks) under the feet probed for the deck (the last one at the reach). */
+    private static final double[] DECK_DEPTHS = {0.1, 0.6, 1.1, 1.6, DECK_REACH};
+    /** How far under the feet (world blocks) a ship block's shape must reach to hold the body up. */
+    private static final double SUPPORT_DEPTH = 0.08;
+    /** Slack (blocks) round a shape's box for the support probe: sideways and up or down. */
+    private static final double SIDE_SLACK = 0.05, HEIGHT_SLACK = 0.15;
+    /** Inset (blocks) of the probed corners from the box's sides. */
+    private static final double INSET = 0.05;
+
+    /** -Dcamafy.shipCarry=false turns the module off for a run (the harness's before/after). */
+    private static volatile boolean forcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.shipCarry"));
+
+    /** A body VS let go of because it left the deck: its ship and the motion it was handed (world, blocks a tick). */
+    public record Released(Entity entity, long shipId, Vec3 momentum) {}
+
+    private static final List<Consumer<Released>> LISTENERS = new CopyOnWriteArrayList<>();
+
+    private static volatile int rejectedStands, releasedOffDeck;
+
+    private ShipCarry() {}
+
+    /** Whether the module acts: its switch, Valkyrien Skies, and not turned off for the run. */
+    public static boolean enabled() {
+        return !forcedOff && Ships.available() && CamafyConfig.shipCarryFollowsTheDeck();
+    }
+
+    /** For tests: turns the module off (true) or back to its switch (false) for the rest of the session. */
+    public static void forceOff(boolean off) {
+        forcedOff = off;
+    }
+
+    /**
+     * Hears of every body VS lets go of because it left the deck (both sides; on the client the bodies it simulates,
+     * the local player above all). Called on the level's thread, right before VS hands the body its momentum.
+     */
+    public static void addReleaseListener(Consumer<Released> listener) {
+        LISTENERS.add(listener);
+    }
+
+    /** Times VS's counting of a body as standing on a ship was refused (for the harness). */
+    public static int rejectedStands() {
+        return rejectedStands;
+    }
+
+    /** Bodies let go of because they left the deck (for the harness). */
+    public static int releasedOffDeck() {
+        return releasedOffDeck;
+    }
+
+    /** Whether these rules leave {@code entity} to VS and to the mods that steer it. */
+    public static boolean leftAlone(Entity entity) {
+        if (entity.isPassenger() || entity.isSpectator()) return true;
+        if (Gravity.ridesShipField(entity) || Gravity.isAnchored(entity)) return true;
+        if (Gravity.isWeightless(entity)) return true;
+        return PhysicsOwnership.any() && PhysicsOwnership.claimed(entity, PhysicsAspect.MOTION);
+    }
+
+    /**
+     * Whether a block of {@code ship} holds {@code entity} up now: a point {@value #SUPPORT_DEPTH} blocks under its
+     * feet (the middle of its box and four inset corners) lies in a ship block's collision shape (or within a little of
+     * its top), or the entity climbs, or stands in water held in the ship. Never for a player flying. The ship is taken
+     * as it stands this tick and as it stood last tick: a client's bodies stand where the last drag put them, with this
+     * tick's pose, a server's with last tick's (its ships move on before its entities do).
+     */
+    public static boolean standsOn(Entity entity, @Nullable ShipRef ship) {
+        if (entity instanceof Player p && p.getAbilities().flying) return false;
+        if (ship == null) return false;
+        if (entity instanceof net.minecraft.world.entity.LivingEntity living && living.onClimbable()) return true;
+        Matrix4d now = ship.worldToShip(ShipRef.Pose.TICK);
+        if (now == null) return true; // nothing known to judge by: VS's own word
+        if (standsOn(entity, now)) return true;
+        Matrix4d before = ship.worldToShip(ShipRef.Pose.PREV_TICK);
+        return before != null && standsOn(entity, before);
+    }
+
+    private static boolean standsOn(Entity entity, Matrix4d worldToShip) {
+        Level level = entity.level();
+        Vector3d down = worldToShip.transformDirection(new Vector3d(0.0, -1.0, 0.0));
+        if (!down.isFinite() || down.lengthSquared() < 1.0e-12) return true;
+        LoadedBlocks reader = new LoadedBlocks(level);
+        AABB bb = entity.getBoundingBox();
+        double[] xs = probeXs(bb), zs = probeZs(bb);
+        Vector3d p = new Vector3d();
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < xs.length; i++) {
+            p.set(xs[i], bb.minY, zs[i]);
+            worldToShip.transformPosition(p);
+            if (!p.isFinite()) return true;
+            // a ship's water the feet stand in
+            cell.set(floor(p.x), floor(p.y), floor(p.z));
+            if (!reader.get(cell).getFluidState().isEmpty()) return true;
+            p.fma(SUPPORT_DEPTH, down);
+            if (holds(level, reader, cell, p, down, 0)) return true;
+            // a shape taller than its block (a fence, a wall) holds the feet up from the cell under the one they are in
+            if (holds(level, reader, cell, p, down, 1)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Whether a block of {@code ship} lies within {@value #DECK_REACH} blocks under {@code entity}'s feet, as the ship
+     * stood last tick: when VS's drag pass runs (the end of a tick, both sides) a carried body stands where last tick's
+     * drag put it, in last tick's pose. (Testing this tick's pose too kept a body that walked off a fast spinning deck
+     * carried while the deck's corners swept under it.)
+     */
+    public static boolean overDeck(Entity entity, ShipRef ship) {
+        Matrix4d before = ship.worldToShip(ShipRef.Pose.PREV_TICK);
+        if (before == null) return true; // nothing known to judge by: VS carries on
+        net.minecraft.world.level.levelgen.structure.BoundingBox blocks = ship.shipyardBlocks();
+        if (blocks == null) return false; // a ship with no blocks holds nothing up
+        return overDeck(entity, before, blocks);
+    }
+
+    private static boolean overDeck(Entity entity, Matrix4d worldToShip, net.minecraft.world.level.levelgen.structure.BoundingBox blocks) {
+        LoadedBlocks reader = new LoadedBlocks(entity.level());
+        AABB bb = entity.getBoundingBox();
+        double[] xs = probeXs(bb), zs = probeZs(bb);
+        Vector3d p = new Vector3d();
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < xs.length; i++) {
+            for (double depth : DECK_DEPTHS) {
+                p.set(xs[i], bb.minY - depth, zs[i]);
+                worldToShip.transformPosition(p);
+                if (!p.isFinite()) return true;
+                cell.set(floor(p.x), floor(p.y), floor(p.z));
+                if (!blocks.isInside(cell)) continue;
+                BlockState state = reader.get(cell);
+                if (!state.isAir()) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether {@code entity} is still by {@code ship}: its box within {@value #NEAR} blocks of the ship's world bounds.
+     * A carried body that left the deck by walking, jumping or being knocked off is; one teleported away isn't, and is
+     * let go of without the ship's motion.
+     */
+    public static boolean nearShip(Entity entity, ShipRef ship) {
+        AABB bounds = ship.worldAabb();
+        return bounds == null || bounds.inflate(NEAR).intersects(entity.getBoundingBox());
+    }
+
+    /** Called by the VS glue when it refused a stand (counted for the harness). */
+    public static void noteRejectedStand() {
+        rejectedStands++;
+    }
+
+    /** Called by the VS glue as it lets go of a body that left the deck. */
+    public static void released(Entity entity, long shipId, Vec3 momentum) {
+        releasedOffDeck++;
+        if (LISTENERS.isEmpty()) return;
+        Released r = new Released(entity, shipId, momentum);
+        for (Consumer<Released> l : LISTENERS) {
+            try {
+                l.accept(r);
+            } catch (Throwable t) {
+                net.camacraft.camafy.Camafy.LOGGER.warn("Camafy: a ship-carry release listener failed: {}", t.toString());
+            }
+        }
+    }
+
+    /**
+     * Whether the point {@code p} (ship space) lies in or just on the collision shape of the block {@code below} cells
+     * under the cell it is in, along the ship axis nearest the world's down.
+     */
+    private static boolean holds(Level level, LoadedBlocks reader, BlockPos.MutableBlockPos cell, Vector3d p, Vector3d down,
+                                 int below) {
+        int cx = floor(p.x), cy = floor(p.y), cz = floor(p.z);
+        if (below != 0) {
+            double ax = Math.abs(down.x), ay = Math.abs(down.y), az = Math.abs(down.z);
+            if (ay >= ax && ay >= az) cy += below * (int) Math.signum(down.y);
+            else if (ax >= az) cx += below * (int) Math.signum(down.x);
+            else cz += below * (int) Math.signum(down.z);
+        }
+        cell.set(cx, cy, cz);
+        BlockState state = reader.get(cell);
+        if (state.isAir()) return false;
+        VoxelShape shape = state.getCollisionShape(level, cell);
+        if (shape.isEmpty()) return false;
+        double lx = p.x - cx, ly = p.y - cy, lz = p.z - cz;
+        for (AABB box : shape.toAabbs()) {
+            if (lx >= box.minX - SIDE_SLACK && lx <= box.maxX + SIDE_SLACK
+                    && lz >= box.minZ - SIDE_SLACK && lz <= box.maxZ + SIDE_SLACK
+                    && ly >= box.minY - HEIGHT_SLACK && ly <= box.maxY + HEIGHT_SLACK) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static double[] probeXs(AABB bb) {
+        double ix = Math.min(INSET, (bb.maxX - bb.minX) * 0.25);
+        return new double[]{(bb.minX + bb.maxX) * 0.5, bb.minX + ix, bb.minX + ix, bb.maxX - ix, bb.maxX - ix};
+    }
+
+    private static double[] probeZs(AABB bb) {
+        double iz = Math.min(INSET, (bb.maxZ - bb.minZ) * 0.25);
+        return new double[]{(bb.minZ + bb.maxZ) * 0.5, bb.minZ + iz, bb.maxZ - iz, bb.minZ + iz, bb.maxZ - iz};
+    }
+
+    private static int floor(double v) {
+        return (int) Math.floor(v);
+    }
+}

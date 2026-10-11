@@ -57,6 +57,7 @@ public final class WeatherType {
     private final List<EntityHook<?>> entityHooks;
     private final List<CellTicker> tickers;
     private final float skyCover;
+    private final @Nullable RainDrink rainDrink;
 
     private WeatherType(Builder b) {
         this.id = b.id;
@@ -80,6 +81,7 @@ public final class WeatherType {
         this.entityHooks = List.copyOf(b.entityHooks);
         this.tickers = List.copyOf(b.tickers);
         this.skyCover = b.skyCover;
+        this.rainDrink = b.rainDrink;
     }
 
     public static Builder builder(ResourceLocation id) {
@@ -108,6 +110,11 @@ public final class WeatherType {
     public List<CellTicker> tickers() { return tickers; }
     /** How much a full-strength cell hides the sky's bodies beyond its darkening, 0 to 1 ({@link Builder#skyCover}). @since 0.1.16 */
     public float skyCover() { return skyCover; }
+    /**
+     * What drinking this type's rain does ({@link Builder#rainDrink}); null: its rain is water. Only asked where it
+     * rains (Thirst Was Taken's rain drinking, through {@code compat.thirst.Thirst}). @since 0.1.36
+     */
+    public @Nullable RainDrink rainDrink() { return rainDrink; }
 
     public double sampleRadius(RandomSource random) { return sample(random, minRadius, maxRadius); }
     public int sampleDuration(RandomSource random) { return minDuration >= maxDuration ? minDuration : Mth.nextInt(random, minDuration, maxDuration); }
@@ -145,6 +152,7 @@ public final class WeatherType {
         private final List<EntityHook<?>> entityHooks = new ArrayList<>();
         private final List<CellTicker> tickers = new ArrayList<>();
         private float skyCover;
+        private @Nullable RainDrink rainDrink;
 
         private Builder(ResourceLocation id) {
             this.id = Objects.requireNonNull(id, "id");
@@ -290,6 +298,16 @@ public final class WeatherType {
         /** Calls {@code effect} every {@code interval} ticks for each {@code entityClass} entity inside a cell. */
         public <E extends Entity> Builder entityEffect(Class<E> entityClass, int interval, EntityEffect<E> effect) {
             entityHooks.add(new EntityHook<>(Objects.requireNonNull(entityClass), Math.max(1, interval), Objects.requireNonNull(effect)));
+            return this;
+        }
+
+        /**
+         * What a player drinking this type's rain gets, where it rains (Thirst Was Taken lets a player looking straight
+         * up drink rain): {@link RainDrink#WATER} (the default), {@link RainDrink#NOTHING}, or anything else (an acid's
+         * burn). @since 0.1.36
+         */
+        public Builder rainDrink(RainDrink drink) {
+            this.rainDrink = Objects.requireNonNull(drink);
             return this;
         }
 

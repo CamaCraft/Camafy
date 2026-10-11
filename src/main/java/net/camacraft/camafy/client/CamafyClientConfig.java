@@ -25,10 +25,15 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue SHIP_SHADOWS;
     private static final ForgeConfigSpec.DoubleValue SHIP_SHADOW_STRENGTH;
     private static final ForgeConfigSpec.BooleanValue ENTITY_SHADOWS_ON_SHIPS;
+    private static final ForgeConfigSpec.BooleanValue ENTITY_SHADOWS_ACROSS_SHIPS;
+    private static final ForgeConfigSpec.BooleanValue SEATED_SHADOWS_FROM_SEAT;
     private static final ForgeConfigSpec.BooleanValue FLYWHEEL_FAST_LIGHT_SECTIONS;
+    private static final ForgeConfigSpec.BooleanValue STORM_CLOUDS;
+    private static final ForgeConfigSpec.BooleanValue SMOOTH_KINETIC_SPEED_CHANGES;
     private static final ForgeConfigSpec.BooleanValue FAST_SHIP_CHUNK_LOOKUPS;
     private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS;
     private static final ForgeConfigSpec.IntValue INSTANCED_SHIPS_MIN_FAMILY;
+    private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS_BIOME_TINT;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -58,6 +63,17 @@ public final class CamafyClientConfig {
                         "An entity standing on a ship casts its shadow on the deck. Vanilla samples the world under the",
                         "entity, and a ship's deck lives in the shipyard, so it found nothing to shade.")
                 .define("entityShadowsOnShips", true);
+        ENTITY_SHADOWS_ACROSS_SHIPS = b.comment(
+                        "An entity's shadow falls on everything under it at once: the ground and every ship there, on every face",
+                        "of them that faces up (both faces of a tilted ship's edge, four one-block ships round the feet), laid",
+                        "straight down so it is one seamless round shadow. Off: the deck of the one ship the entity stands on,",
+                        "along that ship's own nearest axis (0.1.18 to 0.1.35).")
+                .define("entityShadowsAcrossShips", true);
+        SEATED_SHADOWS_FROM_SEAT = b.comment(
+                        "An entity seated on a ship (a VS seat, a chair turned into a ship) casts its shadow straight down from",
+                        "where it is drawn. Valkyrien Skies turns the seated body with the ship, and vanilla's shadow with it:",
+                        "under a seat on its side the shadow stood on its edge, off to one side. Off: vanilla's shadow.")
+                .define("seatedShadowsFromSeat", true);
         FLYWHEEL_FAST_LIGHT_SECTIONS = b.comment(
                         "Flywheel 1.0 (Create's renderer) recollects the light of every section it tracks round a contraption",
                         "whenever light changes within a section of it, reading every block there one world lookup at a time;",
@@ -65,6 +81,19 @@ public final class CamafyClientConfig {
                         "second and lagged the game. On: those block reads go a section at a time, the same result. Off:",
                         "Flywheel's own reading.")
                 .define("flywheelFastLightSections", true);
+        STORM_CLOUDS = b.comment(
+                        "Clouds darken over the local weather: above a storm cell the clouds are dark (tinted for some weathers,",
+                        "as a weather mod declares), fading into the plain clouds round it, so a storm shows from as far as",
+                        "clouds are drawn and the dark patch drifts with it. Vanilla's clouds, Backported Clouds and",
+                        "Embeddium's clouds; not under a shader pack (the pack draws its own). Off: clouds take one colour,",
+                        "the weather's at the camera, as vanilla's do.")
+                .define("stormClouds", true);
+        SMOOTH_KINETIC_SPEED_CHANGES = b.comment(
+                        "Create draws its shafts, gears and cogs at an angle that is the time since the client started times their",
+                        "speed, so every speed change (a motor scrolled, a real flywheel slowing its network) turned all of them to",
+                        "unrelated angles at once: a twitch. On: they go on from the angle they were at, meshing gears still",
+                        "meshing. To and from rest and without Flywheel's backend Create's own drawing. Create 6.0.x only.")
+                .define("smoothKineticSpeedChanges", true);
         b.pop();
         b.comment("Valkyrien Skies.").push("valkyrienSkies");
         FAST_SHIP_CHUNK_LOOKUPS = b.comment(
@@ -87,6 +116,13 @@ public final class CamafyClientConfig {
                         "How many identical ships it takes before they are drawn as instances. Each ship drawn that way saves",
                         "about 0.016 ms a frame, so a pair or a handful gain nothing and keep Valkyrien Skies' exact look.")
                 .defineInRange("instancedShipsMinFamily", 8, 2, 4096);
+        INSTANCED_SHIPS_BIOME_TINT = b.comment(
+                        "Instanced ships: grass, leaves, vines, water and every other block tinted by its biome take the",
+                        "colours of the biome each ship is in, looked up once a second and faded in over about two seconds",
+                        "when the ship moves into another. Off: the colours of the ship's place in the shipyard, as Valkyrien",
+                        "Skies draws it (a ship out of its family, drawn by Valkyrien Skies, always has those).",
+                        "Applies at once, no restart.")
+                .define("instancedShipsBiomeTint", true);
         b.pop();
         SPEC = b.build();
     }
@@ -134,12 +170,45 @@ public final class CamafyClientConfig {
     }
 
     /**
+     * Whether an entity's shadow falls on the ground and every ship and up-facing face under it at once
+     * ({@code render.entityShadowsAcrossShips}; {@code -Dcamafy.entityShadowsAcrossShips} overrides it, read live).
+     *
+     * @since 0.1.36
+     */
+    public static boolean entityShadowsAcrossShips() {
+        String forced = System.getProperty("camafy.entityShadowsAcrossShips");
+        if (forced != null) return Boolean.parseBoolean(forced);
+        return ConfigUtil.getOr(ENTITY_SHADOWS_ACROSS_SHIPS, true);
+    }
+
+    /**
+     * Whether an entity seated on a ship casts its shadow straight down from where it is drawn
+     * ({@code render.seatedShadowsFromSeat}; {@code -Dcamafy.seatedShadowsFromSeat} overrides it, read live).
+     *
+     * @since 0.1.36
+     */
+    public static boolean seatedShadowsFromSeat() {
+        String forced = System.getProperty("camafy.seatedShadowsFromSeat");
+        if (forced != null) return Boolean.parseBoolean(forced);
+        return ConfigUtil.getOr(SEATED_SHADOWS_FROM_SEAT, true);
+    }
+
+    /**
      * Whether Flywheel's light sections are read a section at a time ({@code render.flywheelFastLightSections}).
      *
      * @since 0.1.25
      */
     public static boolean flywheelFastLightSections() {
         return ConfigUtil.getOr(FLYWHEEL_FAST_LIGHT_SECTIONS, true);
+    }
+
+    /**
+     * Whether clouds darken over local weather cells ({@code render.stormClouds}).
+     *
+     * @since 0.1.36
+     */
+    public static boolean stormClouds() {
+        return ConfigUtil.getOr(STORM_CLOUDS, true);
     }
 
     /**
@@ -168,6 +237,24 @@ public final class CamafyClientConfig {
      */
     public static int instancedShipsMinFamily() {
         return ConfigUtil.getOr(INSTANCED_SHIPS_MIN_FAMILY, 8);
+    }
+
+    /**
+     * Whether instanced ships take their biome's grass, foliage and water colours ({@code valkyrienSkies.instancedShipsBiomeTint}).
+     *
+     * @since 0.1.36
+     */
+    public static boolean instancedShipsBiomeTint() {
+        return ConfigUtil.getOr(INSTANCED_SHIPS_BIOME_TINT, true);
+    }
+
+    /**
+     * Whether Create's turning parts keep their angle through a speed change ({@code render.smoothKineticSpeedChanges}).
+     *
+     * @since 0.1.36
+     */
+    public static boolean smoothKineticSpeedChanges() {
+        return ConfigUtil.getOr(SMOOTH_KINETIC_SPEED_CHANGES, true);
     }
 
     /** Whether another mod's muffle owns this dimension ({@code audio.foreignMuffledDimensions}). */

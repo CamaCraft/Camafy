@@ -40,6 +40,13 @@ public final class ShipyardChunkGuard {
 
     /** How deep the current thread is in VS's world-to-ship callbacks. */
     private static final ThreadLocal<int[]> DEPTH = ThreadLocal.withInitial(() -> new int[1]);
+    /**
+     * How many of VS's callbacks are running on any thread right now. {@link #inShipCheck} is asked on every chunk
+     * lookup of the server thread (each block read through the level), and a thread-local read there was 1.5% of the
+     * owner's server thread (main pack profile 2026-10-05, 1,479 entities); this plain counter, almost always 0, lets
+     * that read be skipped.
+     */
+    private static final java.util.concurrent.atomic.AtomicInteger ACTIVE = new java.util.concurrent.atomic.AtomicInteger();
     /** Empty chunks handed out, per level, by chunk position (a few hundred at most, then forgotten). */
     private static final Map<ServerLevel, Long2ObjectOpenHashMap<LevelChunk>> EMPTIES = new WeakHashMap<>();
     private static final int MAX_CACHED = 256;
@@ -63,9 +70,11 @@ public final class ShipyardChunkGuard {
         return (x, y, z) -> {
             int[] depth = DEPTH.get();
             depth[0]++;
+            ACTIVE.incrementAndGet();
             try {
                 callback.accept(x, y, z);
             } finally {
+                ACTIVE.decrementAndGet();
                 depth[0]--;
             }
         };
@@ -73,7 +82,7 @@ public final class ShipyardChunkGuard {
 
     /** Whether the current thread is inside one of VS's world-to-ship callbacks. */
     public static boolean inShipCheck() {
-        return DEPTH.get()[0] > 0;
+        return ACTIVE.get() > 0 && DEPTH.get()[0] > 0;
     }
 
     /**

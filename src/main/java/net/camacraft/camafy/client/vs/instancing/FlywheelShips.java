@@ -226,6 +226,7 @@ final class FlywheelShips implements InstancedShips.Renderer {
                     long[] ships = family.ships();
                     int[] mins = family.mins();
                     long[] joined = family.joinedTicks();
+                    int[] tints = family.tints();
                     for (int i = 0; i < ships.length; i++) {
                         long id = ships[i];
                         if (now < joined[i] + delay) continue;
@@ -260,6 +261,9 @@ final class FlywheelShips implements InstancedShips.Renderer {
                         pose.m31(pose.m31() - origin.getY());
                         pose.m32(pose.m32() - origin.getZ());
                         d.instance.pose.set(pose);
+                        d.instance.grass = tints[i * 3];
+                        d.instance.foliage = tints[i * 3 + 1];
+                        d.instance.water = tints[i * 3 + 2];
                         d.instance.setChanged();
                         seen.add(id);
                     }

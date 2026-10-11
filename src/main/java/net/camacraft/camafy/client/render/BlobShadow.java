@@ -46,6 +46,13 @@ import org.joml.Vector3f;
  * {@link ShipShadowContext} from {@link ShipShadows#under} and it is laid out and sampled in ship
  * space, its quads drawn where the ship's blocks are drawn this frame.
  *
+ * <p>Since 0.1.36 it falls on everything under it at once ({@code render.entityShadowsAcrossShips}): the
+ * ground and every ship whose blocks are under the disc, on each of their faces that faces up, laid
+ * straight down from the disc, so standing where four one-block ships meet shades all four, and the
+ * edge of a ship tilted 45 degrees shades both faces under the feet, as one round shadow. "If I have
+ * like 4 single block ships and stand in the center so I'm on all 4 at a time, the shadow only shows on
+ * one of the ships" (the owner, 2026-10-08): one ship was chosen, and on it one axis.
+ *
  * @since 0.1.16
  */
 public final class BlobShadow {
@@ -53,6 +60,12 @@ public final class BlobShadow {
             RenderType.entityShadow(new ResourceLocation("textures/misc/shadow.png"));
     /** Ship-space blobs never sample further than this from their centre (a huge entity on a tiny ship). */
     private static final float MAX_SHIP_REACH = 32.0F;
+    /** A face whose outward normal points this far up (its world Y, of 1) is one a shadow falls on. */
+    private static final double MIN_FACE_UP = 0.1;
+    /** How far above the entity's lowest point a face may reach and still be shaded (the far side of a slope). */
+    private static final double ABOVE_FEET = 0.3;
+    /** The most ship cells one blob looks through on one ship (a body on a Genesis 1/16 ship sees 16x as many). */
+    private static final int MAX_CELLS = 8192;
 
     private BlobShadow() {}
 
@@ -133,6 +146,17 @@ public final class BlobShadow {
             return;
         }
         if (weight <= 0.0F || blob.longRadius() <= 0.0F || blob.shortRadius() <= 0.0F) return;
+        net.minecraft.world.phys.Vec3 pulled = net.camacraft.camafy.compat.gravity.Gravity.pullDirection(entity);
+        boolean held = pulled != null && pulled.y > -0.999;
+        if (net.camacraft.camafy.client.CamafyClientConfig.entityShadowsAcrossShips() && !held) {
+            // straight down onto the ground and every ship under the disc (a body a gravity mod holds sideways keeps
+            // the one ship, along its own down)
+            renderAcross(poseStack, buffers, entity.level(), weight, level, blob,
+                    Mth.lerp(partialTick, entity.xOld, entity.getX()),
+                    Mth.lerp(partialTick, entity.yOld, entity.getY()),
+                    Mth.lerp(partialTick, entity.zOld, entity.getZ()));
+            return;
+        }
         double scale = ship.scale() > 1.0E-6 ? ship.scale() : 1.0;
         Matrix4dc worldToShip = ship.worldToShip();
         Matrix4dc shipToWorld = ship.shipToWorld();
@@ -278,10 +302,184 @@ public final class BlobShadow {
      */
     public static void render(PoseStack poseStack, MultiBufferSource buffers, Entity entity, float weight,
                               float partialTick, LevelReader level, Blob blob) {
+        renderWorld(poseStack, buffers, weight, level, blob,
+                Mth.lerp(partialTick, entity.xOld, entity.getX()),
+                Mth.lerp(partialTick, entity.yOld, entity.getY()),
+                Mth.lerp(partialTick, entity.zOld, entity.getZ()));
+    }
+
+    /**
+     * Draws the blob on everything under it: the ground (as vanilla) and every face, of every ship under the disc,
+     * that faces up, each laid straight down from the disc (its texture by world X and Z, its fade by the height of
+     * each corner under the lowest point, vanilla's half a strength per block), so the pieces join into one shadow.
+     * The quads are relative to ({@code ex}, {@code ey}, {@code ez}), the pose's origin.
+     *
+     * @since 0.1.36
+     */
+    public static void renderAcross(PoseStack poseStack, MultiBufferSource buffers, net.minecraft.world.level.Level world,
+                                    float weight, LevelReader level, Blob blob, double ex, double ey, double ez) {
         if (weight <= 0.0F || blob.longRadius() <= 0.0F || blob.shortRadius() <= 0.0F) return;
-        double ex = Mth.lerp(partialTick, entity.xOld, entity.getX());
-        double ey = Mth.lerp(partialTick, entity.yOld, entity.getY());
-        double ez = Mth.lerp(partialTick, entity.zOld, entity.getZ());
+        renderWorld(poseStack, buffers, weight, level, blob, ex, ey, ez);
+        float reach = Math.max(blob.longRadius(), blob.shortRadius());
+        float depth = Math.min(weight / 0.5F, reach);
+        AABB under = new AABB(blob.centreX() - reach, blob.lowestY() - depth - 0.01, blob.centreZ() - reach,
+                blob.centreX() + reach, blob.lowestY() + ABOVE_FEET, blob.centreZ() + reach);
+        for (ShipShadowContext ship : ShipShadows.shipsIn(world, under)) {
+            renderOnFaces(poseStack, buffers, weight, level, blob, ship, under, depth, ex, ey, ez);
+        }
+    }
+
+    /**
+     * A seated body's shadow, from where Valkyrien Skies draws it ({@link net.camacraft.camafy.compat.vs.ShipEntities#drawnPose}):
+     * the pose VS turned with the ship is turned back, and a round blob of {@code radius} is drawn straight down from
+     * the drawn feet onto the ground and every ship under it.
+     *
+     * @since 0.1.36
+     */
+    public static void renderDrawnAt(PoseStack poseStack, MultiBufferSource buffers, Entity entity, float weight,
+                                     LevelReader level, float radius, net.camacraft.camafy.compat.vs.ShipEntities.DrawnPose drawn) {
+        if (weight <= 0.0F || radius <= 0.0F) return;
+        if (entity instanceof Mob mob && mob.isBaby()) radius *= 0.5F;
+        poseStack.pushPose();
+        // VS's pose is origin * rotation * scale (MixinEntityRenderDispatcher): undo the scale, then the rotation
+        org.joml.Vector3f s = drawn.scale();
+        if (Math.abs(s.x()) > 1.0E-6F && Math.abs(s.y()) > 1.0E-6F && Math.abs(s.z()) > 1.0E-6F) {
+            poseStack.scale(1.0F / s.x(), 1.0F / s.y(), 1.0F / s.z());
+        }
+        poseStack.mulPose(new org.joml.Quaternionf(drawn.rotation()).conjugate());
+        net.minecraft.world.phys.Vec3 at = drawn.origin();
+        lastDrawnAt = at;
+        Blob blob = new Blob(at.x, at.z, at.y, 1.0, 0.0, radius, radius);
+        if (net.camacraft.camafy.client.CamafyClientConfig.entityShadowsAcrossShips()) {
+            renderAcross(poseStack, buffers, entity.level(), weight, level, blob, at.x, at.y, at.z);
+        } else {
+            renderWorld(poseStack, buffers, weight, level, blob, at.x, at.y, at.z);
+        }
+        poseStack.popPose();
+    }
+
+    /** Where the last seated shadow was drawn from (world; the pack harness), or null. */
+    @Nullable
+    private static volatile net.minecraft.world.phys.Vec3 lastDrawnAt;
+
+    /**
+     * Where {@link #renderDrawnAt} last drew a seated body's shadow from (world), or null (the pack harness).
+     *
+     * @since 0.1.36
+     */
+    @Nullable
+    public static net.minecraft.world.phys.Vec3 lastDrawnAt() {
+        return lastDrawnAt;
+    }
+
+    /**
+     * The blob on one ship's faces under it (see {@link #renderAcross}): every full block of the ship in the volume
+     * the shadow falls in, each of its faces that faces up and isn't covered by a full block of the ship, lit above 3
+     * on its open side (vanilla's ground rules), drawn where the ship draws it.
+     */
+    private static void renderOnFaces(PoseStack poseStack, MultiBufferSource buffers, float weight, LevelReader level,
+                                      Blob blob, ShipShadowContext ship, AABB under, float depth,
+                                      double ex, double ey, double ez) {
+        Matrix4dc worldToShip = ship.worldToShip();
+        Matrix4dc shipToWorld = ship.shipToWorld();
+        // the volume's eight corners in ship space, and the cells they span
+        double minX = Double.POSITIVE_INFINITY, minY = Double.POSITIVE_INFINITY, minZ = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY, maxY = Double.NEGATIVE_INFINITY, maxZ = Double.NEGATIVE_INFINITY;
+        Vector3d c = new Vector3d();
+        for (int i = 0; i < 8; i++) {
+            c.set((i & 1) == 0 ? under.minX : under.maxX, (i & 2) == 0 ? under.minY : under.maxY, (i & 4) == 0 ? under.minZ : under.maxZ);
+            worldToShip.transformPosition(c);
+            minX = Math.min(minX, c.x);
+            minY = Math.min(minY, c.y);
+            minZ = Math.min(minZ, c.z);
+            maxX = Math.max(maxX, c.x);
+            maxY = Math.max(maxY, c.y);
+            maxZ = Math.max(maxZ, c.z);
+        }
+        int x0 = Mth.floor(minX), y0 = Mth.floor(minY), z0 = Mth.floor(minZ);
+        int x1 = Mth.floor(maxX), y1 = Mth.floor(maxY), z1 = Mth.floor(maxZ);
+        long cells = (long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
+        if (cells <= 0 || cells > MAX_CELLS) return;
+        double cx = blob.centreX(), cz = blob.centreZ(), lowY = blob.lowestY();
+        double perpX = -blob.longZ(), perpZ = blob.longX();
+        PoseStack.Pose pose = poseStack.last();
+        VertexConsumer consumer = buffers.getBuffer(SHADOW_RENDER_TYPE);
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos open = new BlockPos.MutableBlockPos();
+        Vector3d normal = new Vector3d();
+        double[][] corners = new double[4][3];
+        float[] alphas = new float[4];
+        for (int y = y0; y <= y1; y++) {
+            for (int z = z0; z <= z1; z++) {
+                for (int x = x0; x <= x1; x++) {
+                    cell.set(x, y, z);
+                    BlockState state = level.getBlockState(cell);
+                    if (state.isAir() || state.getRenderShape() == RenderShape.INVISIBLE) continue;
+                    if (!state.isCollisionShapeFullBlock(level, cell)) continue;
+                    for (Direction face : Direction.values()) {
+                        shipToWorld.transformDirection(normal.set(face.getStepX(), face.getStepY(), face.getStepZ()));
+                        double length = normal.length();
+                        if (length < 1.0E-9 || normal.y / length < MIN_FACE_UP) continue;
+                        open.setWithOffset(cell, face);
+                        BlockState cover = level.getBlockState(open);
+                        if (!cover.isAir() && cover.getRenderShape() != RenderShape.INVISIBLE
+                                && cover.isCollisionShapeFullBlock(level, open)) continue;
+                        int light = level.getMaxLocalRawBrightness(open);
+                        if (light <= 3) continue;
+                        float brightness = LightTexture.getBrightness(level.dimensionType(), light);
+                        faceCorners(face, x, y, z, shipToWorld, c, corners);
+                        boolean any = false, tooDeep = true;
+                        for (int i = 0; i < 4; i++) {
+                            double below = lowY - corners[i][1];
+                            if (below <= depth + 1.0E-3) tooDeep = false;
+                            float alpha = weight - (float) Math.max(0.0, below) * 0.5F;
+                            float quad = alpha * 0.5F * brightness;
+                            alphas[i] = quad <= 0.0F ? 0.0F : Math.min(1.0F, quad);
+                            if (alphas[i] > 0.0F && corners[i][1] <= lowY + ABOVE_FEET) any = true;
+                        }
+                        if (!any || tooDeep) continue;
+                        // wind the quad the way its face points (the vertex order vanilla's up faces have)
+                        double ax = corners[1][0] - corners[0][0], ay = corners[1][1] - corners[0][1], az = corners[1][2] - corners[0][2];
+                        double bx = corners[2][0] - corners[1][0], by = corners[2][1] - corners[1][1], bz = corners[2][2] - corners[1][2];
+                        double wind = (ay * bz - az * by) * normal.x + (az * bx - ax * bz) * normal.y + (ax * by - ay * bx) * normal.z;
+                        for (int k = 0; k < 4; k++) {
+                            int i = wind >= 0.0 ? k : 3 - k;
+                            double[] p = corners[i];
+                            vertex(pose, consumer, alphas[i], (float) (p[0] - ex), (float) (p[1] - ey), (float) (p[2] - ez),
+                                    along(p[0], p[2], cx, cz, blob.longX(), blob.longZ(), blob.longRadius()),
+                                    along(p[0], p[2], cx, cz, perpX, perpZ, blob.shortRadius()));
+                        }
+                        ShipShadows.entityQuadsOnShips++;
+                        ShipShadows.ENTITY_SHADOW_SHIPS.add(ship.ship().id());
+                    }
+                }
+            }
+        }
+    }
+
+    /** The four corners (world, where the ship draws them) of {@code face} of the ship cell (x, y, z), in a loop. */
+    private static void faceCorners(Direction face, int x, int y, int z, Matrix4dc shipToWorld, Vector3d scratch, double[][] out) {
+        Direction.Axis a = face.getAxis();
+        Direction.Axis[] plane = otherAxes(a);
+        double at = face.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1.0 : 0.0;
+        int[] base = {x, y, z};
+        double[][] uv = {{0, 0}, {0, 1}, {1, 1}, {1, 0}};
+        for (int i = 0; i < 4; i++) {
+            double[] xyz = new double[3];
+            xyz[a.ordinal()] = base[a.ordinal()] + at;
+            xyz[plane[0].ordinal()] = base[plane[0].ordinal()] + uv[i][0];
+            xyz[plane[1].ordinal()] = base[plane[1].ordinal()] + uv[i][1];
+            shipToWorld.transformPosition(scratch.set(xyz[0], xyz[1], xyz[2]));
+            out[i][0] = scratch.x;
+            out[i][1] = scratch.y;
+            out[i][2] = scratch.z;
+        }
+    }
+
+    /** The world half of {@link #render}, its quads relative to ({@code ex}, {@code ey}, {@code ez}). */
+    static void renderWorld(PoseStack poseStack, MultiBufferSource buffers, float weight, LevelReader level, Blob blob,
+                            double ex, double ey, double ez) {
+        if (weight <= 0.0F || blob.longRadius() <= 0.0F || blob.shortRadius() <= 0.0F) return;
         double cx = blob.centreX();
         double cz = blob.centreZ();
         double lowY = blob.lowestY();

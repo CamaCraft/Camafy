@@ -149,9 +149,12 @@ dependencies {
     // config values are used. Its own classes keep their names in a release jar, so no deobf is needed.
     compileOnly("maven.modrinth:thirst-was-taken:${thirst_modrinth_version}") { transitive = false }
 
-    // Dev runs only: lets runClient/runServer exercise the VS code paths.
-    runtimeOnly fg.deobf("maven.modrinth:valkyrien-skies:${vs_modrinth_version}") { transitive = false }
-    runtimeOnly fg.deobf("maven.modrinth:kotlin-for-forge:${kotlin_for_forge_modrinth_version}") { transitive = false }
+    // Dev runs only: lets runClient/runServer exercise the VS code paths. -PnoVs leaves VS out of the dev run, to see
+    // Camafy stand alone (runServer -PnoVs: a world with nothing but Camafy and Forge).
+    if (!project.hasProperty('noVs')) {
+        runtimeOnly fg.deobf("maven.modrinth:valkyrien-skies:${vs_modrinth_version}") { transitive = false }
+        runtimeOnly fg.deobf("maven.modrinth:kotlin-for-forge:${kotlin_for_forge_modrinth_version}") { transitive = false }
+    }
 
     // Ad Astra and its libraries, only with -PadAstra (see src/adAstraTest). Camafy never compiles
     // against Ad Astra: it reads it by reflection. VS's mixins need MixinExtras, which VS nests
@@ -260,6 +263,51 @@ dependencies {
 }
 // ---- end INSTANCED SHIPS ------------------------------------------------------------------------
 
+// ---- CREATE (compat.create: real flywheels; client.create: smooth speed changes) ---------------------------
+// Create 6.0.8 (the pack's build) and the catnip/Ponder it builds on are compiled against, never bundled, never a
+// runtime dependency: only compat/create, client/create and their mixins (mixin/create, mixin/client/create) name
+// their classes (checkIsolation), and CamafyMixinPlugin applies those mixins only with Create 6.0.x. -Pcreate also puts
+// Create on the dev runtime and compiles src/createTest (gametests: gradlew runGameTestServer -Pcreate). To remove the
+// module: this block, those packages, their five lines in camafy.mixins.json and CamafyMixinPlugin, and the create
+// settings in CamafyConfig / CamafyClientConfig.
+repositories {
+    maven {
+        name = 'Create'
+        url = 'https://maven.createmod.net'
+        content {
+            includeGroup 'com.simibubi.create'
+            includeGroup 'net.createmod.ponder'
+            includeGroup 'dev.engine-room.flywheel'
+        }
+    }
+    maven {
+        name = 'Registrate'
+        url = 'https://maven.tterrag.com'
+        content { includeGroup 'com.tterrag.registrate' }
+    }
+}
+dependencies {
+    compileOnly fg.deobf("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
+    compileOnly fg.deobf("net.createmod.ponder:Ponder-Forge-${minecraft_version}:${ponder_version}") { transitive = false }
+    if (project.hasProperty('create')) {
+        runtimeOnly fg.deobf("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
+        runtimeOnly fg.deobf("net.createmod.ponder:Ponder-Forge-${minecraft_version}:${ponder_version}") { transitive = false }
+        runtimeOnly fg.deobf("dev.engine-room.flywheel:flywheel-forge-${minecraft_version}:${flywheel_version}") { transitive = false }
+        runtimeOnly fg.deobf("com.tterrag.registrate:Registrate:${registrate_version}") { transitive = false }
+        compileOnly fg.deobf("com.tterrag.registrate:Registrate:${registrate_version}") { transitive = false }
+    }
+}
+if (project.hasProperty('create')) {
+    sourceSets.main.java.srcDir 'src/createTest/java'
+    sourceSets.main.resources.srcDir 'src/createTest/resources'
+    gradle.taskGraph.whenReady { graph ->
+        if (graph.allTasks.any { it.name.startsWith('publish') }) {
+            throw new GradleException('-Pcreate compiles the Create gametests into the jar: publish without it')
+        }
+    }
+}
+// ---- end CREATE ------------------------------------------------------------------------------------------
+
 tasks.named('processResources', ProcessResources).configure {
     var replaceProperties = [
             minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
@@ -332,7 +380,14 @@ tasks.register('checkIsolation') {
             if (!rel.startsWith('compat/vs/impl/') && !rel.startsWith('mixin/vs/') && text =~ /org\.valkyrienskies/) {
                 problems << "${rel}: references org.valkyrienskies outside compat/vs/impl"
             }
-            if (!rel.startsWith('compat/thirst/impl/') && text =~ /dev\.ghen\.thirst/) {
+            if (!(rel.startsWith('compat/create/') || rel.startsWith('client/create/') || rel.startsWith('mixin/create/')
+                    || rel.startsWith('mixin/client/create/')) && text =~ /com\.simibubi\.create|net\.createmod\./) {
+                problems << "${rel}: references Create outside compat/create, client/create and their mixins"
+            }
+            if (rel.startsWith('compat/create/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
+                problems << "${rel}: compat/create/ must stay dist-neutral (client code belongs in client/create)"
+            }
+            if (!rel.startsWith('compat/thirst/impl/') && !rel.startsWith('mixin/thirst/') && text =~ /dev\.ghen\.thirst/) {
                 problems << "${rel}: references Thirst Was Taken (dev.ghen.thirst) outside compat/thirst/impl"
             }
             // Thirst runs on dedicated servers too; its client half lives in client/thirst.

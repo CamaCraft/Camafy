@@ -113,14 +113,16 @@ public final class EntityScale {
      */
     public static double standingWidth(Entity entity) {
         EntityDimensions standing = entity.getDimensions(Pose.STANDING);
-        EntityDimensions natural = entity.getDimensions(entity.getPose());
+        // standing already: the natural box of its pose is the one just read (a size mod's getDimensions isn't free,
+        // and Full Stop asks this for every moving entity every tick)
+        EntityDimensions natural = entity.getPose() == Pose.STANDING ? standing : entity.getDimensions(entity.getPose());
         return carried(standing.width, natural.width, entity.getBbWidth());
     }
 
     /** {@link #standingWidth} for height. */
     public static double standingHeight(Entity entity) {
         EntityDimensions standing = entity.getDimensions(Pose.STANDING);
-        EntityDimensions natural = entity.getDimensions(entity.getPose());
+        EntityDimensions natural = entity.getPose() == Pose.STANDING ? standing : entity.getDimensions(entity.getPose());
         return carried(standing.height, natural.height, entity.getBbHeight());
     }
 

@@ -164,6 +164,9 @@ public final class ShipShadows {
     private static final Long2ObjectOpenHashMap<double[]> LAST_BLOBS = new Long2ObjectOpenHashMap<>();
     /** Entity shadow quads drawn on ships during the current frame (BlobShadow counts them). */
     static int entityQuadsOnShips;
+    /** The ships entity shadows were drawn on this frame and last frame (the pack harness). */
+    static final LongOpenHashSet ENTITY_SHADOW_SHIPS = new LongOpenHashSet();
+    private static long[] lastEntityShadowShips = new long[0];
     private static int lastEntityQuadsOnShips;
     private static long lastPassNanos;
 
@@ -187,7 +190,57 @@ public final class ShipShadows {
         if (ShipEntities.drawnWithShipTransform(entity, partialTick)) return null;
         ShipRef ship = ShipEntities.standingOn(entity, COYOTE_TICKS);
         if (ship == null) ship = ShipEntities.shipUnderfoot(entity);
+        if ((ship == null || !ship.isLoaded()) && CamafyClientConfig.entityShadowsAcrossShips()) {
+            // not on one, but a ship under the shadow all the same (beside one-block ships, over a ship's edge): the
+            // blob then falls on the ground and on every ship there (BlobShadow.renderAcross)
+            ship = nearUnder(entity, partialTick);
+        }
         if (ship == null || !ship.isLoaded()) return null;
+        return context(ship);
+    }
+
+    /**
+     * A loaded ship whose bounds meet the space a shadow of this entity can fall in (its box widened to a shadow's
+     * reach, down a block under its feet), or null.
+     */
+    @Nullable
+    private static ShipRef nearUnder(Entity entity, float partialTick) {
+        double x = Mth.lerp(partialTick, entity.xOld, entity.getX());
+        double y = Mth.lerp(partialTick, entity.yOld, entity.getY());
+        double z = Mth.lerp(partialTick, entity.zOld, entity.getZ());
+        double reach = Math.max(1.0, entity.getBbWidth());
+        AABB box = new AABB(x - reach, y - 1.0, z - reach, x + reach, y + 0.5, z + reach);
+        if (!Ships.anyIntersecting(entity.level(), box)) return null;
+        for (ShipRef ship : Ships.intersecting(entity.level(), box)) {
+            if (ship.isLoaded()) return ship;
+        }
+        return null;
+    }
+
+    /**
+     * Every loaded ship whose bounds meet {@code worldBox}, as each is drawn this frame: the ships a blob shadow in
+     * that box falls on ({@link BlobShadow#renderAcross}).
+     *
+     * @since 0.1.36
+     */
+    public static java.util.List<ShipShadowContext> shipsIn(Level level, AABB worldBox) {
+        if (!Ships.available() || !Ships.anyIntersecting(level, worldBox)) return java.util.List.of();
+        java.util.List<ShipShadowContext> out = new java.util.ArrayList<>(2);
+        for (ShipRef ship : Ships.intersecting(level, worldBox)) {
+            if (!ship.isLoaded()) continue;
+            ShipShadowContext context = context(ship);
+            if (context != null) out.add(context);
+        }
+        return out;
+    }
+
+    /**
+     * A ship as it is drawn this frame (its render transforms and scale), or null when it has none.
+     *
+     * @since 0.1.36
+     */
+    @Nullable
+    public static ShipShadowContext context(ShipRef ship) {
         Matrix4d shipToWorld = ship.shipToWorld(ShipRef.Pose.RENDER);
         Matrix4d worldToShip = ship.worldToShip(ShipRef.Pose.RENDER);
         if (shipToWorld == null || worldToShip == null) return null;
@@ -214,6 +267,11 @@ public final class ShipShadows {
     /** @see #lastQuads */
     public static float lastPeak(long shipId) {
         return LAST_PEAK.get(shipId);
+    }
+
+    /** @see #lastQuads */
+    public static long[] lastEntityShadowShips() {
+        return lastEntityShadowShips.clone();
     }
 
     /** @see #lastQuads */
@@ -371,6 +429,8 @@ public final class ShipShadows {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) return;
         lastEntityQuadsOnShips = entityQuadsOnShips;
         entityQuadsOnShips = 0;
+        lastEntityShadowShips = ENTITY_SHADOW_SHIPS.toLongArray();
+        ENTITY_SHADOW_SHIPS.clear();
         LAST_QUADS.clear();
         LAST_COLUMNS.clear();
         LAST_PEAK.clear();

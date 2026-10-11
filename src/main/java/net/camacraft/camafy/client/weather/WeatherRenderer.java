@@ -1,5 +1,6 @@
 package net.camacraft.camafy.client.weather;
 
+import net.camacraft.camafy.weather.WeatherCell;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
@@ -47,9 +48,27 @@ public interface WeatherRenderer {
         return color;
     }
 
-    /** The cloud colour ({@code ClientLevel.getCloudColor}); Backported Clouds reads it too. */
+    /**
+     * The cloud colour ({@code ClientLevel.getCloudColor}); Backported Clouds reads it too. Not asked while clouds
+     * are shaded per cell ({@link #cloudShade}, {@code render.stormClouds}): then the clouds over each cell take
+     * that cell's shade wherever the camera is.
+     */
     default Vec3 cloudColor(WeatherView view, Vec3 color) {
         return color;
+    }
+
+    // ---- anywhere ---------------------------------------------------------------------------------
+
+    /**
+     * How the clouds over a cell of this type look from anywhere: dark over a storm, fading into the plain clouds
+     * round it ({@code render.stormClouds}). Scaled by the cell's strength and fade on the way in and out. By
+     * default the type's sky darkening as vanilla's rain and thunder darken clouds ({@link CloudShade#fromProfile});
+     * {@link CloudShade#NONE} for none.
+     *
+     * @since 0.1.36
+     */
+    default CloudShade cloudShade(WeatherCell cell) {
+        return CloudShade.fromProfile(cell.profile());
     }
 
     /**

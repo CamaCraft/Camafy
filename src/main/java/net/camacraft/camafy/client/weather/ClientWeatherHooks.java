@@ -51,12 +51,24 @@ public final class ClientWeatherHooks {
     private static long frame, viewsKey = Long.MIN_VALUE;
     private static int ticks;
     private static boolean cameraExposed = true;
+    /**
+     * {@code tickRain} off the render thread: AsyncParticles' "Async Weather Tick" wraps the whole
+     * method and runs it on its own worker, Camafy's hook at its head included. The views and cells
+     * are render-thread state (iterating them there while the render thread rebuilt them was a
+     * ConcurrentModificationException, in AsyncParticles' worker and in {@code skyBrightness}), so an
+     * off-thread call only answers whether vanilla's splashes are cancelled, and the precipitation
+     * tick itself runs on the render thread at the end of the client tick.
+     */
+    private static volatile int offThreadTickRainAt = Integer.MIN_VALUE;
+    private static volatile boolean vanillaRainTickCancelled;
+    private static int precipitationTickedAt = Integer.MIN_VALUE;
 
     private ClientWeatherHooks() {}
 
     /** Called once from Camafy's client setup. */
     public static void init(IEventBus forgeBus, IEventBus modBus) {
         WeatherHooks.clientCamera = ClientWeatherHooks::cameraPosition;
+        WeatherHooks.clientRenderThread = () -> Minecraft.getInstance().isSameThread();
         CellSyncPacket.clientHandler = ClientWeatherHooks::onPacket;
         forgeBus.addListener(ClientWeatherHooks::onLevelLoad);
         forgeBus.addListener(ClientWeatherHooks::onLevelUnload);
@@ -65,6 +77,7 @@ public final class ClientWeatherHooks {
         forgeBus.addListener(ClientWeatherHooks::onFogColor);
         forgeBus.addListener(ClientWeatherHooks::onFog);
         forgeBus.addListener(ClientWeatherHooks::onRenderStage);
+        modBus.addListener(CloudShading::registerShaders);
         modBus.addListener((RegisterGuiOverlaysEvent event) ->
                 HudOverlays.above(event, VanillaGuiOverlay.VIGNETTE, "weather", (gui, graphics, partialTick, width, height) ->
                         renderOverlays(graphics, partialTick, width, height)));
@@ -126,8 +139,13 @@ public final class ClientWeatherHooks {
 
     // ---- views ------------------------------------------------------------------------------------
 
-    /** The types near the camera, ascending priority; recomputed once per frame (or tick). */
+    /**
+     * The types near the camera, ascending priority; recomputed once per frame (or tick). Render
+     * thread only: from any other thread (a mod running vanilla's sky or weather code on a worker)
+     * there are none, as the shared lists here are rebuilt on the render thread.
+     */
     private static List<WeatherView> views(float partialTick, @Nullable Camera camera) {
+        if (!Minecraft.getInstance().isSameThread()) return List.of();
         long key = camera == null ? -1L - ticks : frame;
         if (key == viewsKey) return ACTIVE;
         viewsKey = key;
@@ -211,6 +229,29 @@ public final class ClientWeatherHooks {
         return out[0];
     }
 
+    /** Whether the cloud colour being computed is the background's (storm clouds shade each cell's own). */
+    private static boolean cloudColorBypassed;
+
+    /** {@code getCloudColor}'s head: the darkening context, and the background's alone while clouds are shaded per cell. */
+    public static void cloudColorStart(ClientLevel level) {
+        WeatherHooks.beginDarkening(level);
+        if (!Minecraft.getInstance().isSameThread()) return;
+        cloudColorBypassed = level == Minecraft.getInstance().level && CloudShading.colorsPerCell();
+        if (cloudColorBypassed) WeatherHooks.slot(level).bypassDepth++;
+    }
+
+    /** {@code getCloudColor}'s return. */
+    public static Vec3 cloudColorEnd(ClientLevel level, Vec3 color, float partialTick) {
+        WeatherHooks.endDarkening(level);
+        if (cloudColorBypassed && Minecraft.getInstance().isSameThread()) {
+            cloudColorBypassed = false;
+            LevelWeatherSlot slot = WeatherHooks.slot(level);
+            if (slot.bypassDepth > 0) slot.bypassDepth--;
+            return color;
+        }
+        return cloudColor(level, color, partialTick);
+    }
+
     public static Vec3 cloudColor(ClientLevel level, Vec3 color, float partialTick) {
         if (level != Minecraft.getInstance().level) return color;
         Vec3[] out = {color};
@@ -247,15 +288,34 @@ public final class ClientWeatherHooks {
         WeatherHooks.slot(state.level).suppressRainOnce = true;
     }
 
-    /** Start of {@code tickRain}. True cancels vanilla's splashes and rain sounds. */
+    /**
+     * Start of {@code tickRain}. True cancels vanilla's splashes and rain sounds. Off the render
+     * thread (AsyncParticles) it only answers from the render thread's last tick and leaves the work
+     * to {@link #onClientTick}.
+     */
     public static boolean tickPrecipitation(Camera camera) {
+        if (!Minecraft.getInstance().isSameThread()) {
+            offThreadTickRainAt = ticks;
+            return vanillaRainTickCancelled;
+        }
+        return precipitationTick(camera);
+    }
+
+    /** The precipitation tick, once per client tick, on the render thread. */
+    private static boolean precipitationTick(Camera camera) {
+        precipitationTickedAt = ticks;
+        boolean cancel = false;
         ClientWeatherState state = state();
-        if (state == null || state.cells.isEmpty()) return false;
-        each(views(1.0F, null), false, "tickPrecipitation", WeatherRenderer::tickPrecipitation);
-        Vec3 cam = camera.getPosition();
-        if (!PRECIPITATION.active(state, cam.x, cam.z)) return false;
-        PRECIPITATION.tick(state, camera, ticks);
-        return true;
+        if (state != null && !state.cells.isEmpty()) {
+            each(views(1.0F, null), false, "tickPrecipitation", WeatherRenderer::tickPrecipitation);
+            Vec3 cam = camera.getPosition();
+            if (PRECIPITATION.active(state, cam.x, cam.z)) {
+                PRECIPITATION.tick(state, camera, ticks);
+                cancel = true;
+            }
+        }
+        vanillaRainTickCancelled = cancel;
+        return cancel;
     }
 
     // ---- events -----------------------------------------------------------------------------------
@@ -275,6 +335,10 @@ public final class ClientWeatherHooks {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.isPaused()) return;
+        // tickRain went to another thread lately (AsyncParticles): its precipitation tick is done here
+        if (ticks - offThreadTickRainAt <= 2 && precipitationTickedAt != ticks && mainCamera().isInitialized()) {
+            precipitationTick(mainCamera());
+        }
         ticks++;
         ClientWeatherState state = state();
         if (state == null) return;

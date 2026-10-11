@@ -1,6 +1,8 @@
 package net.camacraft.camafy.compat.vs;
 
 import it.unimi.dsi.fastutil.doubles.DoubleArrayList;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
@@ -83,6 +85,14 @@ import java.util.Map;
  * a block keeps fire out of it and in it ({@link MatchPolicies#mayAlter}); the burn itself is the world's, like a
  * fire block's, and asks nobody.
  *
+ * <p><b>Since 0.1.36</b>: a fire block on the ship itself (flint and steel used on it, fire spread onto it) and fire
+ * against one of its blocks' faces count as touching fire too, and the block that caught takes real fire at once (with
+ * {@code doFireTick}); a burning ship sets empty world cells round its burning blocks alight by vanilla's odds and
+ * catches another ship within a block of air of its burning part ({@code valkyrienSkies.fireSpreadsAcrossShips}, with
+ * {@code doFireTick} only; the fire blocks themselves spread between ships and the world through
+ * {@code mixin.vs.FireBlockShipSpreadMixin}); and a ship carrying a burnable liquid heats while fire or lava is against
+ * its hull or while it burns, and lights that fuel when hot ({@link #heat}), as it does the fuel its fire reaches.
+ *
  * <p>Server side, each level's ships looked at every {@value #EVERY} ticks. A ship that isn't burning and has no
  * fire or lava in the world sections round its box (their palettes only) costs nothing more; otherwise its blocks
  * are listed once every {@value #HULL_TICKS} ticks (its solid blocks, and of those and of its flammable blocks the
@@ -113,14 +123,30 @@ public final class ShipFire {
     static final int REACH_CELL_BUDGET = 16384, REACH_FLAMES = 24;
     /** Blocks a flame may be beyond the reach and still count (a ship's pose is never exact). */
     static final double REACH_MARGIN = 0.01;
+    /**
+     * Ship to ship (0.1.36): a burning block's centre this far (blocks, world) from a flammable block of another ship
+     * reaches it: touching blocks are a block apart, a block of air between them two.
+     */
+    static final double SHIP_REACH = 2.05;
+    /** Burning blocks a look may set the world alight from (0.1.36), and the odds out of which a cell round one catches. */
+    static final int WORLD_SPREAD_BLOCKS = 4, WORLD_SPREAD_ODDS = 350;
+    /** Ticks of heat (fire against the hull, lava twice as fast, the ship's own fire) that light the fuel it carries (0.1.36). */
+    static final int HEAT_TO_LIGHT_FUEL = 100;
+    /** Burnable liquid blocks a ship's hull keeps (to light when it is heated, or when its fire reaches them). */
+    static final int MAX_FUEL = 64;
 
-    private static final byte SOLID = 1, FLAMMABLE = 2;
+    private static final byte SOLID = 1, FLAMMABLE = 2, FUEL = 4;
+    private static final long NONE = Long.MIN_VALUE;
     private static final Map<BlockState, Byte> FLAGS = new IdentityHashMap<>();
     private static final Map<ServerLevel, Long2ObjectOpenHashMap<Hull>> HULLS = new HashMap<>();
     private static final Map<ServerLevel, LongOpenHashSet> SENT = new HashMap<>();
+    /** Per ship: a flammable block of it beside a fire block on it (shipyard, packed), looked for once a second (0.1.36). */
+    private static final Map<ServerLevel, Long2LongOpenHashMap> OWN_FIRE = new HashMap<>();
+    /** Per ship carrying fuel: ticks of heat so far (0.1.36). */
+    private static final Map<ServerLevel, Long2IntOpenHashMap> HEAT = new HashMap<>();
 
     /** How many fire blocks ships smothered, and set on ships, this server run (for the harness and the log). */
-    private static long smothered, spread, burned, caught, litLiquids, reachCaught;
+    private static long smothered, spread, burned, caught, litLiquids, reachCaught, worldLit, shipToShip, fuelHeated;
 
     private ShipFire() {}
 
@@ -275,6 +301,32 @@ public final class ShipFire {
         return out;
     }
 
+    /**
+     * Fire blocks burning ships set in the world beside them (with doFireTick on and
+     * {@code valkyrienSkies.fireSpreadsAcrossShips}) this server run.
+     *
+     * @since 0.1.36
+     */
+    public static long worldLitCount() {
+        return worldLit;
+    }
+
+    /** Times a ship caught from another burning ship beside it this server run. @since 0.1.36 */
+    public static long shipToShipCount() {
+        return shipToShip;
+    }
+
+    /** Times a heated ship lit the fuel it carries (a sealed tank on a ship in a fire) this server run. @since 0.1.36 */
+    public static long fuelHeatedCount() {
+        return fuelHeated;
+    }
+
+    /** A ship's heat (0.1.36): ticks of fire against its hull, towards {@value #HEAT_TO_LIGHT_FUEL}; 0 for a ship carrying no fuel. */
+    public static int heat(ServerLevel level, long shipId) {
+        Long2IntOpenHashMap heat = HEAT.get(level);
+        return heat == null ? 0 : heat.get(shipId);
+    }
+
     /** Ticks of unbroken contact with fire a ship that hasn't caught yet has had (0 for any other). */
     public static int contactTicks(ServerLevel level, long shipId) {
         Fire f = data(level).fires.get(shipId);
@@ -308,6 +360,10 @@ public final class ShipFire {
             }
         });
         hulls.keySet().removeIf(id -> !seen.contains(id));
+        Long2LongOpenHashMap own = OWN_FIRE.get(level);
+        if (own != null) own.keySet().removeIf(id -> !seen.contains(id));
+        Long2IntOpenHashMap heat = HEAT.get(level);
+        if (heat != null) heat.keySet().removeIf(id -> !seen.contains(id));
         // a burning ship that isn't loaded keeps its time (saved), as an entity in an unloaded chunk does
         sync(level, data, now);
     }
@@ -319,18 +375,26 @@ public final class ShipFire {
         // nothing to do for a ship that isn't burning and has no fire or lava anywhere near it (a palette check of the
         // world sections round its box): its blocks aren't even listed
         boolean near = fireOrLavaNear(level, ref);
+        // fire blocks on the ship itself (flint and steel used on it, fire spread onto it): the flammable block beside
+        // one touches fire as a block beside world fire would (0.1.36); looked for once a second, when those under
+        // water also go out
+        long own = ownFire(level, ref, now);
+        if (!fire) own = NONE;
         // a fuel's coat catches from any flame within its reach, as a coated entity's does (0.1.35): a torch, a
         // campfire, fire, lava, a burning liquid or a burning entity that far from the ship's blocks
         Coating coat = fire ? Coatings.ofShip(level, id).orElse(null) : null;
         double reach = coat != null && coat.flammable() && Coatings.enabled() && (f == null || f.ticks <= 0)
                 ? Coatings.flameReach(coat.flammability()) : 0.0;
         boolean flameInReach = reach > 0.0 && flameNear(level, ref, reach + REACH_MARGIN);
-        if (!near && !flameInReach && (f == null || f.ticks <= 0)) {
+        // another burning ship beside it is catching it (0.1.36: counted by that ship's look)
+        boolean shipContact = f != null && f.ticks <= 0 && now - f.lastContact <= 2L * EVERY;
+        if (!near && own == NONE && !flameInReach && !shipContact && (f == null || f.ticks <= 0)) {
             if (f != null) {
                 data.fires.remove(id); // it was catching and left the fire in time
                 data.setDirty();
             }
-            if (now % 20 == 0) douseOwnFire(level, ref);
+            Long2IntOpenHashMap heat = HEAT.get(level);
+            if (heat != null) heat.remove(id); // out of the fire: it cools
             return;
         }
         Hull hull = hulls.get(id);
@@ -344,13 +408,18 @@ public final class ShipFire {
         double scale = ref.scale();
         boolean changed = false;
 
-        // catching: a block's cube (its corners, a little in) in a fire block's cell or in lava, for long enough
-        if (fire && near) {
+        // catching: a block's cube (its corners, a little in) in a fire block's cell or in lava, for long enough; or
+        // a flammable block of the ship beside a fire block on the ship (0.1.36)
+        if (fire && (near || own != NONE)) {
             boolean fuel = coat != null && coat.flammable();
             // a fuel's coat burns on any block; otherwise only the ship's flammable blocks can catch
             LongArrayList cells = fuel || (f != null && f.coat) ? hull.surface : hull.flammable;
             long[] where = new long[1];
-            int touch = cells.isEmpty() ? 0 : touching(level, cells, toWorld, where);
+            int touch = cells.isEmpty() || !near ? 0 : touching(level, cells, toWorld, where);
+            if (touch == 0 && own != NONE) {
+                touch = 1;
+                where[0] = own;
+            }
             if (touch != 0) {
                 if (f == null) {
                     f = new Fire();
@@ -390,6 +459,9 @@ public final class ShipFire {
         }
         // smothering: fire in a cell a solid block covers
         if (smother && near && scale >= SMOTHER_MIN_SCALE && !hull.surface.isEmpty()) smother(level, hull, toWorld, scale);
+        // heat (0.1.36): a ship carrying fuel (a tank of gasoline) with fire or lava against its hull, or burning itself,
+        // heats up, and once hot enough its fuel lights (sealed in, it bursts: the liquid's own rules)
+        if (fire && !hull.fuel.isEmpty()) heat(level, hull, toWorld, f, near, now, id);
 
         if (f != null && f.ticks > 0) {
             f.ticks -= EVERY;
@@ -406,13 +478,20 @@ public final class ShipFire {
                     spread(level, hull, f, level.getRandom());
                 }
                 burnEntities(level, ref, f, burning, toWorld, scale);
-                if (now % (2L * EVERY) == 0) lightLiquids(level, ref, f, burning, toWorld);
+                if (now % (2L * EVERY) == 0) {
+                    lightLiquids(level, ref, f, burning, toWorld);
+                    lightOwnFuel(level, f, hull);
+                    // the fire reaches past the ship (0.1.36): the world's flammable blocks beside its burning part may
+                    // catch, and another ship within a block of air of it catches as from fire; none of it with
+                    // doFireTick off
+                    if (CamafyConfig.fireSpreadsAcrossShips() && level.getGameRules().getBoolean(GameRules.RULE_DOFIRETICK)) {
+                        spreadOut(level, ref, f, hull, toWorld, data, hulls, now);
+                    }
+                }
             } else {
                 data.fires.remove(id);
             }
         }
-        // the ship's own fire blocks under water go out (burning or not: a ship sunk with fire on its deck)
-        if (now % 20 == 0) douseOwnFire(level, ref);
         if (changed) data.setDirty();
     }
 
@@ -444,6 +523,9 @@ public final class ShipFire {
             Coatings.clearShip(level, id); // the coat is what burns now
         }
         addSeed(f, where, growth(level.getBlockState(BlockPos.of(where))) * f.boost);
+        // the block that caught takes real fire at once (0.1.36), with doFireTick on: a lone plank shows its flames as a
+        // block; the rest of the ship's block fire comes from spreading
+        if (level.getGameRules().getBoolean(GameRules.RULE_DOFIRETICK)) setAlightBeside(level, BlockPos.of(where));
         Vector3d p = new Vector3d(BlockPos.getX(where) + 0.5, BlockPos.getY(where) + 0.5, BlockPos.getZ(where) + 0.5);
         toWorld.transformPosition(p);
         level.playSound(null, p.x, p.y, p.z, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 1.0F,
@@ -638,18 +720,29 @@ public final class ShipFire {
         }
     }
 
-    /** 0: touches nothing; 1: a fire block or a burning liquid; 2: lava. {@code where[0]}: the ship block that touches it. */
+    /**
+     * 0: touches nothing; 1: a fire block or a burning liquid; 2: lava. {@code where[0]}: the ship block that touches it.
+     * A block touches what its cube reaches into (its corners, a little in from its faces) and, since 0.1.36, what lies
+     * against one of its faces (the centre of each face, a little out): a plank beside a fire, as a world plank beside
+     * one catches.
+     */
     private static int touching(ServerLevel level, LongArrayList cells, Matrix4d toWorld, long[] where) {
         Vector3d p = new Vector3d();
         BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
         double in = 0.45; // the cube's corners, a little in from its faces
+        double out = 0.55; // the faces' centres, a little out
         int found = 0;
         for (int i = 0; i < cells.size(); i++) {
             long packed = cells.getLong(i);
             int x = BlockPos.getX(packed), y = BlockPos.getY(packed), z = BlockPos.getZ(packed);
-            for (int corner = 0; corner < 8; corner++) {
-                p.set(x + 0.5 + ((corner & 1) == 0 ? -in : in), y + 0.5 + ((corner & 2) == 0 ? -in : in),
-                        z + 0.5 + ((corner & 4) == 0 ? -in : in));
+            for (int corner = 0; corner < 14; corner++) {
+                if (corner < 8) {
+                    p.set(x + 0.5 + ((corner & 1) == 0 ? -in : in), y + 0.5 + ((corner & 2) == 0 ? -in : in),
+                            z + 0.5 + ((corner & 4) == 0 ? -in : in));
+                } else {
+                    Direction d = Direction.from3DDataValue(corner - 8);
+                    p.set(x + 0.5 + d.getStepX() * out, y + 0.5 + d.getStepY() * out, z + 0.5 + d.getStepZ() * out);
+                }
                 toWorld.transformPosition(p);
                 cell.set(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
                 BlockState state = loaded(level, cell);
@@ -745,24 +838,246 @@ public final class ShipFire {
         }
     }
 
-    /** The ship's own fire blocks whose cells are under water now go out. */
-    private static void douseOwnFire(ServerLevel level, ShipRef ref) {
+    /**
+     * The ship's own fire blocks, once a second (0.1.36; between, what the last look found): those whose cells are under
+     * water go out, and the first beside a flammable block of the ship gives that block (shipyard, packed), the place the
+     * ship touches fire; {@link #NONE} for none. A ship with no fire block costs a palette look per section.
+     */
+    private static long ownFire(ServerLevel level, ShipRef ref, long now) {
+        Long2LongOpenHashMap cache = OWN_FIRE.computeIfAbsent(level, l -> {
+            Long2LongOpenHashMap m = new Long2LongOpenHashMap();
+            m.defaultReturnValue(NONE);
+            return m;
+        });
+        if (now % 20 != 0) return cache.get(ref.id());
         Matrix4d toWorld = ref.shipToWorld(ShipRef.Pose.TICK);
-        if (toWorld == null) return;
         LongArrayList out = new LongArrayList();
+        long[] found = {NONE};
         Vector3d p = new Vector3d();
-        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos(), n = new BlockPos.MutableBlockPos();
         ref.forEachBlock(s -> s.getBlock() instanceof BaseFireBlock, (pos, state) -> {
-            p.set(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-            toWorld.transformPosition(p);
-            cell.set(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
-            BlockState world = loaded(level, cell);
-            if (world != null && world.getFluidState().is(FluidTags.WATER)) out.add(pos.asLong());
+            if (toWorld != null) {
+                p.set(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+                toWorld.transformPosition(p);
+                cell.set(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
+                BlockState world = loaded(level, cell);
+                if (world != null && world.getFluidState().is(FluidTags.WATER)) {
+                    out.add(pos.asLong());
+                    return;
+                }
+            }
+            if (found[0] != NONE) return;
+            for (Direction d : Direction.values()) {
+                n.setWithOffset(pos, d);
+                BlockState beside = loaded(level, n);
+                if (beside != null && (flags(beside) & FLAMMABLE) != 0) {
+                    found[0] = n.asLong();
+                    return;
+                }
+            }
         });
         for (int i = 0; i < out.size(); i++) {
             BlockPos pos = BlockPos.of(out.getLong(i));
             level.removeBlock(pos, false);
             level.levelEvent(null, LevelEvent.SOUND_EXTINGUISH_FIRE, pos, 0);
+        }
+        if (found[0] == NONE) cache.remove(ref.id());
+        else cache.put(ref.id(), found[0]);
+        return found[0];
+    }
+
+    /** Sets a fire block in an empty cell beside the block at {@code block} (shipyard): above it first. */
+    private static void setAlightBeside(ServerLevel level, BlockPos block) {
+        for (Direction d : new Direction[]{Direction.UP, Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.DOWN}) {
+            BlockPos at = block.relative(d);
+            BlockState here = loaded(level, at);
+            if (here == null || !here.isAir()) continue;
+            BlockState fire = BaseFireBlock.getState(level, at);
+            if (!fire.canSurvive(level, at) || !MatchPolicies.mayAlter(level, at, null)) continue;
+            level.setBlock(at, fire, 11);
+            spread++;
+            return;
+        }
+    }
+
+    /**
+     * A burning ship's fire reaches past it (0.1.36): from a few of its burning blocks (their centres in the world),
+     * an empty world cell round each that has a flammable block beside it catches by vanilla's odds for fire's
+     * neighbourhood (its ignite odds, 40 and the difficulty, over 30, in a hundred: planks about one in fifty a try,
+     * wool one in thirty), never inside another ship's block; and another ship whose flammable blocks (any block, coated
+     * in a fuel) come within {@link #SHIP_REACH} of the burning part counts as touching fire: as fast as from a fire
+     * block when they touch, half as fast across a block of air.
+     */
+    private static void spreadOut(ServerLevel level, ShipRef ref, Fire f, Hull hull, Matrix4d toWorld, Data data,
+                                  Long2ObjectOpenHashMap<Hull> hulls, long now) {
+        LongArrayList burning = f.coat ? hull.surface : hull.flammable;
+        if (burning.isEmpty()) return;
+        RandomSource random = level.getRandom();
+        DoubleArrayList hot = new DoubleArrayList();
+        Vector3d p = new Vector3d();
+        int stride = Math.max(1, burning.size() / 128);
+        for (int i = random.nextInt(stride); i < burning.size(); i += stride) {
+            long packed = burning.getLong(i);
+            if (!f.burns(packed)) continue;
+            p.set(BlockPos.getX(packed) + 0.5, BlockPos.getY(packed) + 0.5, BlockPos.getZ(packed) + 0.5);
+            toWorld.transformPosition(p);
+            hot.add(p.x);
+            hot.add(p.y);
+            hot.add(p.z);
+        }
+        if (hot.isEmpty()) return;
+        spreadToWorld(level, hot, random);
+        AABB box = ref.worldAabb();
+        if (box == null) return;
+        for (ShipRef other : Ships.intersecting(level, box.inflate(SHIP_REACH))) {
+            if (other.id() == ref.id()) continue;
+            Fire fo = data.fires.get(other.id());
+            if (fo != null && fo.ticks > 0) continue;
+            Hull h = hulls.get(other.id());
+            if (h == null || now - h.builtAt >= HULL_TICKS) {
+                h = Hull.of(other, now);
+                hulls.put(other.id(), h);
+            }
+            Coating oc = Coatings.ofShip(level, other.id()).orElse(null);
+            LongArrayList cells = oc != null && oc.flammable() ? h.surface : h.flammable;
+            Matrix4d ow = other.shipToWorld(ShipRef.Pose.TICK);
+            if (cells.isEmpty() || ow == null) continue;
+            double best = Double.MAX_VALUE;
+            long bestCell = 0L;
+            int ostride = Math.max(1, cells.size() / 128);
+            Vector3d q = new Vector3d();
+            for (int j = 0; j < cells.size(); j += ostride) {
+                long packed = cells.getLong(j);
+                q.set(BlockPos.getX(packed) + 0.5, BlockPos.getY(packed) + 0.5, BlockPos.getZ(packed) + 0.5);
+                ow.transformPosition(q);
+                for (int k = 0; k < hot.size(); k += 3) {
+                    double dx = q.x - hot.getDouble(k), dy = q.y - hot.getDouble(k + 1), dz = q.z - hot.getDouble(k + 2);
+                    double d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 < best) {
+                        best = d2;
+                        bestCell = packed;
+                    }
+                }
+            }
+            if (best > SHIP_REACH * SHIP_REACH) continue;
+            if (fo == null) {
+                fo = new Fire();
+                data.fires.put(other.id(), fo);
+            }
+            fo.lastContact = now;
+            fo.contact += best <= 1.1 * 1.1 ? 2 * EVERY : EVERY;
+            BlockState at = loaded(level, BlockPos.of(bestCell));
+            if (at != null && fo.contact >= catchDelay(at, false, oc)) {
+                catchAt(level, other.id(), fo, bestCell, FIRE_TICKS, oc, ow);
+                shipToShip++;
+            }
+            data.setDirty();
+        }
+    }
+
+    /**
+     * Empty world cells round some of the burning blocks ({@code hot}: their centres, x y z) catch as round a fire block:
+     * every cell from a block below to two above, in vanilla's odds for fire's neighbourhood scaled from its 30-40 tick
+     * fire tick to this half-second look ({@value #WORLD_SPREAD_ODDS} instead of 100: a burning ship sets its
+     * surroundings alight about as fast as a fire block does).
+     */
+    private static void spreadToWorld(ServerLevel level, DoubleArrayList hot, RandomSource random) {
+        int blocks = hot.size() / 3;
+        int tries = Math.min(WORLD_SPREAD_BLOCKS, blocks);
+        int difficulty = level.getDifficulty().getId();
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos(), n = new BlockPos.MutableBlockPos();
+        for (int t = 0; t < tries; t++) {
+            int k = random.nextInt(blocks) * 3;
+            int cx = Mth.floor(hot.getDouble(k)), cy = Mth.floor(hot.getDouble(k + 1)), cz = Mth.floor(hot.getDouble(k + 2));
+            for (int c = 0; c < 36; c++) {
+                // round the block, a little more upward (fire climbs)
+                cell.set(cx + c % 3 - 1, cy + c / 9 - 1, cz + c / 3 % 3 - 1);
+                BlockState here = loaded(level, cell);
+                if (here == null || !here.isAir()) continue;
+                int odds = 0;
+                for (Direction d : Direction.values()) {
+                    n.setWithOffset(cell, d);
+                    BlockState beside = loaded(level, n);
+                    if (beside == null || beside.isAir()) continue;
+                    try {
+                        odds = Math.max(odds, beside.getFireSpreadSpeed(level, n, d.getOpposite()));
+                    } catch (RuntimeException ignored) {
+                        // a modded block that can't say
+                    }
+                }
+                int bar = WORLD_SPREAD_ODDS + (cell.getY() - cy > 1 ? WORLD_SPREAD_ODDS : 0);
+                if (odds <= 0 || random.nextInt(bar) > (odds + 40 + difficulty * 7) / 30) continue;
+                if (level.isRainingAt(cell)) continue;
+                BlockState fire = BaseFireBlock.getState(level, cell);
+                if (!fire.canSurvive(level, cell) || !MatchPolicies.mayAlter(level, cell, null)) continue;
+                if (Ships.touchesShipBlock(level, new AABB(cell).deflate(0.25))) continue; // a ship's block is there
+                level.setBlock(cell, fire, 11);
+                worldLit++;
+            }
+        }
+    }
+
+    /**
+     * A ship carrying fuel (Flow Fun!'s gasoline in a tank) heats while fire or lava is against its hull (a face of one of
+     * its solid surface blocks), lava twice as fast, or while it burns itself, and cools out of it; at
+     * {@value #HEAT_TO_LIGHT_FUEL} ticks of heat its fuel lights ({@link LiquidFire#ignite}: a pool open to the air
+     * catches, one sealed in bursts, by the liquid's own rules) and the heat starts again from half.
+     */
+    private static void heat(ServerLevel level, Hull hull, Matrix4d toWorld, @Nullable Fire f, boolean near, long now, long id) {
+        Long2IntOpenHashMap heats = HEAT.computeIfAbsent(level, l -> new Long2IntOpenHashMap());
+        int add = 0;
+        if (near && !hull.surface.isEmpty()) {
+            int t = againstHull(level, hull.surface, toWorld);
+            add = t == 2 ? 2 * EVERY : t == 1 ? EVERY : 0;
+        }
+        if (f != null && f.ticks > 0) add = Math.max(add, EVERY);
+        int h = heats.get(id);
+        h = add > 0 ? h + add : Math.max(0, h - EVERY);
+        if (h >= HEAT_TO_LIGHT_FUEL) {
+            for (int i = 0; i < hull.fuel.size(); i++) {
+                BlockPos at = BlockPos.of(hull.fuel.getLong(i));
+                if (LiquidFire.ignite(level, at)) {
+                    fuelHeated++;
+                    break;
+                }
+            }
+            h = HEAT_TO_LIGHT_FUEL / 2;
+        }
+        if (h <= 0) heats.remove(id);
+        else heats.put(id, h);
+    }
+
+    /** 0: nothing hot against the hull; 1: fire or a burning liquid in a cell beside one of its blocks' faces; 2: lava. */
+    private static int againstHull(ServerLevel level, LongArrayList surface, Matrix4d toWorld) {
+        Vector3d p = new Vector3d();
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
+        int found = 0;
+        int stride = Math.max(1, surface.size() / 512);
+        for (int i = 0; i < surface.size(); i += stride) {
+            long packed = surface.getLong(i);
+            for (Direction d : Direction.values()) {
+                p.set(BlockPos.getX(packed) + 0.5 + d.getStepX() * 0.95, BlockPos.getY(packed) + 0.5 + d.getStepY() * 0.95,
+                        BlockPos.getZ(packed) + 0.5 + d.getStepZ() * 0.95);
+                toWorld.transformPosition(p);
+                cell.set(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
+                BlockState state = loaded(level, cell);
+                if (state == null) continue;
+                if (state.getFluidState().is(FluidTags.LAVA)) return 2;
+                if (state.getBlock() instanceof BaseFireBlock || LiquidFire.isBurning(state)) found = 1;
+            }
+        }
+        return found;
+    }
+
+    /** A burning ship lights the burnable liquid it carries where its fire has reached (fuel poured on its deck). */
+    private static void lightOwnFuel(ServerLevel level, Fire f, Hull hull) {
+        for (int i = 0; i < hull.fuel.size(); i++) {
+            long packed = hull.fuel.getLong(i);
+            if (!f.burns(packed)) continue;
+            if (LiquidFire.ignite(level, BlockPos.of(packed))) {
+                litLiquids++;
+                return;
+            }
         }
     }
 
@@ -826,6 +1141,7 @@ public final class ShipFire {
                 f |= SOLID;
             }
             if (flammability(state) > 0) f |= FLAMMABLE;
+            if (LiquidFire.isUnlit(state)) f |= FUEL;
         }
         FLAGS.put(state, f);
         return f;
@@ -854,14 +1170,17 @@ public final class ShipFire {
      * only those can cover a world cell's fire), and its flammable blocks on its surface (only those can touch fire or
      * lava, and only beside those can fire be set), each sampled evenly to at most {@link #MAX_CELLS}.
      */
-    private record Hull(LongArrayList solid, LongArrayList surface, LongArrayList flammable, int flammableTotal, long builtAt) {
+    private record Hull(LongArrayList solid, LongArrayList surface, LongArrayList flammable, int flammableTotal, LongArrayList fuel,
+                        long builtAt) {
         static Hull of(ShipRef ref, long now) {
             LongOpenHashSet solids = new LongOpenHashSet();
             LongArrayList flammables = new LongArrayList();
+            LongArrayList fuel = new LongArrayList();
             ref.forEachBlock(s -> flags(s) != 0, (pos, state) -> {
                 byte f = flags(state);
                 if ((f & SOLID) != 0) solids.add(pos.asLong());
                 if ((f & FLAMMABLE) != 0) flammables.add(pos.asLong());
+                if ((f & FUEL) != 0 && fuel.size() < MAX_FUEL) fuel.add(pos.asLong());
             });
             RandomSource random = RandomSource.create(ref.id() ^ now);
             LongArrayList solid = new LongArrayList(), surface = new LongArrayList(), flammable = new LongArrayList();
@@ -876,7 +1195,7 @@ public final class ShipFire {
                 long packed = flammables.getLong(i);
                 if (open(solids, packed)) keep(flammable, packed, ++counts[2], random);
             }
-            return new Hull(solid, surface, flammable, flammables.size(), now);
+            return new Hull(solid, surface, flammable, flammables.size(), fuel, now);
         }
 
         /** Whether a side of the block at {@code packed} isn't covered by another solid block of the ship. */
@@ -941,6 +1260,8 @@ public final class ShipFire {
         if (event.getLevel() instanceof ServerLevel level) {
             HULLS.remove(level);
             SENT.remove(level);
+            OWN_FIRE.remove(level);
+            HEAT.remove(level);
         }
     }
 
@@ -948,6 +1269,11 @@ public final class ShipFire {
         HULLS.clear();
         SENT.clear();
         FLAGS.clear();
+        OWN_FIRE.clear();
+        HEAT.clear();
+        worldLit = 0;
+        shipToShip = 0;
+        fuelHeated = 0;
         smothered = 0;
         spread = 0;
         burned = 0;

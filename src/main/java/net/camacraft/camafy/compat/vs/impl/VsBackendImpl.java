@@ -420,6 +420,40 @@ public final class VsBackendImpl implements VsBackend {
     }
 
     @Override
+    @Nullable
+    public net.camacraft.camafy.compat.vs.ShipEntities.DrawnPose drawnPose(Entity entity, float partialTick) {
+        // the three cases of VS's MixinEntityRenderDispatcher.render (feature/shipyard_entities), in its order
+        org.valkyrienskies.mod.common.entity.ShipMountedToData mounted = VSGameUtilsKt.getShipMountedToData(entity, partialTick);
+        if (mounted != null && mounted.getShipMountedTo() instanceof ClientShip ship) {
+            ShipTransform t = ship.getRenderTransform();
+            Vector3d at = t.getShipToWorld().transformPosition(mounted.getMountPosInShip(), new Vector3d());
+            return drawnPose(t, new Vec3(at.x, at.y, at.z), true);
+        }
+        Level level = entity.level();
+        if (VSGameUtilsKt.getLoadedShipManagingPos(level, entity.blockPosition()) instanceof ClientShip ship) {
+            ShipTransform t = ship.getRenderTransform();
+            Vec3 pos = entity.getPosition(partialTick);
+            Vector3d at = t.getShipToWorld().transformPosition(new Vector3d(pos.x, pos.y, pos.z));
+            return drawnPose(t, new Vec3(at.x, at.y, at.z), true);
+        }
+        Entity vehicle = entity.getVehicle();
+        if (vehicle != null && VSGameUtilsKt.getLoadedShipManagingPos(level, vehicle.blockPosition()) instanceof ClientShip ship) {
+            // only turned (AbstractShipyardEntityHandler.applyRenderOnMountedEntity), where vanilla put it
+            ShipTransform t = ship.getRenderTransform();
+            org.joml.Quaternionf rotation = new org.joml.Quaternionf(t.getShipToWorldRotation());
+            return new net.camacraft.camafy.compat.vs.ShipEntities.DrawnPose(entity.getPosition(partialTick), rotation,
+                    new org.joml.Vector3f(1.0F, 1.0F, 1.0F), false);
+        }
+        return null;
+    }
+
+    private static net.camacraft.camafy.compat.vs.ShipEntities.DrawnPose drawnPose(ShipTransform t, Vec3 origin, boolean moved) {
+        Vector3dc scale = t.getShipToWorldScaling();
+        return new net.camacraft.camafy.compat.vs.ShipEntities.DrawnPose(origin, new org.joml.Quaternionf(t.getShipToWorldRotation()),
+                new org.joml.Vector3f((float) scale.x(), (float) scale.y(), (float) scale.z()), moved);
+    }
+
+    @Override
     public boolean isDraggable(Entity entity) {
         return EntityDragger.isDraggable(entity);
     }

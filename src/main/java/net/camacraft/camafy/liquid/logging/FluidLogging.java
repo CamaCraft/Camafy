@@ -90,6 +90,7 @@ public final class FluidLogging {
         MinecraftForge.EVENT_BUS.addGenericListener(LevelChunk.class, FluidLogging::onAttachChunk);
         MinecraftForge.EVENT_BUS.addListener(FluidLogging::onChunkWatch);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOW, FluidLogging::onBlockPlaced);
+        FluidLogDispensers.init(); // a dispenser's empty bucket takes a logged liquid out as its own bucket
     }
 
     // ---- which liquids ----

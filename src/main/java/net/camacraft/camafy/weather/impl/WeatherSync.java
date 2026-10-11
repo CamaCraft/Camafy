@@ -20,7 +20,8 @@ import java.util.List;
  * few seconds so the two never drift apart.
  *
  * <p>"Near" is the server's view distance plus a margin, measured to the cell's edge, with some
- * hysteresis so a cell at the boundary isn't sent and dropped over and over.
+ * hysteresis so a cell at the boundary isn't sent and dropped over and over; for a cell that darkens
+ * the sky, at least {@code weather.cloudSyncRange} (its clouds are drawn dark from afar).
  */
 public final class WeatherSync {
     private static final double MARGIN = 64.0, HYSTERESIS = 48.0;
@@ -46,18 +47,20 @@ public final class WeatherSync {
         List<ServerPlayer> players = level.players();
         if (players.isEmpty()) return;
         double range = (level.getServer().getPlayerList().getViewDistance() + 1) * 16.0 + MARGIN;
+        double cloudRange = Math.max(range, net.camacraft.camafy.CamafyConfig.weatherCloudSyncRange());
         long time = level.getGameTime();
         for (ServerPlayer player : players) {
             if (!WeatherNetwork.CHANNEL.hasChannel(player)) continue;
             View view = VIEWS.get(player);
             boolean reset = view.reset || view.dimension != level.dimension();
             if (!reset && !changed && view.frozen == lw.frozen && (time + player.getId()) % RANGE_CHECK != 0) continue;
-            CellSyncPacket packet = diff(level, lw, player, view, reset, range);
+            CellSyncPacket packet = diff(level, lw, player, view, reset, range, cloudRange);
             if (packet != null) WeatherNetwork.CHANNEL.toPlayer(player, packet);
         }
     }
 
-    private static @Nullable CellSyncPacket diff(ServerLevel level, LevelWeather lw, ServerPlayer player, View view, boolean reset, double range) {
+    private static @Nullable CellSyncPacket diff(ServerLevel level, LevelWeather lw, ServerPlayer player, View view, boolean reset,
+                                                 double viewRange, double cloudRange) {
         if (reset) {
             view.known.clear();
             view.dimension = level.dimension();
@@ -67,6 +70,7 @@ public final class WeatherSync {
         LongArrayList removals = null;
         double px = player.getX(), pz = player.getZ();
         for (CellImpl c : lw.cells) {
+            double range = c.profile().skyDarkening() > 0.0F ? cloudRange : viewRange;
             double outside = -c.insideBy(px, pz);
             boolean known = view.known.containsKey(c.id);
             boolean near = outside <= range || (known && outside <= range + HYSTERESIS);

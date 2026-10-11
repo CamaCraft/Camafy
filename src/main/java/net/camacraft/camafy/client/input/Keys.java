@@ -30,11 +30,15 @@ import org.lwjgl.glfw.GLFW;
 public final class Keys {
     private Keys() {}
 
-    /** How the mapping is really reached: its own key if bound, else a resolver's route, else {@link KeyRoute#UNBOUND}. */
+    /**
+     * How the mapping is really reached: a resolver's route when one manages it (a tap, hold or menu
+     * on its key), else its own key if bound, else {@link KeyRoute#UNBOUND}.
+     */
     public static KeyRoute route(KeyMapping mapping) {
+        KeyRoute routed = KeyResolvers.resolve(mapping);
+        if (routed != null && !routed.isUnbound()) return routed;
         InputConstants.Key own = mapping.getKey();
         if (!own.equals(InputConstants.UNKNOWN)) return KeyRoute.bound(own);
-        KeyRoute routed = KeyResolvers.resolve(mapping);
         return routed != null ? routed : KeyRoute.UNBOUND;
     }
 
@@ -164,11 +168,10 @@ public final class Keys {
     }
 
     /**
-     * What to show a player as "the key for this": the binding's usual name (with its modifier)
-     * when bound; when a resolver routes it, the physical key as {@code "X"} (tap), {@code "Hold X"}
-     * or {@code "X (menu)"}; otherwise vanilla's "Not Bound". Only an unbound mapping is asked
-     * about, as Binders always did, so a mapping No Conflict leaves natively bound (its "trigger
-     * all" mode) or has bound for the length of a routed press shows its plain key name.
+     * What to show a player as "the key for this": when a resolver routes it, its key as {@code "X"}
+     * (tap), {@code "Hold X"} or {@code "X (menu)"}; otherwise the binding's usual name (with its
+     * modifier), or vanilla's "Not Bound". A mapping No Conflict leaves to its key (nothing else on
+     * it, its "trigger all" mode) shows its plain key name.
      */
     public static Component displayText(KeyMapping mapping) {
         return displayText(mapping, "camafy.key.hold", "camafy.key.menu");
@@ -179,10 +182,10 @@ public final class Keys {
      * each gets the key name as {@code %s}, and falls back to English ("Hold %s", "%s (menu)").
      */
     public static Component displayText(KeyMapping mapping, String holdTranslationKey, String menuTranslationKey) {
-        if (!mapping.isUnbound()) return mapping.getTranslatedKeyMessage();
         KeyRoute route = KeyResolvers.resolve(mapping);
         if (route == null || route.isUnbound()) return mapping.getTranslatedKeyMessage();
-        Component name = route.key().getDisplayName();
+        // a bound mapping's own name carries its key modifier (Shift + G)
+        Component name = mapping.isUnbound() ? route.key().getDisplayName() : mapping.getTranslatedKeyMessage();
         return switch (route.trigger()) {
             case BOUND, TAP -> name;
             case HOLD -> Component.translatableWithFallback(holdTranslationKey, "Hold %s", name);

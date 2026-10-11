@@ -31,13 +31,30 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue C2ME_STORAGE_THREADS_ALWAYS_WAKE;
     private static final ForgeConfigSpec.BooleanValue SHIPYARD_CHUNKS_GENERATE_ALONE;
     private static final ForgeConfigSpec.BooleanValue SHIPYARD_CHUNKS_WITHOUT_HALO;
+    private static final ForgeConfigSpec.BooleanValue SHIPYARD_BORDER_LIGHT;
     private static final ForgeConfigSpec.BooleanValue SHIPS_SMOTHER_FIRE;
     private static final ForgeConfigSpec.BooleanValue SHIPS_CATCH_FIRE;
+    private static final ForgeConfigSpec.BooleanValue FIRE_SPREADS_ACROSS_SHIPS;
+    private static final ForgeConfigSpec.BooleanValue LOADING_SHIPS_HOLD_ONLY_AT_THEIR_BLOCKS;
+    private static final ForgeConfigSpec.BooleanValue SHIP_CARRY_FOLLOWS_THE_DECK;
+    private static final ForgeConfigSpec.BooleanValue JUKEBOXES_FOLLOW_SHIPS;
+    private static final ForgeConfigSpec.BooleanValue WAKE_UNFROZEN_SHIPS;
+    private static final ForgeConfigSpec.BooleanValue SHIPS_DRIFT_IN_CURRENTS;
+    private static final ForgeConfigSpec.DoubleValue CURRENT_DRAG;
+    private static final ForgeConfigSpec.DoubleValue CURRENT_SPEED;
+    private static final ForgeConfigSpec.BooleanValue VMOD_PASTES_ALL_LET_GO;
     private static final ForgeConfigSpec.BooleanValue LIQUID_COATINGS;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING_WITHOUT_THIRST;
     private static final ForgeConfigSpec.IntValue HAND_DRINKING_COOLDOWN;
     private static final ForgeConfigSpec.BooleanValue FLUID_LOGGING;
+    private static final ForgeConfigSpec.IntValue WEATHER_CLOUD_SYNC_RANGE;
+    private static final ForgeConfigSpec.BooleanValue GENESIS_PRECISE_SKY_CLOCK;
+    private static final ForgeConfigSpec.BooleanValue GENESIS_TIME_COMMAND_SHOWS_TIME_OF_DAY;
+    private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEELS_STORE_ENERGY;
+    private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_ENERGY;
+    private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_TORQUE;
+    private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_COAST_SECONDS;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -118,6 +135,12 @@ public final class CamafyConfig {
                         "chunks those need are kept (about 100 holders for that small ship); a chunk that something asks for by",
                         "name gets its holder. Needs shipyardChunksGenerateAlone. Off: vanilla's halo. Read when a world starts.")
                 .define("shipyardChunksWithoutHalo", true);
+        SHIPYARD_BORDER_LIGHT = b.comment(
+                        "Without Starlight, the shipyard cells next to a ship's blocks that lie in the next chunk could keep no",
+                        "light at all, and the faces turned to them were drawn pitch black (one-block ships, chairs, a hull across",
+                        "a chunk border), by Valkyrien Skies and instanced alike. On: once a ship's chunks are in (and again ten",
+                        "seconds later), those cells' light is worked out again. Off: Valkyrien Skies' own behaviour.")
+                .define("shipyardBorderLight", true);
         SHIPS_SMOTHER_FIRE = b.comment(
                         "Ships put out fire: a fire block whose cell a solid block of a ship covers (a hull set down on burning",
                         "ground, or sliding through a fire) goes out, as placing a block there would. Off: ships pass through fire.")
@@ -128,6 +151,54 @@ public final class CamafyConfig {
                         "burns sets its own flammable blocks on real fire (with doFireTick on). It goes out mostly under water or in",
                         "the rain. Stone, metal and obsidian ships never catch. Off: ships never catch fire.")
                 .define("shipsCatchFire", true);
+        FIRE_SPREADS_ACROSS_SHIPS = b.comment(
+                        "Fire spreads between ships and the world, and from ship to ship, by vanilla's own rules: a fire block on a",
+                        "ship can set the world's flammable blocks beside it alight and the other way round, a burning ship (and the",
+                        "fire on it) can set a ship beside it alight, and none of it happens with doFireTick off. This replaces",
+                        "Valkyrien Skies 2.4.11's own spread, which ignored doFireTick, never reached another ship and burned the",
+                        "fire's own neighbours twice. Off: Valkyrien Skies' own spread (and no ship-to-ship fire from a burning ship).")
+                .define("fireSpreadsAcrossShips", true);
+        LOADING_SHIPS_HOLD_ONLY_AT_THEIR_BLOCKS = b.comment(
+                        "Valkyrien Skies 2.4.11 stops every move of a body near a ship that isn't loaded for it yet, and its server",
+                        "sends a player who moves anyway back: \"near\" was the whole chunk round the ship's blocks and 16 blocks",
+                        "above and below, so making or deleting a ship froze everyone close by for a moment (the one who made it",
+                        "above all). On: a body is held only at the ship's own blocks, where it could fall through a deck that",
+                        "hasn't arrived. Off: Valkyrien Skies' own behaviour.")
+                .define("loadingShipsHoldOnlyAtTheirBlocks", true);
+        SHIP_CARRY_FOLLOWS_THE_DECK = b.comment(
+                        "Valkyrien Skies 2.4.11 carries a body along with a ship (turning it too) for 25 ticks after it last counted",
+                        "as standing on it, and counts a body beside a hull or up to 1.7 blocks over a deck as standing on it: a",
+                        "player walking or flying past a moving ship was dragged along, and one walking off a fast spinning ship",
+                        "was swung round with it. On: a body stands on a ship only where a block of the ship holds it up (never",
+                        "flying in creative), and a carried body that has no block of the ship within two blocks under it is let",
+                        "go of at once, with the ship's motion at that point (it flies off straight). Gravity Unbound's plating",
+                        "riders, weightless bodies and passengers are left to Valkyrien Skies. Off: Valkyrien Skies' own behaviour.")
+                .define("shipCarryFollowsTheDeck", true);
+        JUKEBOXES_FOLLOW_SHIPS = b.comment(
+                        "A jukebox made part of a ship while it plays: the song stops where the jukebox was and goes on from the",
+                        "same point at the jukebox on the ship, following it (players without Camafy hear it from the start), and",
+                        "taking the disc out on the ship stops it. Off: the song stays behind where the jukebox was.")
+                .define("jukeboxesFollowShips", true);
+        WAKE_UNFROZEN_SHIPS = b.comment(
+                        "A ship set moving again after being static (VMod's pastes, /vs commands, any mod that freezes ships) is",
+                        "woken in the physics engine with the smallest push, taken back the next tick. Valkyrien Skies 2.4.11 left",
+                        "such a ship asleep, hanging where it was until something hit it. Off: Valkyrien Skies' own behaviour.")
+                .define("wakeUnfrozenShips", true);
+        SHIPS_DRIFT_IN_CURRENTS = b.comment(
+                        "Ships drift with the water they float in: a hull in flowing water (a Streams Reflowing or Dynamic Waters",
+                        "river, a vanilla stream: whatever the water's own flow says) is dragged toward the current's velocity.",
+                        "Valkyrien Skies 2.4.11 drags a hull against the water as if it stood still. Off: Valkyrien Skies' own behaviour.")
+                .define("shipsDriftInCurrents", true);
+        CURRENT_DRAG = b.comment("Drag of the current on each hull block in the water, newtons per m/s of the hull's speed against the water.",
+                        "1500: a plank raft settles at about 70% of a 1 m/s current (400: about 45%); more also slows a ship driven through a current more.")
+                .defineInRange("currentDrag", 1500.0, 0.0, 100000.0);
+        CURRENT_SPEED = b.comment("The current's speed in m/s for a flow of 1 (Streams Reflowing's river speeds run 0 to 2; vanilla's flowing water is 1).")
+                .defineInRange("currentSpeed", 1.0, 0.0, 20.0);
+        VMOD_PASTES_ALL_LET_GO = b.comment(
+                        "VMod 1.9's toolgun pastes ships static and lets them go ten ticks later, but a second paste in those ten",
+                        "ticks made it forget the first, whose ships stayed static until the physgun grabbed them. On: every",
+                        "pasted ship is let go. Off: VMod's own behaviour.")
+                .define("vmodPastesAllLetGo", true);
         b.pop();
         b.comment("Thirst Was Taken").push("thirst");
         HAND_DRINKING = b.comment(
@@ -158,6 +229,14 @@ public final class CamafyConfig {
                         "Off: nothing is coated (coats there are go at once).")
                 .define("coatings", true);
         b.pop();
+        b.comment("Local weather").push("weather");
+        WEATHER_CLOUD_SYNC_RANGE = b.comment(
+                        "Clients learn of a weather cell that darkens the sky (a storm, rain, smog, a sandstorm...) this many blocks",
+                        "past its edge, so its dark clouds show from afar (Camafy's storm clouds, camafy-client.toml",
+                        "render.stormClouds; Backported Clouds draws clouds up to 2048 blocks away). Every other cell, and any",
+                        "cell when this is lower, is sent within the server's view distance plus 64 blocks, as before. 0: as before.")
+                .defineInRange("cloudSyncRange", 1024, 0, 4096);
+        b.pop();
         b.comment("C2ME (Concurrent Chunk Management Engine)").push("c2me");
         C2ME_STORAGE_THREADS_ALWAYS_WAKE = b.comment(
                         "C2ME 0.2.0-alpha.13 reads and writes chunks on storage threads of its own, and wakes one only when its",
@@ -168,6 +247,43 @@ public final class CamafyConfig {
                         "regions of its own, read by several threads) made it likely. On: the thread is woken after every",
                         "request and sleeps a second at most. Off: C2ME's own behaviour. Only with that C2ME build.")
                 .define("storageThreadsAlwaysWake", true);
+        b.pop();
+        b.comment("VS Genesis").push("genesis");
+        GENESIS_PRECISE_SKY_CLOCK = b.comment(
+                        "VS Genesis 0.7 turns its orbits and planets by its clock (the game time plus what /time moved it by)",
+                        "converted to a float, which holds whole ticks only to about 700 days of that clock: past it the sun,",
+                        "moon and planets move a tick at a time instead of every frame, and after a few /time add 10000d they",
+                        "stood still for seconds and then jumped. On: the same turn worked out exactly. Off: Genesis' own.",
+                        "Only with Genesis 0.7.")
+                .define("preciseSkyClock", true);
+        GENESIS_TIME_COMMAND_SHOWS_TIME_OF_DAY = b.comment(
+                        "VS Genesis 0.7 makes /time add, /time set and /time query daytime answer its whole clock, cut to the",
+                        "largest int: past it every /time add said \"Set the time to 2147483647\". On: they answer the time",
+                        "of day again, as vanilla does (the time itself moves the same either way). Only with Genesis 0.7.")
+                .define("timeCommandShowsTimeOfDay", true);
+        b.pop();
+        b.comment("Create").push("create");
+        CREATE_FLYWHEELS_STORE_ENERGY = b.comment(
+                        "Create's flywheel works as a real flywheel (Create 6.0.x): it keeps its own spin, stores energy in it, and",
+                        "when nothing else drives its network it drives it itself, at its own speed, slowing as the machines draw",
+                        "on it (and the network's speed with it). Spinning it up loads the network driving it; driven slower than",
+                        "it spins, it gives its surplus back. Off: Create's own flywheel, which only looks like it keeps spinning.")
+                .define("flywheelsStoreEnergy", true);
+        CREATE_FLYWHEEL_ENERGY = b.comment(
+                        "The energy a flywheel stores at Create's top speed, 256 RPM, in stress-unit seconds: at the default it",
+                        "keeps a 1024 SU load (4 SU per RPM, e.g. a mixer) running about a minute, a press (8 SU per RPM) half as",
+                        "long. Energy grows with the square of the spin.")
+                .defineInRange("flywheelEnergy", 32768.0, 1.0, 1.0E9);
+        CREATE_FLYWHEEL_TORQUE = b.comment(
+                        "The most a flywheel takes from or gives to its shaft, in SU per RPM (as Create counts a machine's stress",
+                        "impact): how hard a network may spin it up (it takes about 4 s from rest to 256 RPM at the defaults, if",
+                        "the network can spare it), what it gives back when driven slower than it spins, and its capacity while it",
+                        "drives its network itself (heavier networks overstress).")
+                .defineInRange("flywheelTorque", 64.0, 1.0, 1.0E6);
+        CREATE_FLYWHEEL_COAST_SECONDS = b.comment(
+                        "How long a free flywheel (nothing on its network but shafts) coasts from 256 RPM to a stop, in seconds: its",
+                        "bearing's friction. Machines on its network make it stop sooner.")
+                .defineInRange("flywheelCoastSeconds", 120.0, 1.0, 100000.0);
         b.pop();
         SPEC = b.build();
     }
@@ -207,9 +323,44 @@ public final class CamafyConfig {
         return ConfigUtil.getOr(SHIPYARD_CHUNKS_GENERATE_ALONE, true);
     }
 
+    /** {@code valkyrienSkies.shipyardBorderLight} (default true). @since 0.1.36 */
+    public static boolean shipyardBorderLight() {
+        return ConfigUtil.getOr(SHIPYARD_BORDER_LIGHT, true);
+    }
+
     /** {@code valkyrienSkies.shipyardChunksWithoutHalo} (default true; only with shipyardChunksGenerateAlone). @since 0.1.32 */
     public static boolean shipyardChunksWithoutHalo() {
         return ConfigUtil.getOr(SHIPYARD_CHUNKS_WITHOUT_HALO, true);
+    }
+
+    /** {@code genesis.preciseSkyClock} (default true). @since 0.1.36 */
+    public static boolean genesisPreciseSkyClock() {
+        return ConfigUtil.getOr(GENESIS_PRECISE_SKY_CLOCK, true);
+    }
+
+    /** {@code create.flywheelsStoreEnergy} (default true). @since 0.1.36 */
+    public static boolean createFlywheelsStoreEnergy() {
+        return ConfigUtil.getOr(CREATE_FLYWHEELS_STORE_ENERGY, true);
+    }
+
+    /** {@code create.flywheelEnergy} (SU seconds at 256 RPM, default 32768). @since 0.1.36 */
+    public static double createFlywheelEnergy() {
+        return ConfigUtil.getOr(CREATE_FLYWHEEL_ENERGY, 32768.0);
+    }
+
+    /** {@code create.flywheelTorque} (SU per RPM, default 64). @since 0.1.36 */
+    public static double createFlywheelTorque() {
+        return ConfigUtil.getOr(CREATE_FLYWHEEL_TORQUE, 64.0);
+    }
+
+    /** {@code create.flywheelCoastSeconds} (default 120). @since 0.1.36 */
+    public static double createFlywheelCoastSeconds() {
+        return ConfigUtil.getOr(CREATE_FLYWHEEL_COAST_SECONDS, 120.0);
+    }
+
+    /** {@code genesis.timeCommandShowsTimeOfDay} (default true). @since 0.1.36 */
+    public static boolean genesisTimeCommandShowsTimeOfDay() {
+        return ConfigUtil.getOr(GENESIS_TIME_COMMAND_SHOWS_TIME_OF_DAY, true);
     }
 
     /** {@code c2me.storageThreadsAlwaysWake} (default true). @since 0.1.32 */
@@ -232,14 +383,64 @@ public final class CamafyConfig {
         return ConfigUtil.getOr(SHIPS_SMOTHER_FIRE, true);
     }
 
+    /** {@code weather.cloudSyncRange} in blocks (default 1024). @since 0.1.36 */
+    public static int weatherCloudSyncRange() {
+        return ConfigUtil.getOr(WEATHER_CLOUD_SYNC_RANGE, 1024);
+    }
+
     /** {@code liquids.coatings} (default true). @since 0.1.33 */
     public static boolean liquidCoatings() {
         return ConfigUtil.getOr(LIQUID_COATINGS, true);
     }
 
+    /** {@code valkyrienSkies.loadingShipsHoldOnlyAtTheirBlocks} (default true). @since 0.1.36 */
+    public static boolean loadingShipsHoldOnlyAtTheirBlocks() {
+        return ConfigUtil.getOr(LOADING_SHIPS_HOLD_ONLY_AT_THEIR_BLOCKS, true);
+    }
+
+    /** {@code valkyrienSkies.shipCarryFollowsTheDeck} (default true). @since 0.1.36 */
+    public static boolean shipCarryFollowsTheDeck() {
+        return ConfigUtil.getOr(SHIP_CARRY_FOLLOWS_THE_DECK, true);
+    }
+
+    /** {@code valkyrienSkies.jukeboxesFollowShips} (default true). @since 0.1.36 */
+    public static boolean jukeboxesFollowShips() {
+        return ConfigUtil.getOr(JUKEBOXES_FOLLOW_SHIPS, true);
+    }
+
+    /** {@code valkyrienSkies.wakeUnfrozenShips} (default true). @since 0.1.36 */
+    public static boolean wakeUnfrozenShips() {
+        return ConfigUtil.getOr(WAKE_UNFROZEN_SHIPS, true);
+    }
+
+    /** {@code valkyrienSkies.shipsDriftInCurrents} (default true). @since 0.1.36 */
+    public static boolean shipsDriftInCurrents() {
+        return ConfigUtil.getOr(SHIPS_DRIFT_IN_CURRENTS, true);
+    }
+
+    /** {@code valkyrienSkies.currentDrag} (default 1500). @since 0.1.36 */
+    public static double currentDrag() {
+        return ConfigUtil.getOr(CURRENT_DRAG, 1500.0);
+    }
+
+    /** {@code valkyrienSkies.currentSpeed} (default 1). @since 0.1.36 */
+    public static double currentSpeed() {
+        return ConfigUtil.getOr(CURRENT_SPEED, 1.0);
+    }
+
+    /** {@code valkyrienSkies.vmodPastesAllLetGo} (default true). @since 0.1.36 */
+    public static boolean vmodPastesAllLetGo() {
+        return ConfigUtil.getOr(VMOD_PASTES_ALL_LET_GO, true);
+    }
+
     /** {@code valkyrienSkies.shipsCatchFire} (default true). @since 0.1.28 */
     public static boolean shipsCatchFire() {
         return ConfigUtil.getOr(SHIPS_CATCH_FIRE, true);
+    }
+
+    /** {@code valkyrienSkies.fireSpreadsAcrossShips} (default true). @since 0.1.36 */
+    public static boolean fireSpreadsAcrossShips() {
+        return ConfigUtil.getOr(FIRE_SPREADS_ACROSS_SHIPS, true);
     }
 
     /** {@code valkyrienSkies.redstoneBridgeHysteresis} (default 0.2 blocks). @since 0.1.20 */
