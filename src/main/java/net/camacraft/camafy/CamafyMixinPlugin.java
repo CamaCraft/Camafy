@@ -31,8 +31,11 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.vs.ChunkMapShipyardGenMixin",
             "net.camacraft.camafy.mixin.vs.EntityShipCollisionUtilsHoldMixin",
             "net.camacraft.camafy.mixin.vs.EntityShipStandMixin",
+            "net.camacraft.camafy.mixin.vs.EntityShipStandWallMixin",
             "net.camacraft.camafy.mixin.vs.EntityDraggerCarryMixin",
             "net.camacraft.camafy.mixin.vs.FireBlockShipSpreadMixin",
+            "net.camacraft.camafy.mixin.vs.ChunkMapShipWatchersMixin",
+            "net.camacraft.camafy.mixin.vs.ShipCreatePacketReplaceMixin",
             "net.camacraft.camafy.mixin.client.vs.ClientChunkCacheShipChunksMixin");
 
     /** Mixins that only act with Valkyrien Skies (any version): left out without it (compat.vs.ShipJukebox). */
@@ -55,6 +58,8 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     private static final String CREATE_MIXINS = "net.camacraft.camafy.mixin.create.";
     /** Create's parts keep their angle through speed changes (client.create.SmoothKineticSpeeds): Create 6.0.x and Flywheel 1.0.x. */
     private static final String CREATE_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.create.";
+    /** Clockwork 0.5's F3 debug lines leave the depth state off (a client mixin, in mixin.vs for the isolation check): only with Clockwork 0.5.x. */
+    private static final String CLOCKWORK_DEBUG_DEPTH = "net.camacraft.camafy.mixin.vs.ClockworkDebugDepthMixin";
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -85,6 +90,7 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith(CREATE_MIXINS)) return modVersionStartsWith("create", "6.0.");
         if (mixinClassName.startsWith(CREATE_CLIENT_MIXINS)) return modVersionStartsWith("create", "6.0.") && hasFlywheel10();
         if (mixinClassName.startsWith(GENESIS_MIXINS)) return modVersionStartsWith("genesis", "1.20.1-0.7.");
+        if (mixinClassName.equals(CLOCKWORK_DEBUG_DEPTH)) return isClockwork05();
         if (!VS_2_4_11_ONLY.contains(mixinClassName)) return true;
         String version = vsVersion();
         if (version == null) return false; // no Valkyrien Skies: nothing to fix
@@ -138,6 +144,16 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mods == null) return false;
         ModFileInfo file = mods.getModFileById(modId);
         return file != null && !file.getMods().isEmpty() && file.getMods().get(0).getVersion().toString().startsWith(prefix);
+    }
+
+    /** Whether Clockwork 0.5.x is loading (its versions read "0.5.6" or "1.20.1-0.5.8-forge-..."). */
+    private static boolean isClockwork05() {
+        LoadingModList mods = LoadingModList.get();
+        if (mods == null) return false;
+        ModFileInfo file = mods.getModFileById("vs_clockwork");
+        if (file == null || file.getMods().isEmpty()) return false;
+        String version = file.getMods().get(0).getVersion().toString();
+        return version.startsWith("0.5.") || version.contains("-0.5.");
     }
 
     /** Whether a mod is in FML's loading list (mixin plugins run before {@code ModList} exists). */

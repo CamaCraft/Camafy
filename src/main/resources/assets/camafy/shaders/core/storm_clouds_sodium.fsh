@@ -26,10 +26,12 @@ uniform vec4 CamafyStormCell6;
 uniform vec4 CamafyStormShade6;
 uniform vec4 CamafyStormCell7;
 uniform vec4 CamafyStormShade7;
+uniform vec4 CamafyCloudFog;
 
 in vec4 vertexColor;
 in float vertexDistance;
 in vec2 camafyRelXZ;
+in float camafyDistance;
 
 out vec4 fragColor;
 
@@ -43,6 +45,15 @@ vec3 camafy_storm(vec3 c, vec2 p, vec4 cell, vec4 shade) {
     float t = 1.0 - smoothstep(cell.z, cell.w, length(p - cell.xy));
     float lum = dot(c, vec3(0.3, 0.59, 0.11));
     return mix(c, lum * shade.rgb, shade.a * t);
+}
+
+// Camafy's clouds in weather fog: how far a cloud fragment has faded into the fog a weather pulled in, by its real
+// distance from the camera (fog.x start, fog.y end, fog.z how far the weather pulled the view in; 0: none).
+float camafy_weather_fog(float d, vec4 fog) {
+    if (fog.z <= 0.0 || fog.y <= fog.x) {
+        return 0.0;
+    }
+    return fog.z * clamp((d - fog.x) / (fog.y - fog.x), 0.0, 1.0);
 }
 
 vec3 camafy_storms(vec3 c, vec2 p) {
@@ -63,7 +74,12 @@ void main() {
     if (color.a < 0.1) {
         discard;
     }
-    color.rgb = camafy_storms(color.rgb, camafyRelXZ);
+    float weatherFog = camafy_weather_fog(camafyDistance, CamafyCloudFog);
+    if (weatherFog >= 0.995) {
+        discard;
+    }
+    color.rgb = mix(camafy_storms(color.rgb, camafyRelXZ), FogColor.rgb, weatherFog);
+    color.a *= 1.0 - weatherFog;
 
     float width = FogEnd - FogStart;
     float newWidth = width * 4.0;

@@ -2,7 +2,6 @@ package net.camacraft.camafy.client.vs.instancing;
 
 import dev.engine_room.flywheel.api.instance.InstanceType;
 import dev.engine_room.flywheel.api.instance.Instancer;
-import dev.engine_room.flywheel.api.model.Model;
 import dev.engine_room.flywheel.api.task.Plan;
 import dev.engine_room.flywheel.api.visual.DynamicVisual;
 import dev.engine_room.flywheel.api.visual.Effect;
@@ -148,6 +147,11 @@ final class FlywheelShips implements InstancedShips.Renderer {
     }
 
     @Override
+    public String describe(Object model) {
+        return model instanceof ShipModels.Baked baked ? ShipModels.describe(baked) : String.valueOf(model);
+    }
+
+    @Override
     public void lightSections(LongSet set) {
         sections = set;
         FamiliesVisual v = visual;
@@ -175,15 +179,39 @@ final class FlywheelShips implements InstancedShips.Renderer {
         }
     }
 
+    /** A ship's instances: of its family's solid model and of its translucent one (either may be null). */
     private static final class Drawn {
-        final ShipInstance instance;
+        final @Nullable ShipInstance opaque;
+        final @Nullable ShipInstance translucent;
         final int family;
 
-        Drawn(ShipInstance instance, int family) {
-            this.instance = instance;
+        Drawn(@Nullable ShipInstance opaque, @Nullable ShipInstance translucent, int family) {
+            this.opaque = opaque;
+            this.translucent = translucent;
             this.family = family;
         }
+
+        void delete() {
+            if (opaque != null) opaque.delete();
+            if (translucent != null) translucent.delete();
+        }
+
+        void place(Matrix4d pose, int grass, int foliage, int water) {
+            if (opaque != null) place(opaque, pose, grass, foliage, water);
+            if (translucent != null) place(translucent, pose, grass, foliage, water);
+        }
+
+        private static void place(ShipInstance instance, Matrix4d pose, int grass, int foliage, int water) {
+            instance.pose.set(pose);
+            instance.grass = grass;
+            instance.foliage = foliage;
+            instance.water = water;
+            instance.setChanged();
+        }
     }
+
+    /** The bias of a family's translucent model's instancer: drawn after every family's solid model (bias 0). */
+    private static final int TRANSLUCENT_BIAS = 1;
 
     /** Draws the families: an instance per ship, moved every frame to the ship's interpolated pose. */
     private static final class FamiliesVisual implements EffectVisual<Families>, DynamicVisual, ShaderLightVisual {
@@ -222,7 +250,8 @@ final class FlywheelShips implements InstancedShips.Renderer {
                 int delay = InstancedShips.showDelayTicks();
                 seen.clear();
                 for (InstancedShips.FamilyView family : view.families()) {
-                    Instancer<ShipInstance> instancer = null;
+                    ShipModels.Baked baked = (ShipModels.Baked) family.model();
+                    Instancer<ShipInstance> opaque = null, translucent = null;
                     long[] ships = family.ships();
                     int[] mins = family.mins();
                     long[] joined = family.joinedTicks();
@@ -237,19 +266,25 @@ final class FlywheelShips implements InstancedShips.Renderer {
                         }
                         Drawn d = drawn.get(id);
                         if (d != null && d.family != family.id()) {
-                            d.instance.delete();
+                            d.delete();
                             drawn.remove(id);
                             d = null;
                         }
                         if (d == null) {
-                            if (instancer == null) {
-                                instancer = ctx.instancerProvider().instancer(type, (Model) family.model());
+                            if (opaque == null && baked.opaque() != null) {
+                                opaque = ctx.instancerProvider().instancer(type, baked.opaque());
                             }
-                            d = new Drawn(instancer.createInstance(), family.id());
+                            if (translucent == null && baked.translucent() != null) {
+                                translucent = ctx.instancerProvider().instancer(type, baked.translucent(), TRANSLUCENT_BIAS);
+                            }
+                            d = new Drawn(opaque == null ? null : opaque.createInstance(), translucent == null ? null : translucent.createInstance(), family.id());
                             // where the ship's box starts in the shipyard: its light is read there
-                            d.instance.cornerX = mins[i * 3];
-                            d.instance.cornerY = mins[i * 3 + 1];
-                            d.instance.cornerZ = mins[i * 3 + 2];
+                            for (ShipInstance instance : new ShipInstance[]{d.opaque, d.translucent}) {
+                                if (instance == null) continue;
+                                instance.cornerX = mins[i * 3];
+                                instance.cornerY = mins[i * 3 + 1];
+                                instance.cornerZ = mins[i * 3 + 2];
+                            }
                             drawn.put(id, d);
                         }
                         // every frame, not only when the instance is made: a visual Flywheel replaced (its render origin
@@ -260,11 +295,7 @@ final class FlywheelShips implements InstancedShips.Renderer {
                         pose.m30(pose.m30() - origin.getX());
                         pose.m31(pose.m31() - origin.getY());
                         pose.m32(pose.m32() - origin.getZ());
-                        d.instance.pose.set(pose);
-                        d.instance.grass = tints[i * 3];
-                        d.instance.foliage = tints[i * 3 + 1];
-                        d.instance.water = tints[i * 3 + 2];
-                        d.instance.setChanged();
+                        d.place(pose, tints[i * 3], tints[i * 3 + 1], tints[i * 3 + 2]);
                         seen.add(id);
                     }
                 }
@@ -273,7 +304,7 @@ final class FlywheelShips implements InstancedShips.Renderer {
                     while (it.hasNext()) {
                         Long2ObjectMap.Entry<Drawn> e = it.next();
                         if (seen.contains(e.getLongKey())) continue;
-                        e.getValue().instance.delete();
+                        e.getValue().delete();
                         InstancedShips.hidden(e.getLongKey(), false);
                         it.remove();
                     }
@@ -285,7 +316,7 @@ final class FlywheelShips implements InstancedShips.Renderer {
         }
 
         private void clear() {
-            for (Drawn d : drawn.values()) d.instance.delete();
+            for (Drawn d : drawn.values()) d.delete();
             drawn.clear();
             // a newer visual may be drawing already (Flywheel made it before deleting this one): its ships stay hidden
             FamiliesVisual current = visual;

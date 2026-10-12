@@ -28,6 +28,12 @@ import java.util.List;
  * The clouds' base colour is then the background weather's (the camera's cells would darken every cloud alike),
  * as soon as a pass has been shaded. Not under a shader pack: Oculus draws its clouds with the pack's program.
  *
+ * <p>Clouds in weather fog ({@code render.cloudsInWeatherFog}, 0.1.37): the same shaders also fade the clouds into
+ * the fog a weather pulled in this frame ({@link #weatherFog}, from the terrain fog), by their real distance from the
+ * camera, to {@value #CLOUD_FOG_REACH} times that fog's reach, by how far the weather pulled it in. The cloud
+ * renderers set their own fog for the clouds (Embeddium's and Backported Clouds' reach far past the view, vanilla's
+ * is flat), so in heavy fog the clouds overhead showed as plainly as in clear weather.
+ *
  * <p>Render thread only.
  *
  * @since 0.1.36
@@ -39,15 +45,21 @@ public final class CloudShading {
     private static final double MAX_RANGE = 4096.0;
     /** The shade is gone at this share of the radius (a little past the cell's edge). */
     private static final float OUTER = 1.12F;
+    /** Clouds are gone in weather fog at this many times the fog's reach (the terrain fog's end). */
+    static final float CLOUD_FOG_REACH = 1.5F;
 
     private static @Nullable ShaderInstance vanilla, sodium;
     private static final float[] CELLS = new float[MAX_CELLS * 4];
     private static final float[] SHADES = new float[MAX_CELLS * 4];
     private static final Matrix4f INVERSE_VIEW = new Matrix4f();
     private static int cellCount;
-    private static boolean inPass, usable;
+    private static boolean inPass, usable, shadesCells;
     private static long pass, shadedPass = Long.MIN_VALUE;
     private static int shadedTotal, lastCellCount;
+    /** The weather fog of the next cloud pass (near, far, how far the weather pulled it in, 0 to 1), and this pass's uniform. */
+    private static float fogNear, fogFar, fogAmount;
+    private static long fogForPass = Long.MIN_VALUE;
+    private static final float[] CLOUD_FOG = new float[3];
 
     private CloudShading() {}
 
@@ -70,15 +82,29 @@ public final class CloudShading {
         pass++;
         inPass = true;
         usable = false;
+        shadesCells = false;
         cellCount = 0;
-        if (!CamafyClientConfig.stormClouds() || ShaderPacks.inUse()) return;
+        boolean storms = CamafyClientConfig.stormClouds();
+        boolean fog = fogForPass == pass && CamafyClientConfig.cloudsInWeatherFog();
+        CLOUD_FOG[0] = fog ? fogNear : 0.0F;
+        CLOUD_FOG[1] = fog ? fogFar * CLOUD_FOG_REACH : 0.0F;
+        CLOUD_FOG[2] = fog ? fogAmount : 0.0F;
+        if ((!storms && !fog) || ShaderPacks.inUse()) return;
         ClientWeatherState state = ClientWeatherHooks.state();
         if (state == null) return;
         try {
             poseStack.last().pose().invert(INVERSE_VIEW);
             Vec3 cam = camera.getPosition();
-            gather(state, cam.x, cam.z, partialTick);
+            if (storms) {
+                gather(state, cam.x, cam.z, partialTick);
+            } else {
+                for (int i = 0; i < MAX_CELLS; i++) {
+                    put(CELLS, i, 0.0F, 0.0F, 0.0F, 1.0F);
+                    put(SHADES, i, 1.0F, 1.0F, 1.0F, 0.0F);
+                }
+            }
             lastCellCount = cellCount;
+            shadesCells = storms;
             usable = true;
         } catch (RuntimeException e) {
             LogOnce.error(Camafy.LOGGER, "storm-clouds", "Storm clouds failed; clouds take one colour this pass, only this is logged once", e);
@@ -89,6 +115,27 @@ public final class CloudShading {
     public static void end() {
         inPass = false;
         usable = false;
+        shadesCells = false;
+    }
+
+    /**
+     * {@code ClientWeatherHooks}: the weathers pulled this frame's terrain fog in from {@code before} to {@code far}
+     * (starting at {@code near}); the next cloud pass fades its clouds into it ({@code render.cloudsInWeatherFog}),
+     * fully once the weather has pulled the fog in to half its reach or less.
+     *
+     * @since 0.1.37
+     */
+    static void weatherFog(float near, float far, float before) {
+        if (!(far < before - 0.5F) || !(before > 0.0F)) return;
+        fogNear = Math.max(0.0F, near);
+        fogFar = Math.max(fogNear + 1.0F, far);
+        fogAmount = Math.min(1.0F, Math.max(0.0F, (1.0F - far / before) * 2.0F));
+        fogForPass = pass + 1;
+    }
+
+    /** The last cloud pass's weather fog, for the harness: start, end (blocks), amount. */
+    public static String describeFog() {
+        return String.format(java.util.Locale.ROOT, "%.1f-%.1f x%.2f", CLOUD_FOG[0], CLOUD_FOG[1], CLOUD_FOG[2]);
     }
 
     /**
@@ -96,7 +143,7 @@ public final class CloudShading {
      * this pass or the last (a cloud renderer that never asks for a shader Camafy swaps keeps the camera's colour).
      */
     static boolean colorsPerCell() {
-        return inPass && usable && shadedPass >= pass - 1 && Minecraft.getInstance().isSameThread();
+        return inPass && usable && shadesCells && shadedPass >= pass - 1 && Minecraft.getInstance().isSameThread();
     }
 
     /** The cells shaded in the last cloud pass (the harness reads it). */
@@ -176,6 +223,7 @@ public final class CloudShading {
     private static ShaderInstance swap(ShaderInstance original, @Nullable ShaderInstance storm) {
         if (!inPass || !usable || storm == null || !Minecraft.getInstance().isSameThread()) return original;
         storm.safeGetUniform("CamafyInvView").set(INVERSE_VIEW);
+        storm.safeGetUniform("CamafyCloudFog").set(CLOUD_FOG[0], CLOUD_FOG[1], CLOUD_FOG[2], 0.0F);
         for (int i = 0; i < MAX_CELLS; i++) {
             storm.safeGetUniform("CamafyStormCell" + i).set(CELLS[i * 4], CELLS[i * 4 + 1], CELLS[i * 4 + 2], CELLS[i * 4 + 3]);
             storm.safeGetUniform("CamafyStormShade" + i).set(SHADES[i * 4], SHADES[i * 4 + 1], SHADES[i * 4 + 2], SHADES[i * 4 + 3]);

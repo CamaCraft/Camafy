@@ -5,6 +5,8 @@ import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
+import java.util.List;
+
 /**
  * Camafy's own settings, in {@code config/camafy-common.toml} (the weight model has its own
  * {@code camafy-weight.toml}): Valkyrien Skies, since 0.1.21 Thirst Was Taken and since 0.1.22 liquids. COMMON rather
@@ -43,6 +45,9 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.DoubleValue CURRENT_DRAG;
     private static final ForgeConfigSpec.DoubleValue CURRENT_SPEED;
     private static final ForgeConfigSpec.BooleanValue VMOD_PASTES_ALL_LET_GO;
+    private static final ForgeConfigSpec.BooleanValue SHIP_CHUNKS_STAY_IN_THEIR_DIMENSION;
+    private static final ForgeConfigSpec.BooleanValue RESENT_SHIPS_REPLACE_LOADED_ONES;
+    private static final ForgeConfigSpec.BooleanValue SHIPS_IGNORE_SPECTATORS;
     private static final ForgeConfigSpec.BooleanValue LIQUID_COATINGS;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING_WITHOUT_THIRST;
@@ -55,6 +60,8 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_ENERGY;
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_TORQUE;
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_COAST_SECONDS;
+    private static final ForgeConfigSpec.BooleanValue AIRLESS_PLACES;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> AIRLESS_DIMENSIONS;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -199,6 +206,25 @@ public final class CamafyConfig {
                         "ticks made it forget the first, whose ships stayed static until the physgun grabbed them. On: every",
                         "pasted ship is let go. Off: VMod's own behaviour.")
                 .define("vmodPastesAllLetGo", true);
+        SHIP_CHUNKS_STAY_IN_THEIR_DIMENSION = b.comment(
+                        "Valkyrien Skies 2.4.11 sends a ship's chunks to the players watching that ship, but looks them up by the",
+                        "chunk's position alone: when a ship moves to another dimension (VS Genesis carrying it to space) the new",
+                        "dimension's chunks went to players still in the old one, whose client read them into the wrong world (an",
+                        "\"Error executing task on Client\" or another world's blocks). On: a dimension's chunks only ever go to",
+                        "players in that dimension. Off: Valkyrien Skies' own behaviour.")
+                .define("shipChunksStayInTheirDimension", true);
+        RESENT_SHIPS_REPLACE_LOADED_ONES = b.comment(
+                        "Client side: when Valkyrien Skies 2.4.11's server sends a ship the client already has (a ship that just",
+                        "changed dimension with the player on it), its client threw \"Received ship create packet for already",
+                        "loaded ship\" and kept the old copy in the old dimension: the player was left at the ship's shipyard",
+                        "position behind VS Genesis' transition screen. On: the new copy replaces the old one. Off: Valkyrien",
+                        "Skies' own behaviour.")
+                .define("resentShipsReplaceLoadedOnes", true);
+        SHIPS_IGNORE_SPECTATORS = b.comment(
+                        "Ships never carry or turn a player in spectator mode. Valkyrien Skies 2.4.11 counted a spectator over or",
+                        "beside a ship as standing on it and dragged it along (and turned it with the ship).",
+                        "Off: Valkyrien Skies' own behaviour.")
+                .define("shipsIgnoreSpectators", true);
         b.pop();
         b.comment("Thirst Was Taken").push("thirst");
         HAND_DRINKING = b.comment(
@@ -270,20 +296,35 @@ public final class CamafyConfig {
                         "it spins, it gives its surplus back. Off: Create's own flywheel, which only looks like it keeps spinning.")
                 .define("flywheelsStoreEnergy", true);
         CREATE_FLYWHEEL_ENERGY = b.comment(
-                        "The energy a flywheel stores at Create's top speed, 256 RPM, in stress-unit seconds: at the default it",
-                        "keeps a 1024 SU load (4 SU per RPM, e.g. a mixer) running about a minute, a press (8 SU per RPM) half as",
-                        "long. Energy grows with the square of the spin.")
-                .defineInRange("flywheelEnergy", 32768.0, 1.0, 1.0E9);
+                        "The energy a flywheel stores at Create's top speed, 256 RPM, in stress-unit seconds (energy grows with the",
+                        "square of the spin). The machines on a coasting flywheel's network draw it down by their stress, so this sets",
+                        "how fast a load stops it: at the default, from 128 RPM, a fan (2 SU per RPM) about 13 s, a drill or mixer",
+                        "(4) about 7 s, a press (8) about 4 s, four presses about 1 s, against a minute with nothing on it. Replaces",
+                        "0.1.36's flywheelEnergy (32768, four times as much: loads hardly shortened the coast).")
+                .defineInRange("flywheelStoredEnergy", 8192.0, 1.0, 1.0E9);
         CREATE_FLYWHEEL_TORQUE = b.comment(
                         "The most a flywheel takes from or gives to its shaft, in SU per RPM (as Create counts a machine's stress",
-                        "impact): how hard a network may spin it up (it takes about 4 s from rest to 256 RPM at the defaults, if",
-                        "the network can spare it), what it gives back when driven slower than it spins, and its capacity while it",
-                        "drives its network itself (heavier networks overstress).")
+                        "impact): how hard a network may spin it up (about 1 s from rest to 256 RPM at the defaults, if the network",
+                        "can spare it), what it gives back when driven slower than it spins, and its capacity while it drives its",
+                        "network itself. A heavier network overstresses: its machines stop and the wheel runs down against them at",
+                        "this torque (well under a second from 128 RPM at the defaults).")
                 .defineInRange("flywheelTorque", 64.0, 1.0, 1.0E6);
         CREATE_FLYWHEEL_COAST_SECONDS = b.comment(
                         "How long a free flywheel (nothing on its network but shafts) coasts from 256 RPM to a stop, in seconds: its",
-                        "bearing's friction. Machines on its network make it stop sooner.")
+                        "bearing's friction. Machines on its network make it stop sooner, the more stress the sooner.")
                 .defineInRange("flywheelCoastSeconds", 120.0, 1.0, 100000.0);
+        b.pop();
+        b.comment("Air (compat.space.Air)").push("air");
+        AIRLESS_PLACES = b.comment(
+                        "Camafy tells mods where there is no air of its own: VS Genesis's space (the Great Unknown, subspace), Ad",
+                        "Astra's orbits and the dimensions listed below. Full Stop's sonic booms and shock cones don't form there.",
+                        "A pocket of air an oxygen distributor keeps on a ship or base is breathable but doesn't make the place",
+                        "airy (a ship flying through space moves through vacuum). Off: there is air everywhere.")
+                .define("airlessPlaces", true);
+        AIRLESS_DIMENSIONS = b.comment(
+                        "More dimensions without air of their own, by id (Genesis's space and Ad Astra's orbits are found by themselves).")
+                .defineListAllowEmpty("airlessDimensions", List.of("ad_astra:moon", "ad_astra:mercury"),
+                        o -> o instanceof String s && !s.isBlank());
         b.pop();
         SPEC = b.build();
     }
@@ -343,9 +384,9 @@ public final class CamafyConfig {
         return ConfigUtil.getOr(CREATE_FLYWHEELS_STORE_ENERGY, true);
     }
 
-    /** {@code create.flywheelEnergy} (SU seconds at 256 RPM, default 32768). @since 0.1.36 */
+    /** {@code create.flywheelStoredEnergy} (SU seconds at 256 RPM, default 8192; 0.1.36's {@code flywheelEnergy}). @since 0.1.37 */
     public static double createFlywheelEnergy() {
-        return ConfigUtil.getOr(CREATE_FLYWHEEL_ENERGY, 32768.0);
+        return ConfigUtil.getOr(CREATE_FLYWHEEL_ENERGY, 8192.0);
     }
 
     /** {@code create.flywheelTorque} (SU per RPM, default 64). @since 0.1.36 */
@@ -433,6 +474,21 @@ public final class CamafyConfig {
         return ConfigUtil.getOr(VMOD_PASTES_ALL_LET_GO, true);
     }
 
+    /** {@code valkyrienSkies.shipChunksStayInTheirDimension} (default true). @since 0.1.37 */
+    public static boolean shipChunksStayInTheirDimension() {
+        return ConfigUtil.getOr(SHIP_CHUNKS_STAY_IN_THEIR_DIMENSION, true);
+    }
+
+    /** {@code valkyrienSkies.resentShipsReplaceLoadedOnes} (default true). @since 0.1.37 */
+    public static boolean resentShipsReplaceLoadedOnes() {
+        return ConfigUtil.getOr(RESENT_SHIPS_REPLACE_LOADED_ONES, true);
+    }
+
+    /** {@code valkyrienSkies.shipsIgnoreSpectators} (default true). @since 0.1.37 */
+    public static boolean shipsIgnoreSpectators() {
+        return ConfigUtil.getOr(SHIPS_IGNORE_SPECTATORS, true);
+    }
+
     /** {@code valkyrienSkies.shipsCatchFire} (default true). @since 0.1.28 */
     public static boolean shipsCatchFire() {
         return ConfigUtil.getOr(SHIPS_CATCH_FIRE, true);
@@ -472,4 +528,16 @@ public final class CamafyConfig {
     public static boolean adAstraShipGravity() {
         return ConfigUtil.getOr(AD_ASTRA_SHIP_GRAVITY, true);
     }
+
+    /** {@code air.airlessPlaces} (default true). @since 0.1.37 */
+    public static boolean airlessPlaces() {
+        return ConfigUtil.getOr(AIRLESS_PLACES, true);
+    }
+
+    /** {@code air.airlessDimensions}; the same list object until the config changes. @since 0.1.37 */
+    public static List<? extends String> airlessDimensions() {
+        return SPEC.isLoaded() ? AIRLESS_DIMENSIONS.get() : DEFAULT_AIRLESS_DIMENSIONS;
+    }
+
+    private static final List<String> DEFAULT_AIRLESS_DIMENSIONS = List.of("ad_astra:moon", "ad_astra:mercury");
 }

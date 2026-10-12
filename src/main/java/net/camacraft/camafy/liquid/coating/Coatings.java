@@ -258,7 +258,11 @@ public final class Coatings {
         LiquidProperties.Coat coat = s.liquid.coat();
         s.ticks--;
         boolean burning = e.isOnFire();
-        if (coat.burns() && !e.fireImmune()) {
+        // a player fire can't hurt (creative) is never set alight by its coat, as a burning ship doesn't
+        // (ShipFire.burnEntities); vanilla caps its fire at one tick anyway, and here that tick runs out within the same
+        // tick (this runs before the player's fire countdown), so it only keeps the coat from burning off for nothing
+        boolean fireCantHurt = e instanceof net.minecraft.world.entity.player.Player player && player.getAbilities().invulnerable;
+        if (coat.burns() && !e.fireImmune() && !fireCantHurt) {
             int seconds = 4 + coat.flammability() / 5;
             if (burning) {
                 if (!s.wasBurning && e.getRemainingFireTicks() < seconds * 20) e.setRemainingFireTicks(seconds * 20);

@@ -22,6 +22,7 @@ eclipse
 run
 run-data
 run-game-test
+run-game-test-*
 
 # Files from Forge MDK
 forge*changelog.txt

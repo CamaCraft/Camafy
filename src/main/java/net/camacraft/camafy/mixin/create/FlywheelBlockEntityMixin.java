@@ -199,8 +199,10 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
                 impact = (float) -torque;
                 w = CreateFlywheels.approach(w, wn, (torque + friction) / inertia * dt);
             } else if (Math.abs(w - wn) > 0.05) {
-                // slower, or the other way round: the network takes it up to speed as hard as it can spare
-                double take = Math.max(0.0, Math.min(torque, camafy$spareTorque(wn)));
+                // slower, or the other way round: the network takes it up to speed as hard as it can spare, its bearing's
+                // friction included (taking all the spare and the friction on top overstressed a weak source, a hand crank
+                // or a water wheel, every other tick, so it never spun the wheel up)
+                double take = Math.max(0.0, Math.min(torque, camafy$spareTorque(wn) - friction));
                 impact = (float) (take + friction);
                 w = CreateFlywheels.approach(w, wn, take / inertia * dt);
             } else {
@@ -209,8 +211,10 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
                 impact = (float) friction;
             }
         } else if (Math.abs(w) >= CreateFlywheels.MIN_RPM) {
-            // nothing else drives it: it drives its network, every machine on it drawing on its spin
-            double load = camafy$driving != 0.0f && !isOverStressed() ? camafy$loadTorque() : 0.0;
+            // nothing else drives it: it drives its network, every machine on it drawing on its spin (the energy goes as
+            // fast as their stress uses it); a network heavier than it can drive overstresses, Create stops its machines,
+            // and the wheel runs down against them at its full torque (it used to coast on as if nothing were on it)
+            double load = camafy$driving == 0.0f ? 0.0 : isOverStressed() ? torque : camafy$loadTorque();
             w = CreateFlywheels.approach(w, 0.0, (Math.max(0.0, load) + friction) / inertia * dt);
             float wanted = CreateFlywheels.quantize(w);
             if (Math.abs(w) < CreateFlywheels.MIN_RPM) {

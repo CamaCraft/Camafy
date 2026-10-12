@@ -678,6 +678,10 @@ public final class ShipFire {
                 touched = ox * ox + oy * oy + oz * oz <= reach * reach;
             }
             if (!touched) continue;
+            // a player fire can't hurt (creative): vanilla keeps its fire at one tick, so it ran out between two of these
+            // looks and the player was set alight again every EVERY ticks, and Lively Lighting's flame sound and
+            // particles played each time (the owner, 2026-10-12); nothing burns it, as nothing hurts it
+            if (e instanceof net.minecraft.world.entity.player.Player player && player.getAbilities().invulnerable) continue;
             if (!e.fireImmune()) {
                 e.setRemainingFireTicks(e.getRemainingFireTicks() + 1);
                 if (e.getRemainingFireTicks() < 8 * 20) e.setSecondsOnFire(8);

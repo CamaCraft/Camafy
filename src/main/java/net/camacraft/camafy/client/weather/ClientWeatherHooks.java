@@ -14,6 +14,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -432,6 +433,8 @@ public final class ClientWeatherHooks {
         if (near != event.getNearPlaneDistance() || far != event.getFarPlaneDistance() || shape != event.getFogShape()) {
             // Forge applies RenderFog's changes only when the event is cancelled.
             event.setCanceled(true);
+            // the clouds fade into the fog the weather pulled in (render.cloudsInWeatherFog)
+            if (event.getMode() == FogRenderer.FogMode.FOG_TERRAIN) CloudShading.weatherFog(event.getNearPlaneDistance(), event.getFarPlaneDistance(), far);
         }
     }
 

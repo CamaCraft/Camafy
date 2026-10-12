@@ -24,7 +24,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * ship's or of the terrain's surface (a fluid's surface counts: VS's fluid drag is a contact too) at one of the
  * last two server ticks ({@link ContactProximity}). A ship in free flight is never judged, whatever its speed,
  * acceleration or spin: ships driven by thrusters (Zero Point) legitimately go very fast and accelerate hard. Nor
- * is the step after a teleport.
+ * is the step after a teleport, nor a ship Valkyrien Skies holds with a joint (a Clockwork bearing's rotor, a hinge,
+ * a rope, glue): a joint's drive turns and pulls its ship with work VS queues as no force, so its gains can't be told
+ * from a contact's. Judging them, the governor took a rotor driven at 256 RPM on a bearing on the ground back to
+ * 25 rad/s every step while the bearing drove it back to 26.8, forever (dropping every other force queued for it each
+ * step, and logging once a second: the owner's ship 53, 2026-10-11); since 0.1.37 they aren't judged.
  *
  * <p><b>Every force is credited, not judged.</b> Whatever was applied to the ship as a force in the step, by any
  * mod (VMod's physgun, thrusters, a test rig, Camafy's {@code ShipForces} and so Full Stop's responses) or by VS
@@ -72,6 +76,8 @@ final class ContactGovernor {
     private static final double OVERSHOOT_SLACK = 0.5;
     /** -Dcamafy.debug.governor=true: every judged step of a ship corrected in its last 30 steps is logged. */
     private static final boolean DEBUG = Boolean.getBoolean("camafy.debug.governor");
+    /** -Dcamafy.governorJudgesJointedShips=true: ships held by joints are judged too (before 0.1.37). */
+    static final boolean JUDGE_JOINTED_SHIPS = Boolean.getBoolean("camafy.governorJudgesJointedShips");
     /** Ships VS reported a collision for since their last step. */
     private static final Set<Long> TOUCHED = ConcurrentHashMap.newKeySet();
 
@@ -116,7 +122,8 @@ final class ContactGovernor {
             Vector3d rawV = new Vector3d(ship.getVelocity());
             Vector3d nextV = new Vector3d(rawV);
             Vector3d nextW = new Vector3d(ship.getAngularVelocity());
-            if ((reported || inReach) && q.governorPrimed && applied != null && active() && !teleported(q, pos, rawV, dt)) {
+            if ((reported || inReach) && !q.jointed && q.governorPrimed && applied != null && active()
+                    && !teleported(q, pos, rawV, dt)) {
                 q.pushLinear.set(applied[0], applied[1], applied[2]).mul(dt);
                 q.pushAngular.set(applied[3], applied[4], applied[5]).mul(dt);
                 judge(q, ship, dt, reported, inReach, nextV, nextW);

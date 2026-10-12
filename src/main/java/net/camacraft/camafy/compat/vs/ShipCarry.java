@@ -68,6 +68,8 @@ public final class ShipCarry {
 
     /** -Dcamafy.shipCarry=false turns the module off for a run (the harness's before/after). */
     private static volatile boolean forcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.shipCarry"));
+    /** -Dcamafy.spectatorsIgnoreShips=false: ships carry spectators again for a run. */
+    private static final boolean SPECTATORS_FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.spectatorsIgnoreShips"));
 
     /** A body VS let go of because it left the deck: its ship and the motion it was handed (world, blocks a tick). */
     public record Released(Entity entity, long shipId, Vec3 momentum) {}
@@ -106,6 +108,29 @@ public final class ShipCarry {
         return releasedOffDeck;
     }
 
+    /**
+     * Whether ships leave {@code entity} alone entirely ({@code valkyrienSkies.shipsIgnoreSpectators}): a player in
+     * spectator mode is never counted as standing on a ship, never carried and never turned with one (VS 2.4.11 counted a
+     * spectator over or beside a ship as standing on it and dragged it along). Both sides; its own switch, so it holds
+     * with {@code shipCarryFollowsTheDeck} off too.
+     *
+     * @since 0.1.37
+     */
+    public static boolean ignoresShips(Entity entity) {
+        return entity.isSpectator() && !SPECTATORS_FORCED_OFF && Ships.available() && CamafyConfig.shipsIgnoreSpectators();
+    }
+
+    /**
+     * Whether {@code entity} glides on an elytra: it stands on no ship and no ship carries it (VS counted a glider that
+     * touched a ship's slime deck or wall as standing on it, and its client then told the server the player was on the
+     * ground, which ends a glide).
+     *
+     * @since 0.1.37
+     */
+    public static boolean gliding(Entity entity) {
+        return entity instanceof net.minecraft.world.entity.LivingEntity living && living.isFallFlying();
+    }
+
     /** Whether these rules leave {@code entity} to VS and to the mods that steer it. */
     public static boolean leftAlone(Entity entity) {
         if (entity.isPassenger() || entity.isSpectator()) return true;
@@ -117,12 +142,15 @@ public final class ShipCarry {
     /**
      * Whether a block of {@code ship} holds {@code entity} up now: a point {@value #SUPPORT_DEPTH} blocks under its
      * feet (the middle of its box and four inset corners) lies in a ship block's collision shape (or within a little of
-     * its top), or the entity climbs, or stands in water held in the ship. Never for a player flying. The ship is taken
+     * its top), or the entity climbs, or stands in water held in the ship. Never for a player flying, nor for a body gliding
+     * on an elytra (one that bounces off a ship's slime or brushes a hull flies on: counted as standing, VS told the
+     * server it was on the ground and the glide ended; since 0.1.37). The ship is taken
      * as it stands this tick and as it stood last tick: a client's bodies stand where the last drag put them, with this
      * tick's pose, a server's with last tick's (its ships move on before its entities do).
      */
     public static boolean standsOn(Entity entity, @Nullable ShipRef ship) {
         if (entity instanceof Player p && p.getAbilities().flying) return false;
+        if (gliding(entity)) return false;
         if (ship == null) return false;
         if (entity instanceof net.minecraft.world.entity.LivingEntity living && living.onClimbable()) return true;
         Matrix4d now = ship.worldToShip(ShipRef.Pose.TICK);

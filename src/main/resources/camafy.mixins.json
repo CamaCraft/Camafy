@@ -21,9 +21,12 @@
     "vs.ChunkMapShipyardGenMixin",
     "vs.EntityShipCollisionUtilsHoldMixin",
     "vs.EntityShipStandMixin",
+    "vs.EntityShipStandWallMixin",
     "vs.EntityDraggerCarryMixin",
     "vs.FireBlockShipSpreadMixin",
     "vs.JukeboxBlockEntityShipMixin",
+    "vs.ChunkMapShipWatchersMixin",
+    "vs.ShipCreatePacketReplaceMixin",
     "vmod.VModUnfreezeMergeMixin",
     "redstone.LevelShipRedstoneMixin",
     "liquid.LevelChunkFluidLogMixin",
@@ -42,6 +45,7 @@
     "create.GeneratingKineticBlockEntityFlywheelMixin"
   ],
   "client": [
+    "vmod.VModSchematicPreviewAtlasMixin",
     "client.ClientLevelShipShadowMixin",
     "client.ClientLevelWeatherMixin",
     "client.EntityRenderDispatcherMixin",
@@ -62,6 +66,7 @@
     "client.embeddium.EmbeddiumMeshingFluidLogMixin",
     "client.embeddium.EmbeddiumFluidRendererFluidLogMixin",
     "client.embeddium.EmbeddiumStormCloudsMixin",
+    "vs.ClockworkDebugDepthMixin",
     "client.flywheel.FlywheelLightDataCollectorMixin",
     "client.flywheel.FlywheelLightStorageMixin",
     "client.vs.ClientChunkCacheShipChunksMixin",

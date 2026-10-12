@@ -9,6 +9,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import it.unimi.dsi.fastutil.longs.Long2IntMap;
+import it.unimi.dsi.fastutil.longs.Long2LongMap;
+import it.unimi.dsi.fastutil.longs.Long2LongMaps;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.lighting.LayerLightEventListener;
@@ -60,6 +62,16 @@ public final class FlywheelLightSections {
      */
     public static boolean collectSolid(LevelAccessor accessor, long ptr, long section) {
         if (!(accessor instanceof ClientLevel level) || level.isDebug() || !CamafyClientConfig.flywheelFastLightSections()) return false;
+        writeSolid(level, ptr, section, -1, -1, -1, 16, 16, 16);
+        return true;
+    }
+
+    /**
+     * The solid bits of the cells {@code x0..x1, y0..y1, z0..z1} of a section's 18x18x18 box (box coordinates, -1 to
+     * 16), written at {@code ptr} as Flywheel's {@code collectSolidData} writes the whole box; the other bits stay as they
+     * are (zero: Flywheel clears a section before collecting it).
+     */
+    private static void writeSolid(ClientLevel level, long ptr, long section, int x0, int y0, int z0, int x1, int y1, int z1) {
         long[] bits = BITS.get();
         Arrays.fill(bits, 0L);
         int sectionX = SectionPos.x(section);
@@ -76,17 +88,17 @@ public final class FlywheelLightSections {
         }
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int last = -1;
-        for (int y = -1; y < 17; y++) {
+        for (int y = y0; y <= y1; y++) {
             int worldY = yMin + y;
             if (level.isOutsideBuildHeight(worldY)) continue;
             int sectionIndex = level.getSectionIndex(worldY);
             int rowBase = (y + 1) * BOX * BOX;
-            for (int z = -1; z < 17; z++) {
+            for (int z = z0; z <= z1; z++) {
                 int worldZ = zMin + z;
                 int columnRow = (z < 0 ? 0 : z > 15 ? 2 : 1) * 3;
                 LevelChunkSection previous = null;
                 boolean previousEmpty = true;
-                for (int x = -1; x < 17; x++) {
+                for (int x = x0; x <= x1; x++) {
                     LevelChunk chunk = columns[columnRow + (x < 0 ? 0 : x > 15 ? 2 : 1)];
                     if (chunk == null) continue;
                     LevelChunkSection[] sections = chunk.getSections();
@@ -111,7 +123,6 @@ public final class FlywheelLightSections {
         for (int word = 0; word <= last; word++) {
             MemoryUtil.memPutLong(ptr + word * 8L, bits[word]);
         }
-        return true;
     }
 
     /** Where a section's light bytes start in Flywheel's section layout: after the solid bits, ceil(5832 / 32) ints. */
@@ -140,6 +151,8 @@ public final class FlywheelLightSections {
                                             LongSet updatedSections, long section) {
         if (!(accessor instanceof ClientLevel level) || !CamafyClientConfig.flywheelFastLightSections() || arenaFailed) return false;
         if (updatedSections.contains(section)) return false;
+        // a section only instanced ships read is collected whole, which for it is only their cells (collectShipCells)
+        if (partialBoxes.containsKey(section)) return false;
         int index = section2ArenaIndex.get(section);
         if (index < 0 || !section2ArenaIndex.containsKey(section)) return false;
         boolean anyUpdated = false;
@@ -183,6 +196,69 @@ public final class FlywheelLightSections {
             }
         }
         changed.set(index);
+        return true;
+    }
+
+    // ---- 0.1.37: shipyard sections only Camafy's instanced ships read ------------------------------------------------
+
+    /**
+     * Per light section that only Camafy's instanced ships read (their shipyard sections, {@code InstancedShips}), the
+     * part of its 18x18x18 box their light shader reads: the cells round the ships' blocks. Replaced whole; empty when
+     * {@code valkyrienSkies.instancedShipsOwnLightOnly} is off or nothing is instanced.
+     */
+    private static volatile Long2LongMap partialBoxes = Long2LongMaps.EMPTY_MAP;
+
+    /** The sections only instanced ships read and the cells of each they read (boxes packed by {@link #packBox}). */
+    public static void partialBoxes(Long2LongMap boxes) {
+        partialBoxes = boxes;
+    }
+
+    /** A box of cells in a section's 18x18x18 box, each bound -1 to 16, five bits each. */
+    public static long packBox(int x0, int y0, int z0, int x1, int y1, int z1) {
+        return (long) (x0 + 1) | (long) (y0 + 1) << 5 | (long) (z0 + 1) << 10 | (long) (x1 + 1) << 15 | (long) (y1 + 1) << 20 | (long) (z1 + 1) << 25;
+    }
+
+    /** The box round two packed boxes. */
+    public static long unionBox(long a, long b) {
+        long out = 0L;
+        for (int i = 0; i < 6; i++) {
+            long va = a >>> (i * 5) & 31, vb = b >>> (i * 5) & 31;
+            out |= (i < 3 ? Math.min(va, vb) : Math.max(va, vb)) << (i * 5);
+        }
+        return out;
+    }
+
+    private static int bound(long box, int i) {
+        return (int) (box >>> (i * 5) & 31) - 1;
+    }
+
+    /**
+     * Flywheel's {@code LightDataCollector.collectSection} for a section only instanced ships read: the solid bits and
+     * the block and sky light of just the cells they read, from the light engine as Flywheel's slow collector reads them
+     * (with Starlight it reads every block through the light engine, which looks the chunk up each time: 2.5 ms for a
+     * shipyard section, the whole of the owner's lag walking a held light past instanced ships). The rest of the
+     * section's box stays zero; nothing reads it. Returns false to leave the section to Flywheel.
+     */
+    public static boolean collectShipCells(LevelAccessor accessor, LayerLightEventListener skyLight, LayerLightEventListener blockLight, long ptr, long section) {
+        Long2LongMap boxes = partialBoxes;
+        if (boxes.isEmpty() || !(accessor instanceof ClientLevel level)) return false;
+        long box = boxes.getOrDefault(section, -1L);
+        if (box == -1L) return false;
+        int x0 = bound(box, 0), y0 = bound(box, 1), z0 = bound(box, 2), x1 = bound(box, 3), y1 = bound(box, 4), z1 = bound(box, 5);
+        writeSolid(level, ptr, section, x0, y0, z0, x1, y1, z1);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        int xMin = SectionPos.sectionToBlockCoord(SectionPos.x(section));
+        int yMin = SectionPos.sectionToBlockCoord(SectionPos.y(section));
+        int zMin = SectionPos.sectionToBlockCoord(SectionPos.z(section));
+        for (int y = y0; y <= y1; y++) {
+            for (int z = z0; z <= z1; z++) {
+                for (int x = x0; x <= x1; x++) {
+                    pos.set(xMin + x, yMin + y, zMin + z);
+                    int packed = blockLight.getLightValue(pos) & 15 | (skyLight.getLightValue(pos) & 15) << 4;
+                    MemoryUtil.memPutByte(ptr + SOLID_SIZE_BYTES + (x + 1) + (z + 1) * BOX + (y + 1) * BOX * BOX, (byte) packed);
+                }
+            }
+        }
         return true;
     }
 

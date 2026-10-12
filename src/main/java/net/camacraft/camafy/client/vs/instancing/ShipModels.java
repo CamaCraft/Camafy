@@ -116,7 +116,33 @@ final class ShipModels {
     private ShipModels() {
     }
 
-    static Model bake(ShipContent content, ClientLevel level, int refX, int refY, int refZ) {
+    /**
+     * A family's models: its solid and cut-out meshes, and its translucent ones (null when it has none), each drawn from
+     * an instancer of its own. Flywheel draws by bias, then by a mesh's place in its model, then by material: the
+     * translucent model's instancer has the higher bias so every family's translucent faces come after every family's
+     * solid ones, as a chunk's translucent layer comes after its solid layers. In one model the translucent meshes could
+     * come first (meshes are in the order their materials first appear in the box) and, writing depth like a chunk's
+     * translucent layer, hide what is behind them: a beacon or a lantern in a box of stained glass was not drawn.
+     */
+    record Baked(@Nullable Model opaque, @Nullable Model translucent) {
+    }
+
+    /** The models' meshes in draw order: each mesh's material transparency and vertex count (debug). */
+    static String describe(Baked baked) {
+        StringBuilder out = new StringBuilder();
+        for (Model model : new Model[]{baked.opaque(), baked.translucent()}) {
+            out.append(out.length() == 0 ? "solid [" : " | translucent [");
+            if (model != null) {
+                for (Model.ConfiguredMesh mesh : model.meshes()) {
+                    out.append(' ').append(mesh.material().transparency()).append('x').append(mesh.mesh().vertexCount());
+                }
+            }
+            out.append(" ]");
+        }
+        return out.toString();
+    }
+
+    static Baked bake(ShipContent content, ClientLevel level, int refX, int refY, int refZ) {
         byte[] light = ownLight(content);
         ShipLevel virtual = ShipLevel.of(content, level, refX, refY, refZ, light);
         Emitter emitter = new Emitter(virtual);
@@ -300,20 +326,22 @@ final class ShipModels {
             if (buffer != null) buffer.putBulkData(pose, quad, brightness, rgb[0], rgb[1], rgb[2], alpha, lights, overlay, readExistingColor);
         }
 
-        /** The meshes, one per buffer that got anything. */
-        SimpleModel end() {
-            List<Model.ConfiguredMesh> meshes = new ArrayList<>();
+        /** The meshes, one per buffer that got anything: the translucent ones in a model of their own (see {@link Baked}). */
+        Baked end() {
+            List<Model.ConfiguredMesh> opaque = new ArrayList<>();
+            List<Model.ConfiguredMesh> translucent = new ArrayList<>();
             for (Map.Entry<Material, BufferBuilder> e : buffers.entrySet()) {
                 BufferBuilder.RenderedBuffer rendered = e.getValue().endOrDiscardIfEmpty();
                 if (rendered == null) continue;
                 try {
-                    meshes.add(new Model.ConfiguredMesh(e.getKey(), mesh(rendered, "camafy instanced ship, " + e.getKey())));
+                    Model.ConfiguredMesh mesh = new Model.ConfiguredMesh(e.getKey(), mesh(rendered, "camafy instanced ship, " + e.getKey()));
+                    (e.getKey().transparency() == Transparency.OPAQUE ? opaque : translucent).add(mesh);
                 } finally {
                     rendered.release();
                 }
             }
             buffers.clear();
-            return new SimpleModel(meshes);
+            return new Baked(opaque.isEmpty() ? null : new SimpleModel(opaque), translucent.isEmpty() ? null : new SimpleModel(translucent));
         }
 
         /** Gives the buffers back to the pool (a buffer still building after a failure is ended and dropped first). */

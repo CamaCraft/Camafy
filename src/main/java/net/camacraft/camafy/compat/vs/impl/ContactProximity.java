@@ -100,11 +100,27 @@ final class ContactProximity {
                 }
                 queue.neighbours = near.isEmpty() ? NONE : near.toArray(NONE);
                 queue.hullRadius = hullRadius(ship);
+                queue.jointed = jointed(level, ship.getId());
                 if (reach) {
                     queue.reachLabel = label.toString();
                     queue.inReachUntilTick = tick + MARK_TICKS;
                 }
             }
+        }
+    }
+
+    /**
+     * Whether Valkyrien Skies holds the ship with any joint (to the ground or to another ship): a Clockwork bearing, a
+     * hinge, a rope, Camafy's glue. False when that can't be read.
+     */
+    private static boolean jointed(ServerLevel level, long id) {
+        if (ContactGovernor.JUDGE_JOINTED_SHIPS) return false;
+        try {
+            java.util.Set<Integer> joints = org.valkyrienskies.mod.common.ValkyrienSkiesMod
+                    .getOrCreateGTPA(VsTyped.dimensionId(level)).getJointsFromShip(id);
+            return joints != null && !joints.isEmpty();
+        } catch (Throwable t) {
+            return false;
         }
     }
 

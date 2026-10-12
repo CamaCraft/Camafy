@@ -2,6 +2,7 @@ package net.camacraft.camafy.mixin.vs;
 
 import net.camacraft.camafy.compat.vs.ShipCarry;
 import net.camacraft.camafy.compat.vs.impl.ShipCarryVs;
+import net.camacraft.camafy.compat.vs.impl.ShipStandJudge;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.phys.Vec3;
@@ -19,7 +20,7 @@ import org.valkyrienskies.mod.common.util.EntityDraggingInformation;
  * VS's own handlers at the same points. Applied only with VS 2.4.11 ({@code CamafyMixinPlugin}).
  */
 @Mixin(value = Entity.class, priority = 1100)
-public abstract class EntityShipStandMixin {
+public abstract class EntityShipStandMixin implements ShipStandJudge {
 
     @Unique
     private boolean camafy$watching;
@@ -53,13 +54,19 @@ public abstract class EntityShipStandMixin {
     @Unique
     private void camafy$note() {
         camafy$watching = false;
-        if (!ShipCarry.enabled()) return;
+        if (!ShipCarry.enabled() && !ShipCarry.ignoresShips((Entity) (Object) this)) return;
         EntityDraggingInformation info = ShipCarryVs.info((Entity) (Object) this);
         if (info == null) return;
         camafy$shipBefore = info.getLastShipStoodOn();
         camafy$ticksBefore = info.getTicksSinceStoodOnShip();
         camafy$impulseBefore = info.getShouldImpulseMovement();
         camafy$watching = true;
+    }
+
+    /** {@code EntityShipStandWallMixin}: where VS ends a move early, the move's own end is never reached. */
+    @Override
+    public void camafy$judgeStandNow() {
+        camafy$judge();
     }
 
     @Unique

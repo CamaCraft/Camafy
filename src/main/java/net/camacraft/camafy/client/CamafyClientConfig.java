@@ -29,11 +29,14 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue SEATED_SHADOWS_FROM_SEAT;
     private static final ForgeConfigSpec.BooleanValue FLYWHEEL_FAST_LIGHT_SECTIONS;
     private static final ForgeConfigSpec.BooleanValue STORM_CLOUDS;
+    private static final ForgeConfigSpec.BooleanValue CLOUDS_IN_WEATHER_FOG;
     private static final ForgeConfigSpec.BooleanValue SMOOTH_KINETIC_SPEED_CHANGES;
     private static final ForgeConfigSpec.BooleanValue FAST_SHIP_CHUNK_LOOKUPS;
     private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS;
     private static final ForgeConfigSpec.IntValue INSTANCED_SHIPS_MIN_FAMILY;
     private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS_BIOME_TINT;
+    private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS_OWN_LIGHT_ONLY;
+    private static final ForgeConfigSpec.BooleanValue VMOD_SCHEMATIC_PREVIEW_ATLAS;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -88,6 +91,12 @@ public final class CamafyClientConfig {
                         "Embeddium's clouds; not under a shader pack (the pack draws its own). Off: clouds take one colour,",
                         "the weather's at the camera, as vanilla's do.")
                 .define("stormClouds", true);
+        CLOUDS_IN_WEATHER_FOG = b.comment(
+                        "Clouds fade into the fog a weather pulls in (fog, smog, a sandstorm, a blizzard, rain fog...), by their real",
+                        "distance from you: in heavy fog the clouds overhead are gone, in a storm's downpour the sky is grey. Without it",
+                        "Embeddium's and Backported Clouds' clouds keep their own long fog and show through any weather fog. Only fog a",
+                        "weather made; vanilla's, Embeddium's and Backported Clouds' clouds; not under a shader pack.")
+                .define("cloudsInWeatherFog", true);
         SMOOTH_KINETIC_SPEED_CHANGES = b.comment(
                         "Create draws its shafts, gears and cogs at an angle that is the time since the client started times their",
                         "speed, so every speed change (a motor scrolled, a real flywheel slowing its network) turned all of them to",
@@ -123,8 +132,36 @@ public final class CamafyClientConfig {
                         "Skies draws it (a ship out of its family, drawn by Valkyrien Skies, always has those).",
                         "Applies at once, no restart.")
                 .define("instancedShipsBiomeTint", true);
+        INSTANCED_SHIPS_OWN_LIGHT_ONLY = b.comment(
+                        "Instanced ships: when light changes by them (a held light walked past), Flywheel collects the light",
+                        "of only the cells round each ship's blocks, the ones its drawing reads, not of every block of the",
+                        "16-block sections the ship touches. A ship with any entity in or by it in the shipyard (a Create",
+                        "contraption on its deck reads the same sections) keeps whole sections. Off: whole sections, as",
+                        "before (a torch walked among 32 instanced ships cost 700 ms a second of collecting with Starlight).",
+                        "Applies at once, no restart.")
+                .define("instancedShipsOwnLightOnly", true);
+        b.pop();
+        b.comment("VMod.").push("vmod");
+        VMOD_SCHEMATIC_PREVIEW_ATLAS = b.comment(
+                        "VMod 1.9's schematic preview (the toolgun's Schem mode) draws its blocks with a render type that binds",
+                        "no texture, so they took whatever texture was drawn just before: a flat black or lavender preview,",
+                        "depending on what else was on screen. On: the type gets the block atlas, as vanilla's block types have.",
+                        "Read when VMod builds the type (at startup).")
+                .define("schematicPreviewAtlas", true);
         b.pop();
         SPEC = b.build();
+    }
+
+    /**
+     * Whether VMod's schematic preview type gets the block atlas ({@code vmod.schematicPreviewAtlas};
+     * {@code -Dcamafy.vmodSchematicPreviewAtlas} overrides it). Read once, when VMod builds the type.
+     *
+     * @since 0.1.37
+     */
+    public static boolean vmodSchematicPreviewAtlas() {
+        String forced = System.getProperty("camafy.vmodSchematicPreviewAtlas");
+        if (forced != null) return Boolean.parseBoolean(forced);
+        return ConfigUtil.getOr(VMOD_SCHEMATIC_PREVIEW_ATLAS, true);
     }
 
     /** Registers the file. Called once from {@code CamafyClient.init}. */
@@ -212,6 +249,15 @@ public final class CamafyClientConfig {
     }
 
     /**
+     * Whether clouds fade into the fog a weather pulls in ({@code render.cloudsInWeatherFog}).
+     *
+     * @since 0.1.37
+     */
+    public static boolean cloudsInWeatherFog() {
+        return ConfigUtil.getOr(CLOUDS_IN_WEATHER_FOG, true);
+    }
+
+    /**
      * Whether Valkyrien Skies' client ship chunk lookups skip chunks outside the shipyard
      * ({@code valkyrienSkies.fastShipChunkLookups}).
      *
@@ -246,6 +292,15 @@ public final class CamafyClientConfig {
      */
     public static boolean instancedShipsBiomeTint() {
         return ConfigUtil.getOr(INSTANCED_SHIPS_BIOME_TINT, true);
+    }
+
+    /**
+     * Whether Flywheel collects only the light round instanced ships' blocks ({@code valkyrienSkies.instancedShipsOwnLightOnly}).
+     *
+     * @since 0.1.37
+     */
+    public static boolean instancedShipsOwnLightOnly() {
+        return ConfigUtil.getOr(INSTANCED_SHIPS_OWN_LIGHT_ONLY, true);
     }
 
     /**

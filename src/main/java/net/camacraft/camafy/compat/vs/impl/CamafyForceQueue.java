@@ -88,6 +88,8 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
     volatile double hullRadius;
     /** This ship's kinetic energy (J) as its last step started, for neighbours' energy budgets. */
     volatile double lastEnergy;
+    /** Set by the server thread: Valkyrien Skies holds the ship with a joint (a bearing, a hinge, glue): not judged. */
+    volatile boolean jointed;
 
     static boolean broken() {
         return broken;

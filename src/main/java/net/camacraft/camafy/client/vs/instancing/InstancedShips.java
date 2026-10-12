@@ -1,5 +1,7 @@
 package net.camacraft.camafy.client.vs.instancing;
 
+import it.unimi.dsi.fastutil.longs.Long2LongMap;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
@@ -7,6 +9,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.longs.LongSets;
 import net.camacraft.camafy.client.CamafyClientConfig;
+import net.camacraft.camafy.client.render.FlywheelLightSections;
 import net.camacraft.camafy.compat.vs.ShipRef;
 import net.camacraft.camafy.compat.vs.Ships;
 import net.minecraft.client.Minecraft;
@@ -14,8 +17,11 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -95,6 +101,16 @@ public final class InstancedShips {
      * and that cell's neighbours from the same section's own border copies.
      */
     private static final int LIGHT_MARGIN = 1;
+    /**
+     * How far past a ship's box its light shader reads, blocks: the cell a face's fragment floors into (one past an outer
+     * face) and that cell's neighbours (smooth light and ambient occlusion read the 3x3x3 round it).
+     */
+    private static final int READ_MARGIN = 2;
+    /**
+     * Within this many blocks of a ship's box in the shipyard, an entity (a Create contraption on its deck reads the same
+     * light sections, further out) makes Flywheel collect the ship's light sections whole.
+     */
+    private static final int CROWD_MARGIN = 16;
     /** With no frame from Flywheel for this long, Valkyrien Skies draws every ship (nanoseconds). */
     private static final long STALE_FRAME_NANOS = 1_000_000_000L;
     /** Ticks between looks at the biome under a ship (each ship on its own phase, so the looks spread out). */
@@ -125,6 +141,8 @@ public final class InstancedShips {
         /** Where the ship's tints go in the published view (the renderer reads them from there every frame). */
         @Nullable FamilyView view;
         int viewIndex;
+        /** Whether an entity is in or by the ship in the shipyard (looked at once a second): its light is collected whole. */
+        boolean crowded;
 
         Tracked(long id, long readAt) {
             this.id = id;
@@ -136,7 +154,7 @@ public final class InstancedShips {
         final int id;
         final ShipContent content;
         final LongArrayList members = new LongArrayList();
-        /** The Flywheel model (a {@code dev.engine_room.flywheel.api.model.Model}), baked when the family is big enough. */
+        /** The Flywheel models ({@code ShipModels.Baked}: solid, translucent), baked when the family is big enough. */
         @Nullable Object model;
         boolean bakeFailed;
 
@@ -171,6 +189,9 @@ public final class InstancedShips {
 
         /** The light sections the instances read: the shipyard sections of the ships drawn. */
         void lightSections(LongSet sections);
+
+        /** A family's models, mesh by mesh in draw order (debug, harness). */
+        String describe(Object model);
     }
 
     private static final Long2ObjectOpenHashMap<Tracked> SHIPS = new Long2ObjectOpenHashMap<>();
@@ -188,6 +209,7 @@ public final class InstancedShips {
     private static int nextFamilyId = 1;
     private static boolean viewDirty;
     private static LongSet lastSections = new LongOpenHashSet();
+    private static Long2LongMap lastPartial = new Long2LongOpenHashMap();
     private static int verifyCursor;
 
     // debug counters (render thread writes, anyone reads)
@@ -321,6 +343,14 @@ public final class InstancedShips {
         return SHIPS.size();
     }
 
+    /** Per instanced family: its ship count and its models' meshes in draw order (debug, harness). */
+    public static List<String> debugFamilyModels() {
+        List<String> out = new ArrayList<>();
+        Renderer r = renderer;
+        for (FamilyView f : view.families) out.add(f.ships.length + " ships: " + (r == null ? "?" : r.describe(f.model)));
+        return out;
+    }
+
     /** Ship draws Valkyrien Skies' path was asked for since start (one per ship per render pass per frame). */
     public static long vsDraws() {
         return vsDraws;
@@ -415,6 +445,8 @@ public final class InstancedShips {
         view = View.EMPTY;
         viewDirty = false;
         lastSections = new LongOpenHashSet();
+        lastPartial = new Long2LongOpenHashMap();
+        FlywheelLightSections.partialBoxes(new Long2LongOpenHashMap());
         level = null;
         Renderer r = renderer;
         if (r != null) r.lightSections(new LongOpenHashSet());
@@ -484,7 +516,10 @@ public final class InstancedShips {
         t.joinedTick = ticks;
         t.tint = null;
         ClientLevel in = level;
-        if (in != null) sampleTint(t, ShipRef.of(in, t.id), in);
+        if (in != null) {
+            sampleTint(t, ShipRef.of(in, t.id), in);
+            t.crowded = crowded(in, t);
+        }
         viewDirty = true;
         if (DEBUG) {
             LOGGER.info("[Camafy] instanced ships: ship {} joins family {} ({} ships, {}x{}x{}, {} blocks, hash {})", t.id, family.id,
@@ -652,7 +687,10 @@ public final class InstancedShips {
     private static void tints(ClientLevel in) {
         for (Tracked t : SHIPS.values()) {
             if (t.state != State.MEMBER) continue;
-            if ((ticks + t.id) % TINT_EVERY_TICKS == 0) sampleTint(t, ShipRef.of(in, t.id), in);
+            if ((ticks + t.id) % TINT_EVERY_TICKS == 0) {
+                sampleTint(t, ShipRef.of(in, t.id), in);
+                t.crowded = crowded(in, t);
+            }
             float[] c = t.tint;
             if (c == null) continue;
             boolean moved = false;
@@ -718,25 +756,69 @@ public final class InstancedShips {
      * Hands Flywheel the light sections the instances read, when they change: the shipyard sections each instanced
      * ship's box is in, a block past it on every side. (Flywheel keeps 6.4 KB of light per section, Colorful Lighting
      * 23 KB more, and Valkyrien Skies centres a ship on a chunk corner: even a 5x5 ship is in eight.)
+     *
+     * <p>0.1.37 ({@code valkyrienSkies.instancedShipsOwnLightOnly}): and, per section, the cells of it the ships' light
+     * shader reads ({@link #READ_MARGIN} round each box), which is all Flywheel collects there
+     * ({@code FlywheelLightSections.collectShipCells}); a crowded ship's sections are collected whole. A section that
+     * goes from collected in part to whole is left out of the set once, so Flywheel collects it afresh.
      */
     private static void lightSections(ClientLevel in, Renderer r) {
         LongOpenHashSet sections = new LongOpenHashSet();
+        Long2LongOpenHashMap partial = new Long2LongOpenHashMap();
+        LongOpenHashSet whole = new LongOpenHashSet();
+        boolean ownLightOnly = CamafyClientConfig.instancedShipsOwnLightOnly();
         for (FamilyView f : view.families) {
             int[] mins = f.mins;
             for (int i = 0; i < f.ships.length; i++) {
-                int x0 = SectionPos.blockToSectionCoord(mins[i * 3] - LIGHT_MARGIN), x1 = SectionPos.blockToSectionCoord(mins[i * 3] + f.sizeX - 1 + LIGHT_MARGIN);
-                int y0 = SectionPos.blockToSectionCoord(mins[i * 3 + 1] - LIGHT_MARGIN), y1 = SectionPos.blockToSectionCoord(mins[i * 3 + 1] + f.sizeY - 1 + LIGHT_MARGIN);
-                int z0 = SectionPos.blockToSectionCoord(mins[i * 3 + 2] - LIGHT_MARGIN), z1 = SectionPos.blockToSectionCoord(mins[i * 3 + 2] + f.sizeZ - 1 + LIGHT_MARGIN);
+                int bx = mins[i * 3], by = mins[i * 3 + 1], bz = mins[i * 3 + 2];
+                int x0 = SectionPos.blockToSectionCoord(bx - LIGHT_MARGIN), x1 = SectionPos.blockToSectionCoord(bx + f.sizeX - 1 + LIGHT_MARGIN);
+                int y0 = SectionPos.blockToSectionCoord(by - LIGHT_MARGIN), y1 = SectionPos.blockToSectionCoord(by + f.sizeY - 1 + LIGHT_MARGIN);
+                int z0 = SectionPos.blockToSectionCoord(bz - LIGHT_MARGIN), z1 = SectionPos.blockToSectionCoord(bz + f.sizeZ - 1 + LIGHT_MARGIN);
+                Tracked t = SHIPS.get(f.ships[i]);
+                boolean collectWhole = !ownLightOnly || t == null || t.crowded;
                 for (int x = x0; x <= x1; x++) {
                     for (int y = y0; y <= y1; y++) {
-                        for (int z = z0; z <= z1; z++) sections.add(SectionPos.asLong(x, y, z));
+                        for (int z = z0; z <= z1; z++) {
+                            long key = SectionPos.asLong(x, y, z);
+                            sections.add(key);
+                            if (collectWhole) {
+                                whole.add(key);
+                                continue;
+                            }
+                            // the cells read, in the section's 18x18x18 box (-1 to 16)
+                            int sx = x << 4, sy = y << 4, sz = z << 4;
+                            long box = FlywheelLightSections.packBox(
+                                    Math.max(-1, bx - READ_MARGIN - sx), Math.max(-1, by - READ_MARGIN - sy), Math.max(-1, bz - READ_MARGIN - sz),
+                                    Math.min(16, bx + f.sizeX - 1 + READ_MARGIN - sx), Math.min(16, by + f.sizeY - 1 + READ_MARGIN - sy),
+                                    Math.min(16, bz + f.sizeZ - 1 + READ_MARGIN - sz));
+                            long had = partial.getOrDefault(key, -1L);
+                            partial.put(key, had == -1L ? box : FlywheelLightSections.unionBox(had, box));
+                        }
                     }
                 }
             }
+        }
+        for (long key : whole) {
+            partial.remove(key);
+            // collected in part until now: out of the set this once, so that it comes back collected whole
+            if (lastPartial.containsKey(key)) sections.remove(key);
+        }
+        if (!partial.equals(lastPartial)) {
+            lastPartial = partial;
+            FlywheelLightSections.partialBoxes(partial);
         }
         if (!sections.equals(lastSections)) {
             lastSections = sections;
             r.lightSections(sections);
         }
+    }
+
+    /** Whether any entity but a player is in or within {@link #CROWD_MARGIN} of a family member's box in the shipyard. */
+    private static boolean crowded(ClientLevel in, Tracked t) {
+        Family f = t.family;
+        if (f == null) return false;
+        AABB box = new AABB(t.minX, t.minY, t.minZ, t.minX + f.content.sizeX, t.minY + f.content.sizeY, t.minZ + f.content.sizeZ)
+                .inflate(CROWD_MARGIN);
+        return !in.getEntities((Entity) null, box, e -> !(e instanceof Player)).isEmpty();
     }
 }
