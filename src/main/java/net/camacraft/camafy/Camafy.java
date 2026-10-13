@@ -36,6 +36,7 @@ public final class Camafy {
         LiquidDrinks.init();
         net.camacraft.camafy.liquid.logging.FluidLogging.init();
         net.camacraft.camafy.liquid.coating.Coatings.init(); // liquids.coatings: bodies stay covered in the liquid they were in
+        net.camacraft.camafy.world.BlockMarks.register(); // marks on block positions that mods leave for each other (0.1.40)
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();
     }
