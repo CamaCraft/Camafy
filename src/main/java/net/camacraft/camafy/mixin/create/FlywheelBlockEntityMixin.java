@@ -79,6 +79,14 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
     /** This tick it follows the flywheel up its drive line, still being spun up (a wave), not its shaft. */
     @Unique
     private boolean camafy$cascading;
+    /** The speed its far side turns at ({@link #camafy$outSpeed()}); saved, so a loaded world's far side agrees with it. */
+    @Unique
+    private float camafy$out;
+    @Unique
+    private long camafy$lastFarStep = Long.MIN_VALUE / 2;
+    /** The wheel up its drive line's {@link #camafy$unsplitFactor()} (1 for none), as of its last look-up. */
+    @Unique
+    private double camafy$upFactor = 1.0;
     /** The coasting flywheel driving its network that it followed last tick (null for none). */
     @Unique
     private BlockPos camafy$rootPos;
@@ -121,6 +129,25 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
     @Override
     public boolean camafy$locked() {
         return camafy$locked;
+    }
+
+    @Override
+    public float camafy$outSpeed() {
+        return camafy$out;
+    }
+
+    @Override
+    public void camafy$setOutSpeed(float out) {
+        camafy$out = out;
+    }
+
+    @Override
+    public double camafy$unsplitFactor() {
+        float own = getTheoreticalSpeed();
+        // not driven (it drives its network, or stands still): nothing lags before it; a locked wheel's far side turns with
+        // its shaft (retuned the same tick, or the next when it ticks first)
+        if (!hasSource()) return 1.0;
+        return !camafy$locked && camafy$out != 0.0f && own != 0.0f ? camafy$upFactor * own / camafy$out : camafy$upFactor;
     }
 
     @Override
@@ -272,7 +299,10 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
                     // caught up, once, as the load falls with their slip; switched off (flywheelSpinUpOverstresses), they
                     // take only what the network can spare. 0.1.37 took only the spare, and a wheel whose take had still
                     // overstressed the network dropped it the next tick and took it again the tick after.
-                    double want = Math.min(torque, k * Math.abs(wn - w));
+                    // against the input's own speed: with the far sides following their wheels, a wheel's shaft turns at the
+                    // wheel before it, but the input still feels every wheel down the line behind it
+                    double drive = CreateFlywheels.farSideFollows() ? wn * camafy$upFactor : wn;
+                    double want = Math.min(torque, k * Math.abs(drive - w));
                     if (!CreateFlywheels.spinUpOverstresses()) want = Math.max(0.0, Math.min(want, camafy$spareTorque(wn) - friction));
                     double share = isOverStressed() ? camafy$suppliedShare() : 1.0;
                     double push = Math.min(want, k * Math.abs(target - w)) * share;
@@ -334,6 +364,7 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
         camafy$spin = w;
         camafy$rate = w - before;
         camafy$locked = locked;
+        camafy$farSide(locked, now);
         if (peers != camafy$lockedPeers) {
             camafy$lockedPeers = peers;
             if (camafy$driving != 0.0f) camafy$refreshNetwork();
@@ -355,28 +386,9 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
         }
     }
 
-    /**
-     * What a driven wheel follows (RPM, continuous): on a network a coasting flywheel drives, that wheel's own spin at this
-     * wheel's ratio (the network itself turns in steps); else, while the nearest flywheel up its drive line is still being
-     * spun up (slower than its shaft, the same way round), that wheel's spin at the ratio between them
-     * ({@link #camafy$cascading} set: it never locks to it); else its shaft's speed.
-     */
+    /** The nearest flywheel up its drive line (Create's source chain), every 10 ticks, and its unsplit factor. */
     @Unique
-    private double camafy$target(float wn, long now) {
-        camafy$cascading = false;
-        camafy$sameRoot = false;
-        camafy$followsRoot = false;
-        if (network != null) {
-            BlockPos rootPos = BlockPos.of(network);
-            if (!rootPos.equals(worldPosition) && level.isLoaded(rootPos)
-                    && level.getBlockEntity(rootPos) instanceof FlywheelSpin root && root.camafy$drivingSpeed() != 0.0f) {
-                camafy$followsRoot = true;
-                camafy$sameRoot = rootPos.equals(camafy$rootPos);
-                camafy$rootPos = rootPos;
-                return wn * root.camafy$spin() / root.camafy$drivingSpeed();
-            }
-        }
-        camafy$rootPos = null;
+    private void camafy$lookUpstream(long now) {
         if (now - camafy$upstreamTick >= 10) {
             camafy$upstreamTick = now;
             camafy$upstreamPos = null;
@@ -391,6 +403,136 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
                 at = kinetic.source;
             }
         }
+        camafy$upFactor = camafy$upstreamPos != null && level.getBlockEntity(camafy$upstreamPos) instanceof FlywheelSpin up
+                ? up.camafy$unsplitFactor() : 1.0;
+        if (!(camafy$upFactor > 0.0) || !Double.isFinite(camafy$upFactor)) camafy$upFactor = 1.0;
+    }
+
+    /**
+     * Its far side ({@link CreateFlywheels#farSideFollows}): driven, the wheel is the speed source of everything past it.
+     * It turns at the wheel's spin in whole RPM, retuned in steps (an RPM or 4%, every few ticks, at once when 10%
+     * behind or when the wheel locks to its shaft) by scaling every speed past it as a coasting wheel retunes its network:
+     * nothing stops and starts, so Create's flicker score never moves. Still, the wheel leaves its far side unconnected
+     * (attached once it turns an RPM, detached when it stops). Its far side stays in its network: its machines load the
+     * input that drives the wheel; coasting, the wheel drives everything and their load drains it. Switched off with a
+     * far side at the wheel's speed, the far side is handed back to Create's propagation at once.
+     */
+    @Unique
+    private void camafy$farSide(boolean locked, long now) {
+        if (!hasSource()) {
+            camafy$out = camafy$driving;
+            return;
+        }
+        float wn = getTheoreticalSpeed();
+        if (!CreateFlywheels.farSideFollows()) {
+            if (camafy$out != wn && wn != 0.0f) {
+                camafy$out = wn;
+                detachKinetics();
+                attachKinetics();
+            }
+            return;
+        }
+        float want;
+        if (wn == 0.0f) want = 0.0f;
+        else if (locked) want = wn;
+        else want = Math.abs(camafy$spin) < CreateFlywheels.MIN_RPM ? 0.0f : CreateFlywheels.quantize(CreateFlywheels.clampToTop(camafy$spin));
+        float out = camafy$out;
+        if (want == out) return;
+        if (out == 0.0f || want == 0.0f || Math.signum(want) != Math.signum(out)) {
+            // started, stopped or turned round: through rest, Create's way (the far side cleared, then propagated anew)
+            camafy$out = 0.0f;
+            if (wn != 0.0f) detachKinetics();
+            camafy$out = want;
+            if (want != 0.0f) attachKinetics();
+            camafy$lastFarStep = now;
+            return;
+        }
+        boolean due = locked || CreateFlywheels.stepDue(out, want) && (now - camafy$lastFarStep >= CreateFlywheels.STEP_TICKS
+                || Math.abs(want - out) >= CreateFlywheels.LAG_SHARE * Math.abs(out));
+        if (!due) return;
+        camafy$out = want;
+        camafy$respeed(camafy$segment());
+        camafy$lastFarStep = now;
+        if (hasNetwork()) getOrCreateNetwork().updateStress();
+    }
+
+    /**
+     * Sets each block of {@code segment} (in the order {@link #camafy$segment()} finds them: a block after the one that
+     * turns it) to the speed Create's own propagation hands it from that block: exact, and never through rest.
+     */
+    @Unique
+    private void camafy$respeed(List<KineticBlockEntity> segment) {
+        for (KineticBlockEntity c : segment) {
+            if (c.isRemoved() || c.source == null || !(level.getBlockEntity(c.source) instanceof KineticBlockEntity parent)) continue;
+            float speed = net.camacraft.camafy.mixin.create.RotationPropagatorAccessor.camafy$conveyed(parent, c);
+            if (speed == 0.0f) continue;
+            // a locked wheel's far side turns with its shaft: set before what it turns is reached (it comes after it)
+            if (c instanceof FlywheelSpin wheel && wheel.camafy$locked() && c.hasSource()) wheel.camafy$setOutSpeed(speed);
+            if (speed == c.getTheoreticalSpeed()) continue;
+            float was = c.getSpeed();
+            c.setSpeed(speed);
+            c.onSpeedChanged(was);
+            c.sendData();
+        }
+    }
+
+    /**
+     * What this wheel turns the speed of: every block of its network whose source chain leads back to it, stopping at the
+     * flywheels among them that lag their shafts when far sides follow their wheels (each turns its own far side); a locked
+     * wheel's far side is retuned with it in the same step (a wheel further on read the step a tick late otherwise).
+     */
+    @Unique
+    private List<KineticBlockEntity> camafy$segment() {
+        if (!hasNetwork()) return List.of();
+        java.util.Map<BlockPos, List<KineticBlockEntity>> children = new java.util.HashMap<>();
+        for (KineticBlockEntity m : getOrCreateNetwork().members.keySet()) {
+            if (m == (Object) this || m.isRemoved() || !m.hasSource()) continue;
+            children.computeIfAbsent(m.source, p -> new ArrayList<>()).add(m);
+        }
+        boolean split = CreateFlywheels.farSideFollows();
+        List<KineticBlockEntity> out = new ArrayList<>();
+        java.util.ArrayDeque<BlockPos> frontier = new java.util.ArrayDeque<>();
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>();
+        frontier.add(worldPosition);
+        seen.add(worldPosition);
+        while (!frontier.isEmpty()) {
+            for (KineticBlockEntity c : children.getOrDefault(frontier.poll(), List.of())) {
+                if (!seen.add(c.getBlockPos())) continue;
+                out.add(c);
+                if (split && c instanceof FlywheelSpin wheel && !wheel.camafy$locked()) continue;
+                frontier.add(c.getBlockPos());
+            }
+        }
+        return out;
+    }
+
+    /**
+     * What a driven wheel follows (RPM, continuous): on a network a coasting flywheel drives, that wheel's own spin at this
+     * wheel's ratio (the network itself turns in steps); else, while the nearest flywheel up its drive line is still being
+     * spun up (slower than its shaft, the same way round), that wheel's spin at the ratio between them
+     * ({@link #camafy$cascading} set: it never locks to it); else its shaft's speed.
+     */
+    @Unique
+    private double camafy$target(float wn, long now) {
+        camafy$cascading = false;
+        camafy$sameRoot = false;
+        camafy$followsRoot = false;
+        camafy$lookUpstream(now);
+        // a wheel up the line still lagging turns this one's shaft at its own speed (far sides following): this one
+        // follows its shaft then, not the coasting wheel's spin
+        boolean lagBetween = CreateFlywheels.farSideFollows() && Math.abs(camafy$upFactor - 1.0) > 1.0E-3;
+        if (network != null && !lagBetween) {
+            BlockPos rootPos = BlockPos.of(network);
+            if (!rootPos.equals(worldPosition) && level.isLoaded(rootPos)
+                    && level.getBlockEntity(rootPos) instanceof FlywheelSpin root && root.camafy$drivingSpeed() != 0.0f) {
+                camafy$followsRoot = true;
+                camafy$sameRoot = rootPos.equals(camafy$rootPos);
+                camafy$rootPos = rootPos;
+                return wn * root.camafy$spin() / root.camafy$drivingSpeed();
+            }
+        }
+        camafy$rootPos = null;
+        if (CreateFlywheels.farSideFollows()) return wn;
         if (camafy$upstreamPos != null && level.getBlockEntity(camafy$upstreamPos) instanceof FlywheelSpin up
                 && up instanceof KineticBlockEntity upKinetic) {
             float upn = upKinetic.getTheoreticalSpeed();
@@ -511,19 +653,15 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
             camafy$lastStep = now;
             return;
         }
-        float k = speed / old;
         camafy$driving = speed;
-        for (KineticBlockEntity m : members) {
-            if (m == (Object) this || m.isRemoved()) continue;
-            float was = m.getSpeed();
-            m.setSpeed(m.getTheoreticalSpeed() * k);
-            m.onSpeedChanged(was);
-            m.sendData();
-        }
         float prev = getSpeed();
         setSpeed(speed);
         onSpeedChanged(prev);
         sendData();
+        // what it turns (with far sides following their wheels, not what a wheel past it turns), each block at the speed
+        // Create's own hand-off gives it from the block that turns it (0.1.38 scaled every speed by new over old, and
+        // float steps left a line at 127.99998 RPM)
+        camafy$respeed(camafy$segment());
         camafy$refreshNetwork();
         camafy$lastStep = now;
         // an overrunning clutch: a generator overrun by the wheel drives again once it would turn the network faster
@@ -564,8 +702,9 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
         compound.putDouble("CamafySpin", camafy$spin);
         if (clientPacket) {
             compound.putDouble("CamafySpinRate", camafy$rate);
-        } else if (camafy$driving != 0.0f) {
-            compound.putFloat("CamafyDriving", camafy$driving);
+        } else {
+            if (camafy$driving != 0.0f) compound.putFloat("CamafyDriving", camafy$driving);
+            if (camafy$out != 0.0f) compound.putFloat("CamafyOut", camafy$out);
         }
     }
 
@@ -584,6 +723,7 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
         } else {
             // a flywheel placed down from a contraption keeps its spin but drives nothing until its tick says so
             camafy$driving = wasMoved ? 0.0f : compound.getFloat("CamafyDriving");
+            camafy$out = wasMoved ? 0.0f : compound.getFloat("CamafyOut");
         }
     }
 }

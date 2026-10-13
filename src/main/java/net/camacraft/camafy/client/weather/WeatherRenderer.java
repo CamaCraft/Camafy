@@ -82,6 +82,16 @@ public interface WeatherRenderer {
     }
 
     /**
+     * The colour of one strike in a cell of this type ({@code 0xRRGGBB}, or -1 for vanilla's), from the strike's seed (the
+     * same on every client): a storm's flashes may vary. By default the cell's one colour, {@link #boltColor(WeatherCell)}.
+     *
+     * @since 0.1.39
+     */
+    default int boltColor(WeatherCell cell, long seed) {
+        return boltColor(cell);
+    }
+
+    /**
      * The sky's brightness factor ({@code ClientLevel.getSkyDarken}, 0.2 to 1), which the lightmap
      * uses for sky light: lower it for a darker world beyond what {@code skyDarkening} does.
      */

@@ -55,6 +55,9 @@ import java.util.WeakHashMap;
  *   locked. Before, every other wheel was braked to the network on its own, and the overstress a take caused flickered
  *   every tick until Create's flicker score broke blocks.</li>
  *   <li>The readout's top energy is the energy at the server's top speed (Create's {@code maxRotationSpeed}).</li>
+ *   <li><b>Its far side</b> (0.1.39, {@code flywheelFarSideFollowsWheel}): driven, a wheel is the speed source of
+ *   everything past it (a slipping clutch): still while the wheel is, rising and slowing with its spin, while its near
+ *   side drives it.</li>
  * </ul>
  * The client draws the wheel at its synced spin (extrapolated between updates). Switching it off leaves every flywheel a
  * plain Create flywheel again (its spin is forgotten, a coasting one stops driving its network).</p>
@@ -121,6 +124,29 @@ public final class CreateFlywheels {
      */
     public static double coupling() {
         return inertia() / Math.max(0.05, CamafyConfig.createFlywheelLagSeconds());
+    }
+
+    private static final String FORCED_FAR_SIDE = System.getProperty("camafy.flywheelFarSideFollowsWheel");
+    /** Game tests: forces {@link #farSideFollows} on or off (null: the config). */
+    private static volatile Boolean farSideOverride;
+
+    /**
+     * Whether what a driven flywheel drives (its far side) turns at the wheel's own speed ({@code
+     * create.flywheelFarSideFollowsWheel}, or {@code -Dcamafy.flywheelFarSideFollowsWheel}): the wheel is then the speed
+     * source of its far side (Create's speed handed from it to its far neighbours, and back, is scaled by its own speed
+     * over its shaft's), while its near side drives it ({@code mixin.create.RotationPropagatorFlywheelMixin}).
+     */
+    public static boolean farSideFollows() {
+        if (!on()) return false;
+        Boolean forced = farSideOverride;
+        if (forced != null) return forced;
+        if (FORCED_FAR_SIDE != null && !FORCED_FAR_SIDE.isBlank()) return Boolean.parseBoolean(FORCED_FAR_SIDE.trim());
+        return CamafyConfig.createFlywheelFarSideFollowsWheel();
+    }
+
+    /** Game tests only: {@link #farSideFollows} forced on or off, or back to the config ({@code null}). */
+    public static void forceFarSide(Boolean on) {
+        farSideOverride = on;
     }
 
     /** Whether spinning a wheel up may overstress its network ({@code create.flywheelSpinUpOverstresses}). */

@@ -21,7 +21,7 @@ import java.util.List;
  *
  * <p>"Near" is the server's view distance plus a margin, measured to the cell's edge, with some
  * hysteresis so a cell at the boundary isn't sent and dropped over and over; for a cell that darkens
- * the sky, at least {@code weather.cloudSyncRange} (its clouds are drawn dark from afar).
+ * the sky, at least {@code weather.cloudShadeSyncRange} (its clouds are drawn dark from afar).
  */
 public final class WeatherSync {
     private static final double MARGIN = 64.0, HYSTERESIS = 48.0;

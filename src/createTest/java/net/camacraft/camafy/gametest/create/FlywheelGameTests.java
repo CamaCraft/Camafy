@@ -529,7 +529,8 @@ public final class FlywheelGameTests {
                 .thenIdle(1)
                 .thenExecute(() -> {
                     lineIntact(helper, level, line);
-                    nextTick[0] = kinetic(level, line.end()).getSpeed();
+                    // the shaft between motor and wheel (past the wheel, things turn with the wheel: 0.1.39)
+                    nextTick[0] = kinetic(level, line.motor().east()).getSpeed();
                 })
                 .thenWaitUntil(() -> {
                     if (target == 0) {
@@ -540,7 +541,7 @@ public final class FlywheelGameTests {
                     }
                 })
                 .thenExecute(() -> {
-                    report("a running motor 16 -> " + target + " RPM with its wheel at 16", "end shaft the next tick "
+                    report("a running motor 16 -> " + target + " RPM with its wheel at 16", "near shaft the next tick "
                             + fmt(nextTick[0]) + "; after " + (level.getGameTime() - t0[0]) + " ticks wheel "
                             + fmt(wheel(level, line).camafy$spin()) + ", end shaft " + fmt(kinetic(level, line.end()).getSpeed())
                             + ", wheel driving " + wheel(level, line).camafy$drivingSpeed() + "; nothing broke");

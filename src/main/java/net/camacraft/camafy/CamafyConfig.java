@@ -63,6 +63,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_COAST_SECONDS;
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_LAG_SECONDS;
     private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEEL_SPIN_UP_OVERSTRESSES;
+    private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEEL_FAR_SIDE_FOLLOWS_WHEEL;
     private static final ForgeConfigSpec.BooleanValue AIRLESS_PLACES;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> AIRLESS_DIMENSIONS;
 
@@ -269,9 +270,11 @@ public final class CamafyConfig {
         WEATHER_CLOUD_SYNC_RANGE = b.comment(
                         "Clients learn of a weather cell that darkens the sky (a storm, rain, smog, a sandstorm...) this many blocks",
                         "past its edge, so its dark clouds show from afar (Camafy's storm clouds, camafy-client.toml",
-                        "render.stormClouds; Backported Clouds draws clouds up to 2048 blocks away). Every other cell, and any",
-                        "cell when this is lower, is sent within the server's view distance plus 64 blocks, as before. 0: as before.")
-                .defineInRange("cloudSyncRange", 1024, 0, 4096);
+                        "render.stormClouds; Backported Clouds draws clouds up to 2048 blocks away, so 2304 shows a storm's shade",
+                        "as far as its clouds are drawn). Every other cell, and any cell when this is lower, is sent within the",
+                        "server's view distance plus 64 blocks, as before. 0: as before. (0.1.36-0.1.38: cloudSyncRange, 1024; renamed in",
+                        "0.1.39 so existing files take the new reach: the old key is dropped.)")
+                .defineInRange("cloudShadeSyncRange", 2304, 0, 8192);
         b.pop();
         b.comment("C2ME (Concurrent Chunk Management Engine)").push("c2me");
         C2ME_STORAGE_THREADS_ALWAYS_WAKE = b.comment(
@@ -335,6 +338,11 @@ public final class CamafyConfig {
                         "everything) until they have caught up. Off: a flywheel takes only what its network can spare, so it never",
                         "overstresses one and a weak network just spins it up slowly.")
                 .define("flywheelSpinUpOverstresses", true);
+        CREATE_FLYWHEEL_FAR_SIDE_FOLLOWS_WHEEL = b.comment(
+                        "On: what a flywheel drives (the shafts, gears and machines on its far side, away from what turns it) turns",
+                        "at the wheel's own speed: still while the wheel hasn't started, rising as it spins up, slowing with it as it",
+                        "coasts. Off: Create's way, the whole network at its source's speed at once while the wheel catches up.")
+                .define("flywheelFarSideFollowsWheel", true);
         b.pop();
         b.comment("Air (compat.space.Air)").push("air");
         AIRLESS_PLACES = b.comment(
@@ -416,6 +424,11 @@ public final class CamafyConfig {
         return ConfigUtil.getOr(CREATE_FLYWHEEL_TORQUE, 64.0);
     }
 
+    /** {@code create.flywheelFarSideFollowsWheel} (default true). @since 0.1.39 */
+    public static boolean createFlywheelFarSideFollowsWheel() {
+        return ConfigUtil.getOr(CREATE_FLYWHEEL_FAR_SIDE_FOLLOWS_WHEEL, true);
+    }
+
     /** {@code create.flywheelSpinUpOverstresses} (default true). @since 0.1.38 */
     public static boolean createFlywheelSpinUpOverstresses() {
         return ConfigUtil.getOr(CREATE_FLYWHEEL_SPIN_UP_OVERSTRESSES, true);
@@ -456,9 +469,9 @@ public final class CamafyConfig {
         return ConfigUtil.getOr(SHIPS_SMOTHER_FIRE, true);
     }
 
-    /** {@code weather.cloudSyncRange} in blocks (default 1024). @since 0.1.36 */
+    /** {@code weather.cloudShadeSyncRange} in blocks (default 2304; {@code cloudSyncRange}, 1024, until 0.1.39). @since 0.1.36 */
     public static int weatherCloudSyncRange() {
-        return ConfigUtil.getOr(WEATHER_CLOUD_SYNC_RANGE, 1024);
+        return ConfigUtil.getOr(WEATHER_CLOUD_SYNC_RANGE, 2304);
     }
 
     /** {@code liquids.coatings} (default true). @since 0.1.33 */

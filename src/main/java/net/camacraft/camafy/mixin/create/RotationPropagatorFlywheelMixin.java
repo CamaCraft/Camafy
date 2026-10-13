@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Create's rotation propagation and real flywheels ({@link CreateFlywheels}; Create 6.0.x only). Plain Mixin.
@@ -28,6 +29,28 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(value = RotationPropagator.class, remap = false)
 public abstract class RotationPropagatorFlywheelMixin {
+
+    /**
+     * A driven flywheel is the speed source of its far side (everything past it, away from its own source): the speed
+     * Create hands from it to a far neighbour is scaled by the wheel's far-side speed over its shaft's, and the speed a
+     * far neighbour hands back to it by the inverse, so both ends of every propagation agree (no false speed conflict or
+     * cycle) and nothing on the far side turns while the wheel is still (0: Create leaves them unconnected, like a
+     * disengaged clutch). {@code create.flywheelFarSideFollowsWheel}.
+     */
+    @Inject(method = "getConveyedSpeed", at = @At("RETURN"), cancellable = true, require = 0)
+    private static void camafy$flywheelFarSide(KineticBlockEntity from, KineticBlockEntity to, CallbackInfoReturnable<Float> cir) {
+        float speed = cir.getReturnValueF();
+        if (speed == 0.0f || !CreateFlywheels.farSideFollows()) return;
+        if (from instanceof FlywheelSpin wheel && from.hasSource() && !to.getBlockPos().equals(from.source)) {
+            float own = from.getTheoreticalSpeed();
+            float out = wheel.camafy$outSpeed();
+            if (own != 0.0f && out != own) cir.setReturnValue(speed * out / own);
+        } else if (to instanceof FlywheelSpin wheel && to.hasSource() && !from.getBlockPos().equals(to.source)) {
+            float own = to.getTheoreticalSpeed();
+            float out = wheel.camafy$outSpeed();
+            if (out != own) cir.setReturnValue(out == 0.0f ? 0.0f : speed * own / out);
+        }
+    }
 
     @Inject(method = "handleRemoved", at = @At("RETURN"), require = 0)
     private static void camafy$flywheelsTakeOver(Level level, BlockPos pos, KineticBlockEntity removed, CallbackInfo ci) {

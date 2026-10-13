@@ -11,6 +11,8 @@ import net.camacraft.camafy.compat.create.CreateFlywheels;
 import net.camacraft.camafy.compat.create.FlywheelSpin;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -40,6 +42,8 @@ public final class FlywheelLineGameTests {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String FLOOR = "create_floor";
     private static final String BATCH = "camafy_create_flywheel_line";
+    /** {@code flywheelFarSideFollowsWheel} forced off (a batch of its own: a batch's tests run together). */
+    private static final String BATCH_OFF = "camafy_create_flywheel_far_off";
 
     private FlywheelLineGameTests() {
     }
@@ -144,6 +148,9 @@ public final class FlywheelLineGameTests {
         ServerLevel level = helper.getLevel();
         Chain line = chain(helper, 27, 4, 0);
         double[][] at = new double[3][];
+        double[] endAt = new double[3];
+        float[] endFirstTick = {Float.NaN};
+        double[] endAhead = {0.0};
         double[] peakImpact = {0.0};
         long[] t0 = {0};
         whenTicking(helper, line.motor())
@@ -160,6 +167,12 @@ public final class FlywheelLineGameTests {
                     if (t == 10) at[0] = spinsOf(level, line);
                     if (t == 20) at[1] = spinsOf(level, line);
                     if (t == 40) at[2] = spinsOf(level, line);
+                    float end = Math.abs(kinetic(level, line.end()).getSpeed());
+                    if (t == 1) endFirstTick[0] = end;
+                    if (t == 10) endAt[0] = end;
+                    if (t == 20) endAt[1] = end;
+                    if (t == 40) endAt[2] = end;
+                    endAhead[0] = Math.max(endAhead[0], end - Math.abs(spin(level, line.wheels()[3])));
                     boolean all = t > 40;
                     for (BlockPos w : line.wheels()) all &= wheel(level, w).camafy$locked();
                     helper.assertTrue(all, "spinning up: " + spins(level, line));
@@ -167,8 +180,14 @@ public final class FlywheelLineGameTests {
                 .thenExecute(() -> {
                     long took = level.getGameTime() - t0[0];
                     report("a line of four flywheels spun up to 128 RPM", String.format(Locale.ROOT,
-                            "after 0.5 s %s, 1 s %s, 2 s %s; all locked after %.1f s; peak stress impact of the wheels %.0f SU/RPM",
-                            fmtAll(at[0]), fmtAll(at[1]), fmtAll(at[2]), took / 20.0, peakImpact[0]));
+                            "after 0.5 s %s, 1 s %s, 2 s %s; all locked after %.1f s; peak stress impact of the wheels %.0f SU/RPM; "
+                                    + "end shaft past the last wheel: a tick after the motor started %.0f, then %s, at most %.1f RPM ahead of it",
+                            fmtAll(at[0]), fmtAll(at[1]), fmtAll(at[2]), took / 20.0, peakImpact[0], endFirstTick[0], fmtAll(endAt),
+                            endAhead[0]));
+                    helper.assertTrue(endFirstTick[0] == 0.0f, "the end shaft turned at once: " + endFirstTick[0]);
+                    helper.assertTrue(endAhead[0] <= 1.5, "the end shaft ran ahead of the last wheel by " + endAhead[0]);
+                    helper.assertTrue(Math.abs(endAt[2] - at[2][3]) <= Math.max(2.0, 0.12 * at[2][3]),
+                            "the end shaft doesn't follow the last wheel: " + endAt[2] + " vs " + at[2][3]);
                     for (double[] s : at) {
                         for (int i = 1; i < s.length; i++) {
                             helper.assertTrue(s[i] < s[i - 1], "wheel " + i + " isn't behind the one before it: " + fmtAll(s));
@@ -213,6 +232,139 @@ public final class FlywheelLineGameTests {
                     wheel(level, line.wheels()[0]).camafy$setSpin(0.0);
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * The owner (2026-10-13): "if I have an input source at the start and an output at the end, if I power the input,
+     * even though it takes a bit for the final flywheel to start spinning, everything else at the end on the output spins
+     * immediately ... nothing on the output spins until the flywheel at the end actually starts spinning, and it should go
+     * with that flywheel's speed." Motor, shaft, flywheel, shaft, a press: the motor started at 128, the shaft before the
+     * wheel turns at once and the press stands still, then rises with the wheel (never ahead of it) to 128; the motor
+     * stopped, the press slows with the coasting wheel to a stop. Nothing breaks; Create's flicker score stays low.
+     */
+    @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = 2400)
+    public static void aMachinePastAFlywheelTurnsWithTheWheel(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Chain line = chain(helper, 29, 1, 1);
+        BlockPos press = line.end().east();
+        BlockPos near = line.motor().east();
+        BlockPos wheel = line.wheels()[0];
+        float[] firstTick = new float[2];
+        double[] wheelFirstTick = {Double.NaN};
+        long[] t0 = {0};
+        long[] firstMoved = {-1};
+        long[] full = {-1};
+        double[] worst = {0.0};
+        double[] ahead = {0.0};
+        int[] maxFlicker = {0};
+        double[] samples = new double[5];
+        StringBuilder down = new StringBuilder();
+        long[] stopAt = {0};
+        long[] stoppedAt = {-1};
+        double[] rose = {0.0};
+        float[] lastDown = {Float.NaN};
+        whenTicking(helper, line.motor())
+                .thenExecute(() -> {
+                    speed(level, line.motor(), 128);
+                    t0[0] = level.getGameTime();
+                })
+                .thenWaitUntil(() -> {
+                    intact(helper, level, line);
+                    long t = level.getGameTime() - t0[0];
+                    float p = Math.abs(kinetic(level, press).getSpeed());
+                    double s = Math.abs(spin(level, wheel));
+                    if (t == 1) {
+                        firstTick[0] = Math.abs(kinetic(level, near).getSpeed());
+                        firstTick[1] = p;
+                        wheelFirstTick[0] = s;
+                    }
+                    if (p > 0.0f && firstMoved[0] < 0) firstMoved[0] = t;
+                    if (p > 0.0f) {
+                        ahead[0] = Math.max(ahead[0], p - s);
+                        worst[0] = Math.max(worst[0], Math.abs(p - s) - Math.max(2.0, 0.12 * s));
+                    }
+                    int[] at = {10, 20, 40, 80, 160};
+                    for (int i = 0; i < at.length; i++) if (t == at[i]) samples[i] = p;
+                    for (BlockPos b : new BlockPos[]{press, line.end(), wheel, near}) {
+                        maxFlicker[0] = Math.max(maxFlicker[0], kinetic(level, b).getFlickerScore());
+                    }
+                    if (p == 128.0f && full[0] < 0) full[0] = t;
+                    helper.assertTrue(full[0] >= 0 && t >= 160, "spinning up: wheel " + fmt(s) + ", press " + p);
+                })
+                .thenExecute(() -> {
+                    speed(level, line.motor(), 0);
+                    stopAt[0] = level.getGameTime();
+                })
+                .thenWaitUntil(() -> {
+                    intact(helper, level, line);
+                    long t = level.getGameTime() - stopAt[0];
+                    float p = Math.abs(kinetic(level, press).getSpeed());
+                    double s = Math.abs(spin(level, wheel));
+                    if (!Float.isNaN(lastDown[0])) rose[0] = Math.max(rose[0], p - lastDown[0]);
+                    lastDown[0] = p;
+                    if (p > 0.0f) worst[0] = Math.max(worst[0], Math.abs(p - s) - Math.max(2.0, 0.12 * s));
+                    for (BlockPos b : new BlockPos[]{press, line.end(), wheel, near}) {
+                        maxFlicker[0] = Math.max(maxFlicker[0], kinetic(level, b).getFlickerScore());
+                    }
+                    if (t % 20 == 0) down.append(String.format(Locale.ROOT, "%.0f/%.0f ", s, p));
+                    if (p == 0.0f && stoppedAt[0] < 0) stoppedAt[0] = t;
+                    helper.assertTrue(stoppedAt[0] >= 0, "coasting: wheel " + fmt(s) + ", press " + p);
+                })
+                .thenExecute(() -> {
+                    report("a press past a flywheel, motor at 128 then stopped", String.format(Locale.ROOT,
+                            "a tick after the motor started: shaft before the wheel %.0f, press %.0f (wheel %.1f); the press first turned after "
+                                    + "%d ticks, at 0.5/1/2/4/8 s %s RPM, at 128 after %.1f s, never more than %.1f RPM ahead of the wheel; "
+                                    + "the motor stopped: wheel/press each second %s, the press stopped after %.1f s, rose by %.1f at most; "
+                                    + "worst off the wheel beyond the band %.1f; highest flicker score %d",
+                            firstTick[0], firstTick[1], wheelFirstTick[0], firstMoved[0], fmtAll(samples), full[0] / 20.0, ahead[0], down,
+                            stoppedAt[0] / 20.0, rose[0], worst[0], maxFlicker[0]));
+                    helper.assertTrue(firstTick[0] == 128.0f, "the shaft before the wheel didn't turn at once: " + firstTick[0]);
+                    // the wheel itself is at about 6 RPM after its first tick: the press no faster than that
+                    helper.assertTrue(firstTick[1] <= wheelFirstTick[0] + 0.5 && firstTick[1] < 10.0f,
+                            "the press turned at once: " + firstTick[1] + " (wheel " + wheelFirstTick[0] + ")");
+                    helper.assertTrue(ahead[0] <= 1.5, "the press ran ahead of the wheel by " + ahead[0]);
+                    helper.assertTrue(worst[0] <= 0.0, "the press didn't follow the wheel: " + worst[0] + " RPM beyond the band");
+                    helper.assertTrue(samples[1] > 0.0 && samples[1] < 120.0, "the press at 1 s: " + samples[1]);
+                    helper.assertTrue(rose[0] <= 0.0, "the press sped up while coasting: " + rose[0]);
+                    helper.assertTrue(stoppedAt[0] > 20, "the press stopped with the motor: " + stoppedAt[0] + " ticks");
+                    helper.assertTrue(maxFlicker[0] < 64, "Create's flicker score reached " + maxFlicker[0]);
+                })
+                .thenSucceed();
+    }
+
+    /** Switched off ({@code flywheelFarSideFollowsWheel}): the press past the wheel turns at the motor's speed at once. */
+    @GameTest(template = FLOOR, batch = BATCH_OFF, timeoutTicks = 400)
+    public static void aMachinePastAFlywheelTurnsAtOnceWhenSwitchedOff(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Chain line = chain(helper, 30, 1, 1);
+        BlockPos press = line.end().east();
+        float[] firstTick = {Float.NaN};
+        whenTicking(helper, line.motor())
+                .thenExecute(() -> speed(level, line.motor(), 128))
+                .thenIdle(1)
+                .thenExecute(() -> firstTick[0] = Math.abs(kinetic(level, press).getSpeed()))
+                .thenWaitUntil(() -> helper.assertTrue(wheel(level, line.wheels()[0]).camafy$locked(), "spinning up"))
+                .thenExecute(() -> {
+                    report("a press past a flywheel, far side switched off", "a tick after the motor started the press turned at "
+                            + firstTick[0] + " RPM");
+                    helper.assertTrue(firstTick[0] == 128.0f, "switched off, the press didn't turn at once: " + firstTick[0]);
+                    speed(level, line.motor(), 0);
+                })
+                .thenSucceed();
+    }
+
+    @BeforeBatch(batch = BATCH_OFF)
+    public static void farSideOff(ServerLevel level) {
+        CreateFlywheels.forceFarSide(false);
+    }
+
+    @AfterBatch(batch = BATCH_OFF)
+    public static void farSideBack(ServerLevel level) {
+        CreateFlywheels.forceFarSide(null);
+    }
+
+    private static String fmt(double value) {
+        return String.format(Locale.ROOT, "%.1f", value);
     }
 
     // ---- rigs ----------------------------------------------------------------------------------------------------

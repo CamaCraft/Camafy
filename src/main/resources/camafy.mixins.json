@@ -43,6 +43,7 @@
     "genesis.TimeCommandTimeOfDayMixin",
     "create.FlywheelBlockEntityMixin",
     "create.RotationPropagatorFlywheelMixin",
+    "create.RotationPropagatorAccessor",
     "create.GeneratingKineticBlockEntityFlywheelMixin"
   ],
   "client": [
@@ -61,6 +62,7 @@
     "client.StormCloudsLevelRendererMixin",
     "client.StormCloudsShaderMixin",
     "client.LightningBoltColourMixin",
+    "client.LightTextureBoltFlashMixin",
     "client.RenderChunkRegionFluidLogMixin",
     "client.ChunkRebuildFluidLogMixin",
     "client.LiquidBlockRendererFluidLogMixin",

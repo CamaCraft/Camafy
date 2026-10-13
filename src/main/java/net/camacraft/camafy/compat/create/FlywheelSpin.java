@@ -26,6 +26,28 @@ public interface FlywheelSpin {
         return false;
     }
 
+    /**
+     * The speed its far side turns at (Create's speed, signed as its shaft's) while it is driven and
+     * {@link CreateFlywheels#farSideFollows}: its own spin in steps, its shaft's once locked, 0 while it hasn't started
+     * (nothing on its far side turns then). While it drives its network itself, its driving speed.
+     */
+    default float camafy$outSpeed() {
+        return 0.0f;
+    }
+
+    /** Sets {@link #camafy$outSpeed()} (a locked wheel retuned with the line that turns it: its far side with its shaft). */
+    default void camafy$setOutSpeed(float out) {
+    }
+
+    /**
+     * What a speed on its far side is multiplied by to give the speed it would have if no flywheel up the line lagged
+     * (its own shaft's speed over its far side's, times the same for the wheel before it): the speed a wheel further down
+     * would be driven at by the input, against which it resists being spun up.
+     */
+    default double camafy$unsplitFactor() {
+        return 1.0;
+    }
+
     /** Becomes its network's source at its own spin if nothing else drives it ({@link CreateFlywheels#takeOverPending}). */
     void camafy$takeOver();
 

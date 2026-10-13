@@ -49,8 +49,13 @@ import java.util.List;
  * @since 0.1.36
  */
 public final class CloudShading {
-    /** Cells shaded at once (the nearest by their edge); each is two vec4 uniforms. */
-    static final int MAX_CELLS = 8;
+    /**
+     * Cells shaded at once; each is two vec4 uniforms. Until 0.1.38 the 8 nearest by their edge: with storms starting all
+     * round the player (More Weathers' far starts, a system being three to five cells: rings, hail, gales) a crowd of
+     * small cells near the camera pushed a big storm out, so its clouds stayed white until the player came close. Now
+     * 16, chosen by how much of the view they shade ({@link #priority}).
+     */
+    static final int MAX_CELLS = 16;
     /** Cells further than this past their edge don't shade (beyond any cloud distance). */
     private static final double MAX_RANGE = 4096.0;
     /** The shade is gone at this share of the radius (a little past the cell's edge). */
@@ -204,7 +209,7 @@ public final class CloudShading {
             if (edge > MAX_RANGE) continue;
             // full shade over the cell's core and most of its falloff, gone a little past its edge
             float inner = (float) (radius * (1.0F - Math.max(0.1F, c.falloff() * 0.6F)));
-            found.add(new double[]{edge, dx, dz, inner, radius * OUTER, shade.r(), shade.g(), shade.b(), amount});
+            found.add(new double[]{-priority(edge, radius * OUTER, amount), dx, dz, inner, radius * OUTER, shade.r(), shade.g(), shade.b(), amount});
         }
         found.sort((a, b) -> Double.compare(a[0], b[0]));
         cellCount = Math.min(MAX_CELLS, found.size());
@@ -218,6 +223,15 @@ public final class CloudShading {
                 put(SHADES, i, 1.0F, 1.0F, 1.0F, 0.0F);
             }
         }
+    }
+
+    /**
+     * How much a cell matters to the clouds in view: its shade by its size as seen from the camera (its outer radius over
+     * the distance to its edge, at most 1: a cell over the camera counts whole), so a big dark storm far off outranks a
+     * small cell nearby (0.1.39; until then the nearest by edge won).
+     */
+    static double priority(double edge, double outer, float amount) {
+        return amount * Math.min(1.0, outer / Math.max(1.0, edge));
     }
 
     private static void put(float[] a, int i, float x, float y, float z, float w) {

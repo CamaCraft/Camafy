@@ -26,6 +26,22 @@ uniform vec4 CamafyStormCell6;
 uniform vec4 CamafyStormShade6;
 uniform vec4 CamafyStormCell7;
 uniform vec4 CamafyStormShade7;
+uniform vec4 CamafyStormCell8;
+uniform vec4 CamafyStormShade8;
+uniform vec4 CamafyStormCell9;
+uniform vec4 CamafyStormShade9;
+uniform vec4 CamafyStormCell10;
+uniform vec4 CamafyStormShade10;
+uniform vec4 CamafyStormCell11;
+uniform vec4 CamafyStormShade11;
+uniform vec4 CamafyStormCell12;
+uniform vec4 CamafyStormShade12;
+uniform vec4 CamafyStormCell13;
+uniform vec4 CamafyStormShade13;
+uniform vec4 CamafyStormCell14;
+uniform vec4 CamafyStormShade14;
+uniform vec4 CamafyStormCell15;
+uniform vec4 CamafyStormShade15;
 uniform vec4 CamafyCloudFog;
 
 in vec4 vertexColor;
@@ -71,6 +87,14 @@ vec4 camafy_storms(vec4 c, vec2 p) {
     c = camafy_storm(c, p, CamafyStormCell5, CamafyStormShade5);
     c = camafy_storm(c, p, CamafyStormCell6, CamafyStormShade6);
     c = camafy_storm(c, p, CamafyStormCell7, CamafyStormShade7);
+    c = camafy_storm(c, p, CamafyStormCell8, CamafyStormShade8);
+    c = camafy_storm(c, p, CamafyStormCell9, CamafyStormShade9);
+    c = camafy_storm(c, p, CamafyStormCell10, CamafyStormShade10);
+    c = camafy_storm(c, p, CamafyStormCell11, CamafyStormShade11);
+    c = camafy_storm(c, p, CamafyStormCell12, CamafyStormShade12);
+    c = camafy_storm(c, p, CamafyStormCell13, CamafyStormShade13);
+    c = camafy_storm(c, p, CamafyStormCell14, CamafyStormShade14);
+    c = camafy_storm(c, p, CamafyStormCell15, CamafyStormShade15);
     return c;
 }
 
