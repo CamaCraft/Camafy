@@ -47,6 +47,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue VMOD_PASTES_ALL_LET_GO;
     private static final ForgeConfigSpec.BooleanValue SHIP_CHUNKS_STAY_IN_THEIR_DIMENSION;
     private static final ForgeConfigSpec.BooleanValue RESENT_SHIPS_REPLACE_LOADED_ONES;
+    private static final ForgeConfigSpec.BooleanValue RESPAWNED_PLAYERS_KEEP_THEIR_SHIPS;
     private static final ForgeConfigSpec.BooleanValue SHIPS_IGNORE_SPECTATORS;
     private static final ForgeConfigSpec.BooleanValue LIQUID_COATINGS;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING;
@@ -60,6 +61,8 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_ENERGY;
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_TORQUE;
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_COAST_SECONDS;
+    private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_LAG_SECONDS;
+    private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEEL_SPIN_UP_OVERSTRESSES;
     private static final ForgeConfigSpec.BooleanValue AIRLESS_PLACES;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> AIRLESS_DIMENSIONS;
 
@@ -220,6 +223,13 @@ public final class CamafyConfig {
                         "position behind VS Genesis' transition screen. On: the new copy replaces the old one. Off: Valkyrien",
                         "Skies' own behaviour.")
                 .define("resentShipsReplaceLoadedOnes", true);
+        RESPAWNED_PLAYERS_KEEP_THEIR_SHIPS = b.comment(
+                        "A player who respawns stays the same player to Valkyrien Skies 2.4.11. Its tables of who watches a ship's",
+                        "chunks kept the dead player (until the garbage collector took it, and then nobody), so the ships round a",
+                        "player who had died could stop reaching that player's client: invisible ships, rubber-banding where they",
+                        "are. On: the dead player's place in those tables goes to the new player at once. Off: Valkyrien Skies' own",
+                        "behaviour.")
+                .define("respawnedPlayersKeepTheirShips", true);
         SHIPS_IGNORE_SPECTATORS = b.comment(
                         "Ships never carry or turn a player in spectator mode. Valkyrien Skies 2.4.11 counted a spectator over or",
                         "beside a ship as standing on it and dragged it along (and turned it with the ship).",
@@ -304,15 +314,27 @@ public final class CamafyConfig {
                 .defineInRange("flywheelStoredEnergy", 8192.0, 1.0, 1.0E9);
         CREATE_FLYWHEEL_TORQUE = b.comment(
                         "The most a flywheel takes from or gives to its shaft, in SU per RPM (as Create counts a machine's stress",
-                        "impact): how hard a network may spin it up (about 1 s from rest to 256 RPM at the defaults, if the network",
-                        "can spare it), what it gives back when driven slower than it spins, and its capacity while it drives its",
-                        "network itself. A heavier network overstresses: its machines stop and the wheel runs down against them at",
-                        "this torque (well under a second from 128 RPM at the defaults).")
+                        "impact): the most a wheel being spun up loads its network with (it takes in proportion to how far behind it",
+                        "is, see flywheelLagSeconds), the most it gives back when driven slower than it spins, and its capacity while",
+                        "it drives its network itself (every flywheel turning with it adds as much). A heavier network overstresses:",
+                        "its machines stop and the wheels run down against them at this torque.")
                 .defineInRange("flywheelTorque", 64.0, 1.0, 1.0E6);
         CREATE_FLYWHEEL_COAST_SECONDS = b.comment(
                         "How long a free flywheel (nothing on its network but shafts) coasts from 256 RPM to a stop, in seconds: its",
                         "bearing's friction. Machines on its network make it stop sooner, the more stress the sooner.")
                 .defineInRange("flywheelCoastSeconds", 120.0, 1.0, 100000.0);
+        CREATE_FLYWHEEL_LAG_SECONDS = b.comment(
+                        "How far a flywheel lags what spins it up, as a time constant in seconds. Being spun up it loads its network",
+                        "in proportion to how far it is behind the shaft (up to flywheelTorque), so a line of flywheels takes a lot",
+                        "of stress at once, and a network pays more energy than the wheels store. Each wheel of a line speeds up",
+                        "only as fast as the one before it lets it: a line spins up as a wave, every wheel about this much behind",
+                        "the last, and settles at one speed. Flywheels turning together on one network share their energy and load.")
+                .defineInRange("flywheelLagSeconds", 1.0, 0.05, 60.0);
+        CREATE_FLYWHEEL_SPIN_UP_OVERSTRESSES = b.comment(
+                        "On: a network too weak for the flywheels it spins up overstresses (its machines stop, the wheels take",
+                        "everything) until they have caught up. Off: a flywheel takes only what its network can spare, so it never",
+                        "overstresses one and a weak network just spins it up slowly.")
+                .define("flywheelSpinUpOverstresses", true);
         b.pop();
         b.comment("Air (compat.space.Air)").push("air");
         AIRLESS_PLACES = b.comment(
@@ -392,6 +414,16 @@ public final class CamafyConfig {
     /** {@code create.flywheelTorque} (SU per RPM, default 64). @since 0.1.36 */
     public static double createFlywheelTorque() {
         return ConfigUtil.getOr(CREATE_FLYWHEEL_TORQUE, 64.0);
+    }
+
+    /** {@code create.flywheelSpinUpOverstresses} (default true). @since 0.1.38 */
+    public static boolean createFlywheelSpinUpOverstresses() {
+        return ConfigUtil.getOr(CREATE_FLYWHEEL_SPIN_UP_OVERSTRESSES, true);
+    }
+
+    /** {@code create.flywheelLagSeconds} (default 1). @since 0.1.38 */
+    public static double createFlywheelLagSeconds() {
+        return ConfigUtil.getOr(CREATE_FLYWHEEL_LAG_SECONDS, 1.0);
     }
 
     /** {@code create.flywheelCoastSeconds} (default 120). @since 0.1.36 */
@@ -482,6 +514,11 @@ public final class CamafyConfig {
     /** {@code valkyrienSkies.resentShipsReplaceLoadedOnes} (default true). @since 0.1.37 */
     public static boolean resentShipsReplaceLoadedOnes() {
         return ConfigUtil.getOr(RESENT_SHIPS_REPLACE_LOADED_ONES, true);
+    }
+
+    /** {@code valkyrienSkies.respawnedPlayersKeepTheirShips} (default true). @since 0.1.38 */
+    public static boolean respawnedPlayersKeepTheirShips() {
+        return ConfigUtil.getOr(RESPAWNED_PLAYERS_KEEP_THEIR_SHIPS, true);
     }
 
     /** {@code valkyrienSkies.shipsIgnoreSpectators} (default true). @since 0.1.37 */

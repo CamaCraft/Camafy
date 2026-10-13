@@ -35,7 +35,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class DevWeathers {
     public static WeatherType SANDSTORM, STORM;
     public static WeatherType TEST_RAIN, TEST_DRY, TEST_SNOW, TEST_FOG, TEST_THUNDER, TEST_WIND, TEST_EFFECT;
-    public static WeatherType TEST_SPAWNER, TEST_DESERT_ONLY, TEST_NETHER_ONLY, TEST_CAPPED;
+    public static WeatherType TEST_SPAWNER, TEST_DESERT_ONLY, TEST_NETHER_ONLY, TEST_CAPPED, TEST_FAR;
+    /** {@link #TEST_FAR} starts only while its test runs. */
+    public static volatile boolean farOn;
 
     /** Entity effect calls per entity (the entity-effect test reads it). */
     public static final Map<UUID, Integer> EFFECT_HITS = new ConcurrentHashMap<>();
@@ -86,6 +88,10 @@ public final class DevWeathers {
                 .build());
         TEST_CAPPED = Weathers.register(test("test_capped").overlay().radius(2, 2)
                 .spawns(SpawnRules.builder().perDay(50).dimensions(l -> true).maxPerDimension(3).minSpacing(0).distance(0, 0).build())
+                .build());
+        TEST_FAR = Weathers.register(test("test_far").overlay().radius(2, 2)
+                .spawns(SpawnRules.builder().perDay(50).dimensions(l -> farOn).maxPerDimension(1_000_000).minSpacing(0).distance(0, 192)
+                        .farDistance(() -> 3000.0, () -> 1.0).build())
                 .build());
     }
 

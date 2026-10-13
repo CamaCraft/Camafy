@@ -27,38 +27,47 @@ uniform vec4 CamafyStormShade6;
 uniform vec4 CamafyStormCell7;
 uniform vec4 CamafyStormShade7;
 uniform vec4 CamafyCloudFog;
+// How far the weather fog pulled the fog in (1: not at all): the clouds' own fog is put back as it was without it,
+// the weather's part is camafy_weather_fog's.
+uniform float CamafyFogScale;
 
 in vec2 texCoord0;
 in float vertexDistance;
 in vec4 vertexColor;
 in vec4 normal;
-in vec2 camafyRelXZ;
-in float camafyDistance;
+in vec3 camafyRel;
 
 out vec4 fragColor;
 
 // Camafy's storm clouds: a cell's shade at a cloud fragment, fading from the cell's core (cell.z, blocks from its
 // centre) to past its edge (cell.w); cell.xy is the centre relative to the camera, shade.a how far the colour moves
 // to its own luminance times shade.rgb (vanilla's rain: 0.6 grey by 0.95).
-vec3 camafy_storm(vec3 c, vec2 p, vec4 cell, vec4 shade) {
+// The shade also thickens the clouds (.a: the strongest shade so far): a storm's clouds hide the stars behind them.
+vec4 camafy_storm(vec4 c, vec2 p, vec4 cell, vec4 shade) {
     if (shade.a <= 0.0) {
         return c;
     }
-    float t = 1.0 - smoothstep(cell.z, cell.w, length(p - cell.xy));
-    float lum = dot(c, vec3(0.3, 0.59, 0.11));
-    return mix(c, lum * shade.rgb, shade.a * t);
+    float t = shade.a * (1.0 - smoothstep(cell.z, cell.w, length(p - cell.xy)));
+    float lum = dot(c.rgb, vec3(0.3, 0.59, 0.11));
+    return vec4(mix(c.rgb, lum * shade.rgb, t), max(c.a, t));
 }
 
-// Camafy's clouds in weather fog: how far a cloud fragment has faded into the fog a weather pulled in, by its real
-// distance from the camera (fog.x start, fog.y end, fog.z how far the weather pulled the view in; 0: none).
-float camafy_weather_fog(float d, vec4 fog) {
+// Camafy's clouds in weather fog: how far a cloud fragment (rel: from the camera) has faded into the fog a weather
+// pulled in (fog.x start, fog.y end, fog.z how far the weather pulled the view in, 0: none; fog.w how much that
+// weather covers the sky). Fog that covers the sky (heavy fog, smog, a whiteout) hides the clouds by their distance
+// through the air; rain only across the ground: the cloud base overhead shows, the clouds toward the horizon fade
+// (by twice their height over the camera at least, so they show down to about 27 degrees above the horizon).
+float camafy_weather_fog(vec3 rel, vec4 fog) {
     if (fog.z <= 0.0 || fog.y <= fog.x) {
         return 0.0;
     }
-    return fog.z * clamp((d - fog.x) / (fog.y - fog.x), 0.0, 1.0);
+    float through = clamp((length(rel) - fog.x) / (fog.y - fog.x), 0.0, 1.0);
+    float reach = max(fog.y, 2.0 * abs(rel.y));
+    float across = smoothstep(max(fog.x, 0.3 * reach), reach, length(rel.xz));
+    return fog.z * mix(across, through, clamp(fog.w, 0.0, 1.0));
 }
 
-vec3 camafy_storms(vec3 c, vec2 p) {
+vec4 camafy_storms(vec4 c, vec2 p) {
     c = camafy_storm(c, p, CamafyStormCell0, CamafyStormShade0);
     c = camafy_storm(c, p, CamafyStormCell1, CamafyStormShade1);
     c = camafy_storm(c, p, CamafyStormCell2, CamafyStormShade2);
@@ -75,11 +84,12 @@ void main() {
     if (color.a < 0.1) {
         discard;
     }
-    float weatherFog = camafy_weather_fog(camafyDistance, CamafyCloudFog);
+    float weatherFog = camafy_weather_fog(camafyRel, CamafyCloudFog);
     if (weatherFog >= 0.995) {
         discard;
     }
-    color.rgb = mix(camafy_storms(color.rgb, camafyRelXZ), FogColor.rgb, weatherFog);
-    color.a *= 1.0 - weatherFog;
-    fragColor = linear_fog(color, vertexDistance, FogStart, FogEnd, FogColor);
+    vec4 storms = camafy_storms(vec4(color.rgb, 0.0), camafyRel.xz);
+    color.rgb = mix(storms.rgb, FogColor.rgb, weatherFog);
+    color.a = mix(color.a, 1.0, storms.a) * (1.0 - weatherFog);
+    fragColor = linear_fog(color, vertexDistance, FogStart * CamafyFogScale, FogEnd * CamafyFogScale, FogColor);
 }

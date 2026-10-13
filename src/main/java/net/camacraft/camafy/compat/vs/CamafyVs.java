@@ -59,6 +59,7 @@ public final class CamafyVs {
         MinecraftForge.EVENT_BUS.addListener(net.camacraft.camafy.compat.vs.impl.ShipyardBorderLight::onServerStopped);
         // Ships' coats (liquids.coatings): each level's ships sampled once a second for the liquid they sit in.
         MinecraftForge.EVENT_BUS.addListener(ShipCoats::onLevelTick);
+        MinecraftForge.EVENT_BUS.addListener(net.camacraft.camafy.compat.vs.impl.RespawnedPlayers::onClone);
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent e) -> {
             if (e.getEntity() instanceof net.minecraft.server.level.ServerPlayer p) ShipFire.onPlayerChangedLevel(p);
         });

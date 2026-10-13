@@ -36,6 +36,7 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.vs.FireBlockShipSpreadMixin",
             "net.camacraft.camafy.mixin.vs.ChunkMapShipWatchersMixin",
             "net.camacraft.camafy.mixin.vs.ShipCreatePacketReplaceMixin",
+            "net.camacraft.camafy.mixin.vs.ShipUnloadKeepChunksMixin",
             "net.camacraft.camafy.mixin.client.vs.ClientChunkCacheShipChunksMixin");
 
     /** Mixins that only act with Valkyrien Skies (any version): left out without it (compat.vs.ShipJukebox). */

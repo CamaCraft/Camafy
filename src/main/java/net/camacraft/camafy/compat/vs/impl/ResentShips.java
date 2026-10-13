@@ -37,6 +37,13 @@ public final class ResentShips {
     private static volatile Field worldField;
     private static volatile boolean broken;
     private static volatile int replaced;
+    /** {@code -Dcamafy.resentShipsDropChunks=true}: 0.1.37's replacement, dropping the chunks (a test run's A/B). */
+    private static final boolean DROP_CHUNKS = Boolean.getBoolean("camafy.resentShipsDropChunks");
+    private static final long NONE = Long.MIN_VALUE;
+    /** The ship whose replacement is under way in the client's dimension (render thread). */
+    private static long keepChunksOf = NONE;
+    private static volatile int keptChunks;
+    private static volatile Object unit;
     private static volatile long loggedAt;
 
     private ResentShips() {}
@@ -56,7 +63,18 @@ public final class ResentShips {
                 Ship old = world.getAllShips().getById(id);
                 if (old == null) continue;
                 String was = old.getChunkClaimDimension(), now = data.getChunkClaimDimension();
-                world.removeShip(id);
+                // 0.1.38: in the dimension the client is in, the chunks it holds for the ship are the new copy's too.
+                // VS's unload listener drops every chunk of the ship's claim, and the server, which has sent them
+                // already, doesn't send them again: the ship stood there with no blocks, invisible, its hull still
+                // solid on the server (the player rubber-banding against it).
+                boolean keep = !DROP_CHUNKS && now != null && now.equals(ClientShipDimension.current());
+                keepChunksOf = keep ? id : NONE;
+                try {
+                    world.removeShip(id);
+                } finally {
+                    keepChunksOf = NONE;
+                }
+                if (keep) keptChunks++;
                 replaced++;
                 long t = System.nanoTime();
                 if (loggedAt == 0L || t - loggedAt > 10_000_000_000L) {
@@ -70,6 +88,29 @@ public final class ResentShips {
             LogOnce.warn(Camafy.LOGGER, "camafy:vs:resent-ships",
                     "Camafy can't replace ships Valkyrien Skies sends again; its own handling stays: {}", t.toString());
         }
+    }
+
+    /** VS's unload listener for {@code shipId} keeps the ship's chunks: a replacement in the client's own dimension. */
+    public static boolean keepsChunksOf(long shipId) {
+        return keepChunksOf == shipId && shipId != NONE;
+    }
+
+    /** {@code kotlin.Unit.INSTANCE}, what VS's listener returns (Kotlin is VS's, not on Camafy's classpath). */
+    public static Object unit() {
+        Object u = unit;
+        if (u == null) {
+            try {
+                unit = u = Class.forName("kotlin.Unit").getField("INSTANCE").get(null);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        return u;
+    }
+
+    /** Replacements whose chunks were kept (for the harness). */
+    public static int keptChunks() {
+        return keptChunks;
     }
 
     /** Ships replaced so far (for the harness). */

@@ -19,8 +19,7 @@ out vec2 texCoord0;
 out float vertexDistance;
 out vec4 vertexColor;
 out vec4 normal;
-out vec2 camafyRelXZ;
-out float camafyDistance;
+out vec3 camafyRel;
 
 void main() {
     vec4 viewPos = ModelViewMat * vec4(Position, 1.0);
@@ -30,6 +29,5 @@ void main() {
     vertexDistance = fog_distance(ModelViewMat, Position, FogShape);
     vertexColor = Color;
     normal = ProjMat * ModelViewMat * vec4(Normal, 0.0);
-    camafyRelXZ = (CamafyInvView * viewPos).xz;
-    camafyDistance = length(viewPos.xyz);
+    camafyRel = (CamafyInvView * viewPos).xyz;
 }

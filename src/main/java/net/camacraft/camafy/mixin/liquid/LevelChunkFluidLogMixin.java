@@ -39,6 +39,7 @@ public abstract class LevelChunkFluidLogMixin implements FluidLogChunk {
     @Override
     public void camafy$setFluidLogs(@Nullable Long2ObjectMap<Fluid> logs) {
         camafy$logs = logs;
+        if (logs != null && !logs.isEmpty()) FluidLogging.noteRecords();
     }
 
     @Redirect(method = "getFluidState(III)Lnet/minecraft/world/level/material/FluidState;", at = @At(value = "INVOKE",

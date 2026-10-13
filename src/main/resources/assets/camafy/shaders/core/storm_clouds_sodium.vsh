@@ -14,8 +14,7 @@ uniform mat4 CamafyInvView;
 
 out float vertexDistance;
 out vec4 vertexColor;
-out vec2 camafyRelXZ;
-out float camafyDistance;
+out vec3 camafyRel;
 
 void main() {
     vec4 viewPos = ModelViewMat * vec4(Position, 1.0);
@@ -23,6 +22,5 @@ void main() {
     vec4 pos = ModelViewMat * vec4(Position.x, 0.0, Position.z, 1.0);
     vertexDistance = length(pos.xyz);
     vertexColor = Color;
-    camafyRelXZ = (CamafyInvView * viewPos).xz;
-    camafyDistance = length(viewPos.xyz);
+    camafyRel = (CamafyInvView * viewPos).xyz;
 }

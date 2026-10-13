@@ -1,16 +1,21 @@
 package net.camacraft.camafy.weather;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.QuartPos;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.DoubleSupplier;
 import java.util.function.Predicate;
 
 /**
@@ -22,6 +27,12 @@ import java.util.function.Predicate;
  * A roll that succeeds picks a point {@link #minDistance()} to {@link #maxDistance()} blocks from
  * one of the area's players, in a loaded chunk (the spawner never loads chunks), and the cell
  * starts there if every rule below passes at the point's surface.
+ *
+ * <p>A type may also start far from the players ({@link Builder#farDistance}, 0.1.38): a share of its rolls picks a
+ * point anywhere in the ring out to that distance (evenly over its area), loaded or not. Nothing is loaded for it: an
+ * unloaded point's surface is taken at sea level (the world generator's base height, {@link #surfaceAt}, only for a type
+ * that rules on surface heights: it costs about 3 ms a column in a noise world) and its biome is the biome source's
+ * ({@link #biomeAt}); conditions asked about such a point should read the biome through {@link #biomeAt} too.
  */
 public final class SpawnRules {
     /** Ticks between spawn checks. */
@@ -45,6 +56,7 @@ public final class SpawnRules {
     private final int maxPerDimension;
     private final double minSpacing;
     private final double minDistance, maxDistance;
+    private final DoubleSupplier farDistance, farShare;
 
     private SpawnRules(Builder b) {
         this.perDay = b.perDay;
@@ -57,6 +69,8 @@ public final class SpawnRules {
         this.minSpacing = b.minSpacing;
         this.minDistance = b.minDistance;
         this.maxDistance = b.maxDistance;
+        this.farDistance = b.farDistance;
+        this.farShare = b.farShare;
     }
 
     public static Builder builder() {
@@ -74,11 +88,47 @@ public final class SpawnRules {
     public boolean allowsDimension(ServerLevel level) { return dimensions.test(level); }
     public boolean allowsBiome(Holder<Biome> biome) { return biomes.test(biome); }
     public boolean allowsSurface(int y) { return y >= minSurfaceY && y <= maxSurfaceY; }
+    /** Whether the type rules on surface heights ({@link Builder#surfaceHeight}). @since 0.1.38 */
+    public boolean rulesOnSurface() { return minSurfaceY != Integer.MIN_VALUE || maxSurfaceY != Integer.MAX_VALUE; }
     public boolean allows(ServerLevel level, BlockPos surface, RandomSource random) { return condition.test(level, surface, random); }
     public int maxPerDimension() { return maxPerDimension; }
     public double minSpacing() { return minSpacing; }
     public double minDistance() { return minDistance; }
     public double maxDistance() { return maxDistance; }
+    /** How far from the player a far roll may go, blocks (at most {@link #maxDistance()}: no far rolls). @since 0.1.38 */
+    public double farDistance() { return farDistance.getAsDouble(); }
+    /** The share of rolls that are far rolls, 0 to 1. @since 0.1.38 */
+    public double farShare() { return Mth.clamp(farShare.getAsDouble(), 0.0, 1.0); }
+
+    /**
+     * The biome at a position without loading or waiting for a chunk: the loaded chunk's, else what the biome source
+     * puts there. For spawn conditions, which far rolls ask about unloaded points ({@code Level.getBiome} there can wait
+     * on a chunk that is still being made).
+     *
+     * @since 0.1.38
+     */
+    public static Holder<Biome> biomeAt(ServerLevel level, BlockPos pos) {
+        if (level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != null) return level.getBiome(pos);
+        return level.getUncachedNoiseBiome(QuartPos.fromBlock(pos.getX()), QuartPos.fromBlock(pos.getY()), QuartPos.fromBlock(pos.getZ()));
+    }
+
+    /**
+     * The surface at a column (the first free block over the motion-blocking heightmap) without loading or waiting for
+     * a chunk: the loaded chunk's, else the world generator's base height (terrain and water, no trees or buildings).
+     * {@link Integer#MIN_VALUE} when the generator can't say.
+     *
+     * @since 0.1.38
+     */
+    public static int surfaceAt(ServerLevel level, int x, int z) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+        if (chunk != null) return chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, x & 15, z & 15) + 1;
+        try {
+            return level.getChunkSource().getGenerator().getBaseHeight(x, z, Heightmap.Types.MOTION_BLOCKING, level,
+                    level.getChunkSource().randomState());
+        } catch (RuntimeException e) {
+            return Integer.MIN_VALUE;
+        }
+    }
 
     /** Dimensions where vanilla weather happens: sky light and no ceiling (the overworld and its kind). */
     public static boolean weatherDimension(Level level) {
@@ -94,6 +144,7 @@ public final class SpawnRules {
         private int maxPerDimension = 16;
         private double minSpacing = -1;
         private double minDistance = 0, maxDistance = 192;
+        private DoubleSupplier farDistance = () -> 0.0, farShare = () -> 0.0;
 
         private Builder() {}
 
@@ -157,6 +208,19 @@ public final class SpawnRules {
             if (min < 0 || max < min) throw new IllegalArgumentException("distance: 0 <= min <= max");
             this.minDistance = min;
             this.maxDistance = max;
+            return this;
+        }
+
+        /**
+         * Far starts: with chance {@code share} a roll's point lies anywhere between {@link #distance}'s far end and
+         * {@code max} blocks from the player, evenly over that ring's area, loaded or not (see the class comment).
+         * Read at every roll, so both can come from a config.
+         *
+         * @since 0.1.38
+         */
+        public Builder farDistance(DoubleSupplier max, DoubleSupplier share) {
+            this.farDistance = Objects.requireNonNull(max);
+            this.farShare = Objects.requireNonNull(share);
             return this;
         }
 

@@ -18,6 +18,14 @@ public interface FlywheelSpin {
     /** The stress impact (SU per RPM) it puts on its network now: positive while being spun up, negative while giving. */
     float camafy$impact();
 
+    /**
+     * Whether it turns with its shaft (locked to what drives it: a motor's network, or the flywheel that drives its
+     * network). A locked wheel's energy and load are its network's: the driving flywheel slows them all as one.
+     */
+    default boolean camafy$locked() {
+        return false;
+    }
+
     /** Becomes its network's source at its own spin if nothing else drives it ({@link CreateFlywheels#takeOverPending}). */
     void camafy$takeOver();
 

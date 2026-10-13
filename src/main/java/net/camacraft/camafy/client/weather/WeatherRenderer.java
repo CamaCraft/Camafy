@@ -72,6 +72,16 @@ public interface WeatherRenderer {
     }
 
     /**
+     * The colour of lightning in a cell of this type, {@code 0xRRGGBB}, or -1 for vanilla's (the default): vanilla's
+     * bolts that strike inside the cell are drawn in it and the sky flash after one takes it ({@link BoltColours}).
+     *
+     * @since 0.1.38
+     */
+    default int boltColor(WeatherCell cell) {
+        return -1;
+    }
+
+    /**
      * The sky's brightness factor ({@code ClientLevel.getSkyDarken}, 0.2 to 1), which the lightmap
      * uses for sky light: lower it for a darker world beyond what {@code skyDarkening} does.
      */

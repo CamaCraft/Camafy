@@ -48,6 +48,13 @@ import java.util.WeakHashMap;
  *   (Create detaches it and attaches it again) keeps driving: the wheel follows it ({@link #sourceRemoved}).</li>
  *   <li>Two flywheels: the faster drives, the slower is spun up by it (both converge). Broken while spinning: its energy is
  *   lost with it. Saved and loaded with its spin; nothing runs while its chunk is unloaded.</li>
+ *   <li><b>A line of flywheels</b> (0.1.38) on one network is one body once they turn together (locked): the
+ *   wheel that drives the network drains all their energy by the network's stress, its capacity is theirs together,
+ *   and they stop together. Being spun up, each wheel loads the network by its slip against the shaft (up to its
+ *   torque) but speeds up no faster than the wheel before it lets it ({@code flywheelLagSeconds}): a wave, then all
+ *   locked. Before, every other wheel was braked to the network on its own, and the overstress a take caused flickered
+ *   every tick until Create's flicker score broke blocks.</li>
+ *   <li>The readout's top energy is the energy at the server's top speed (Create's {@code maxRotationSpeed}).</li>
  * </ul>
  * The client draws the wheel at its synced spin (extrapolated between updates). Switching it off leaves every flywheel a
  * plain Create flywheel again (its spin is forgotten, a coasting one stops driving its network).</p>
@@ -56,13 +63,25 @@ public final class CreateFlywheels {
 
     /** Below this (RPM) a free flywheel has stopped. */
     public static final double MIN_RPM = 1.0;
-    /** Create's top speed (RPM): what {@code flywheelStoredEnergy} is given at. */
+    /**
+     * Create's default top speed (RPM): what {@code flywheelStoredEnergy} is given at (a wheel's inertia, whatever the
+     * server's limit). The readout's "top energy" is the energy at the server's limit ({@link #topRpm}).
+     */
     public static final double TOP_RPM = 256.0;
+    /** A wheel within this share of what it follows (or {@link #LOCK_RPM}) turns with it, locked (see {@link #locks}). */
+    public static final double LOCK_SHARE = 0.0025;
+    public static final double LOCK_RPM = 0.1;
+    /** A locked wheel stays locked while within this share of what it follows (or {@link #UNLOCK_RPM}). */
+    public static final double UNLOCK_SHARE = 0.01;
+    public static final double UNLOCK_RPM = 0.5;
+
     /** The least step (RPM) a coasting flywheel retunes its network by, and the share of its speed it may lag first. */
     public static final double STEP_RPM = 1.0;
     public static final double STEP_SHARE = 0.04;
     /** Ticks between two retunings of a coasting flywheel's network at most. */
     public static final int STEP_TICKS = 4;
+    /** ... unless its network lags its spin by this share: retuned at once. */
+    public static final double LAG_SHARE = 0.1;
     /** Ticks between two re-propagations, when a network can't be retuned by scaling (a speed controller on it). */
     public static final int REPROPAGATE_TICKS = 40;
 
@@ -94,6 +113,55 @@ public final class CreateFlywheels {
     /** Its bearing's friction (SU per RPM): what stops it from 256 RPM in {@code flywheelCoastSeconds} on its own. */
     public static double friction() {
         return inertia() * TOP_RPM / Math.max(1.0, CamafyConfig.createFlywheelCoastSeconds());
+    }
+
+    /**
+     * The coupling (SU per RPM of torque per RPM it is behind or ahead): a wheel takes, or gives, torque in proportion to
+     * its slip against what drives it, so it lags by {@code flywheelLagSeconds} as a time constant.
+     */
+    public static double coupling() {
+        return inertia() / Math.max(0.05, CamafyConfig.createFlywheelLagSeconds());
+    }
+
+    /** Whether spinning a wheel up may overstress its network ({@code create.flywheelSpinUpOverstresses}). */
+    public static boolean spinUpOverstresses() {
+        return CamafyConfig.createFlywheelSpinUpOverstresses();
+    }
+
+    /**
+     * The server's top speed (Create's {@code maxRotationSpeed}, RPM; 256 when it can't be read): no wheel spins faster,
+     * and a wheel spinning at it is at its top energy.
+     */
+    public static double topRpm() {
+        try {
+            double top = com.simibubi.create.infrastructure.config.AllConfigs.server().kinetics.maxRotationSpeed.get();
+            return top >= 1.0 ? top : TOP_RPM;
+        } catch (RuntimeException | LinkageError e) {
+            return TOP_RPM;
+        }
+    }
+
+    /** The share (0 to 1) of its top energy a wheel spinning at {@code rpm} holds: energy goes with the square of the spin. */
+    public static double storedShare(double rpm) {
+        double top = topRpm();
+        return Math.min(1.0, (rpm * rpm) / (top * top));
+    }
+
+    /** {@code rpm} held to the server's top speed. */
+    public static double clampToTop(double rpm) {
+        double top = topRpm();
+        return Math.max(-top, Math.min(top, rpm));
+    }
+
+    /**
+     * Whether a wheel spinning at {@code w} turns with what it follows ({@code target}, RPM): close enough to lock, or,
+     * already {@code locked}, not yet far enough to slip again (a motor nudged by an RPM keeps its wheels locked).
+     */
+    public static boolean locks(double w, double target, boolean locked) {
+        if (target == 0.0 || Math.signum(w) != Math.signum(target)) return false;
+        double off = Math.abs(w - target);
+        double a = Math.abs(target);
+        return off <= Math.max(LOCK_RPM, LOCK_SHARE * a) || locked && off <= Math.max(UNLOCK_RPM, UNLOCK_SHARE * a);
     }
 
     /** The energy (SU seconds) a flywheel spinning at {@code rpm} holds. */
@@ -150,6 +218,10 @@ public final class CreateFlywheels {
         try {
             List<BlockEntity> due = new ArrayList<>(PENDING);
             PENDING.clear();
+            // the fastest first: it drives, the others on its network join it and give it their surplus (a slower one
+            // driving first had the faster ones overpowered by it and braked down to it)
+            due.sort((a, b) -> Double.compare(Math.abs(b instanceof FlywheelSpin sb ? sb.camafy$spin() : 0.0),
+                    Math.abs(a instanceof FlywheelSpin sa ? sa.camafy$spin() : 0.0)));
             for (BlockEntity be : due) {
                 if (be instanceof FlywheelSpin spin && !be.isRemoved()) spin.camafy$takeOver();
             }

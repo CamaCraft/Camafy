@@ -19,6 +19,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
@@ -85,6 +86,8 @@ public final class InstancedShips {
     private static final boolean DEBUG = Boolean.getBoolean("camafy.debugInstancedShips");
     /** {@code -Dcamafy.instancedShips=false}: off whatever the config says (a test run that must see Valkyrien Skies' own drawing). */
     private static final boolean FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.instancedShips"));
+    /** {@code -Dcamafy.instancedShipsOldCrowding=true}: 0.1.37's crowding (world entities, a gap in Flywheel's set) for an A/B. */
+    private static final boolean OLD_CROWDING = Boolean.getBoolean("camafy.instancedShipsOldCrowding");
 
     /** Ticks a ship is left alone after it appears or changes before it is read (a second). */
     static final int QUIET_TICKS = 20;
@@ -798,14 +801,25 @@ public final class InstancedShips {
                 }
             }
         }
+        LongArrayList nowWhole = null;
         for (long key : whole) {
             partial.remove(key);
-            // collected in part until now: out of the set this once, so that it comes back collected whole
-            if (lastPartial.containsKey(key)) sections.remove(key);
+            if (lastPartial.containsKey(key) && OLD_CROWDING) {
+                sections.remove(key);
+            } else if (lastPartial.containsKey(key)) {
+                if (nowWhole == null) nowWhole = new LongArrayList();
+                nowWhole.add(key);
+            }
         }
         if (!partial.equals(lastPartial)) {
             lastPartial = partial;
             FlywheelLightSections.partialBoxes(partial);
+        }
+        // collected in part until now: collected again, whole. 0.1.37 took such a section out of Flywheel's set for a
+        // moment instead, and every instance reading it drew black meanwhile (0.1.38). A light update for the section
+        // is what makes Flywheel collect it afresh (its ClientChunkCache hook), with the boxes above already in place.
+        if (nowWhole != null) {
+            for (int i = 0; i < nowWhole.size(); i++) in.getChunkSource().onLightUpdate(LightLayer.BLOCK, SectionPos.of(nowWhole.getLong(i)));
         }
         if (!sections.equals(lastSections)) {
             lastSections = sections;
@@ -813,12 +827,24 @@ public final class InstancedShips {
         }
     }
 
-    /** Whether any entity but a player is in or within {@link #CROWD_MARGIN} of a family member's box in the shipyard. */
+    /**
+     * Whether any entity but a player is in or within {@link #CROWD_MARGIN} of a family member's box in the shipyard.
+     *
+     * <p>The entities are looked at one by one: Valkyrien Skies 2.4.11 turns a shipyard box asked of
+     * {@code Level.getEntities} into the ship's place in the world, so 0.1.37 counted every mob, item or cart that came
+     * within 16 blocks of a ship in the world (a ship moving past them, or they past it) and switched its light sections
+     * between part and whole each time; with the switch's gap in Flywheel's set that drew the ship black for a moment
+     * (0.1.38). Only entities really in the shipyard (a contraption on the deck) read these sections.
+     */
     private static boolean crowded(ClientLevel in, Tracked t) {
         Family f = t.family;
         if (f == null) return false;
         AABB box = new AABB(t.minX, t.minY, t.minZ, t.minX + f.content.sizeX, t.minY + f.content.sizeY, t.minZ + f.content.sizeZ)
                 .inflate(CROWD_MARGIN);
-        return !in.getEntities((Entity) null, box, e -> !(e instanceof Player)).isEmpty();
+        if (OLD_CROWDING) return !in.getEntities((Entity) null, box, e -> !(e instanceof Player)).isEmpty();
+        for (Entity e : in.entitiesForRendering()) {
+            if (!(e instanceof Player) && box.contains(e.getX(), e.getY(), e.getZ())) return true;
+        }
+        return false;
     }
 }

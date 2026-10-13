@@ -36,6 +36,7 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.IntValue INSTANCED_SHIPS_MIN_FAMILY;
     private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS_BIOME_TINT;
     private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS_OWN_LIGHT_ONLY;
+    private static final ForgeConfigSpec.BooleanValue SHIPS_TAKE_WORLD_BIOME;
     private static final ForgeConfigSpec.BooleanValue VMOD_SCHEMATIC_PREVIEW_ATLAS;
 
     static {
@@ -140,6 +141,13 @@ public final class CamafyClientConfig {
                         "before (a torch walked among 32 instanced ships cost 700 ms a second of collecting with Starlight).",
                         "Applies at once, no restart.")
                 .define("instancedShipsOwnLightOnly", true);
+        SHIPS_TAKE_WORLD_BIOME = b.comment(
+                        "Ships drawn by Valkyrien Skies (not instanced) take the colours of the biome they are in: grass, leaves,",
+                        "vines and water on a ship flown into a swamp turn swamp-coloured, sweeping across the ship over about a",
+                        "second, once the biome under the ship changes (looked at once a second). This client's copy of the",
+                        "ship's shipyard chunks gets that biome; the server's is untouched. Off: the biome of the ship's place in",
+                        "the shipyard, as Valkyrien Skies draws it. Applies at once, no restart.")
+                .define("shipsTakeWorldBiome", true);
         b.pop();
         b.comment("VMod.").push("vmod");
         VMOD_SCHEMATIC_PREVIEW_ATLAS = b.comment(
@@ -301,6 +309,15 @@ public final class CamafyClientConfig {
      */
     public static boolean instancedShipsOwnLightOnly() {
         return ConfigUtil.getOr(INSTANCED_SHIPS_OWN_LIGHT_ONLY, true);
+    }
+
+    /**
+     * Whether ships drawn by Valkyrien Skies take the biome of their place in the world ({@code valkyrienSkies.shipsTakeWorldBiome}).
+     *
+     * @since 0.1.38
+     */
+    public static boolean shipsTakeWorldBiome() {
+        return ConfigUtil.getOr(SHIPS_TAKE_WORLD_BIOME, true);
     }
 
     /**

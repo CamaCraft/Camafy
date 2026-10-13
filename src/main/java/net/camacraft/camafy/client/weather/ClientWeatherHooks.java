@@ -78,6 +78,7 @@ public final class ClientWeatherHooks {
         forgeBus.addListener(ClientWeatherHooks::onFogColor);
         forgeBus.addListener(ClientWeatherHooks::onFog);
         forgeBus.addListener(ClientWeatherHooks::onRenderStage);
+        forgeBus.addListener(BoltColours::onEntityJoin);
         modBus.addListener(CloudShading::registerShaders);
         modBus.addListener((RegisterGuiOverlaysEvent event) ->
                 HudOverlays.above(event, VanillaGuiOverlay.VIGNETTE, "weather", (gui, graphics, partialTick, width, height) ->
@@ -227,7 +228,7 @@ public final class ClientWeatherHooks {
         if (level != Minecraft.getInstance().level) return color;
         Vec3[] out = {color};
         each(views(partialTick, mainCamera()), true, "skyColor", (r, v) -> out[0] = r.skyColor(v, out[0]));
-        return out[0];
+        return BoltColours.tintSky(level, out[0], partialTick);
     }
 
     /** Whether the cloud colour being computed is the background's (storm clouds shade each cell's own). */

@@ -46,7 +46,9 @@ public abstract class FlowingFluidFluidLogMixin {
     @Redirect(method = "getNewLiquid", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
     private BlockState camafy$notePos(Level level, BlockPos pos) {
-        camafy$lastPos.set(pos);
+        // nothing to note until some chunk holds a record (FluidLogging.anyRecords): the per-neighbour
+        // ThreadLocal write was itself ~1% of the server thread in a woken sea of water
+        if (FluidLogging.anyRecords()) camafy$lastPos.set(pos);
         return level.getBlockState(pos);
     }
 
@@ -54,6 +56,7 @@ public abstract class FlowingFluidFluidLogMixin {
             target = "Lnet/minecraft/world/level/block/state/BlockState;getFluidState()Lnet/minecraft/world/level/material/FluidState;"))
     private FluidState camafy$neighbourLiquid(BlockState state, Level level, BlockPos at, BlockState atState) {
         FluidState base = state.getFluidState();
+        if (!FluidLogging.anyRecords()) return base;
         BlockPos pos = camafy$lastPos.get();
         return pos == null ? base : FluidLogging.substituteAt(level, pos, base);
     }

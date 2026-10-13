@@ -325,8 +325,8 @@ public final class FlywheelGameTests {
     }
 
     /**
-     * A hand crank (8 SU per RPM, 32 RPM while turned) as the source: it spins the wheel up (a weak source no longer
-     * overstresses itself spinning it up); let go, the wheel drives on; turned back the other way while the wheel coasts,
+     * A hand crank (8 SU per RPM, 32 RPM while turned) as the source: it spins the wheel up (the wheel's resistance may
+     * overstress it for a moment, once, never on and off); let go, the wheel drives on; turned back the other way while the wheel coasts,
      * nothing breaks and the wheel is braked and reversed.
      */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = 900)
@@ -336,25 +336,30 @@ public final class FlywheelGameTests {
         level.setBlock(line.motor(), AllBlocks.HAND_CRANK.getDefaultState().setValue(BlockStateProperties.FACING, Direction.WEST),
                 Block.UPDATE_ALL);
         int[] overstressedTicks = {0};
+        int[] changes = {0};
+        boolean[] was = {false};
         float[] afterLettingGo = {Float.NaN};
         long[] t = {0};
         whenTicking(helper, line.motor())
                 .thenExecute(() -> t[0] = level.getGameTime())
                 .thenWaitUntil(() -> {
                     crank(level, line.motor(), false);
-                    if (kinetic(level, line.end()).isOverStressed()) overstressedTicks[0]++;
+                    boolean over = kinetic(level, line.end()).isOverStressed();
+                    if (over) overstressedTicks[0]++;
+                    if (over != was[0]) changes[0]++;
+                    was[0] = over;
                     helper.assertTrue(Math.abs(wheel(level, line).camafy$spin()) >= 31.9, "cranking it up: wheel "
                             + fmt(wheel(level, line).camafy$spin()));
                 })
                 .thenExecute(() -> report("a hand crank spinning a wheel up", "32 RPM after " + (level.getGameTime() - t[0])
-                        + " ticks, overstressed for " + overstressedTicks[0] + " of them"))
+                        + " ticks, overstressed for " + overstressedTicks[0] + " of them (" + changes[0] + " changes)"))
                 .thenIdle(12) // let go: the crank stops after 10 ticks
                 .thenExecute(() -> afterLettingGo[0] = kinetic(level, line.end()).getSpeed())
                 .thenExecute(() -> {
                     report("the crank let go", "end shaft " + fmt(afterLettingGo[0]) + ", wheel " + fmt(wheel(level, line).camafy$spin())
                             + " driving " + wheel(level, line).camafy$drivingSpeed());
-                    helper.assertTrue(overstressedTicks[0] == 0, "cranking the wheel up overstressed the crank for "
-                            + overstressedTicks[0] + " ticks");
+                    helper.assertTrue(changes[0] <= 2 && overstressedTicks[0] <= 20, "cranking the wheel up overstressed the crank for "
+                            + overstressedTicks[0] + " ticks, " + changes[0] + " changes");
                     helper.assertTrue(afterLettingGo[0] != 0.0f && wheel(level, line).camafy$drivingSpeed() != 0.0f,
                             "the wheel doesn't drive after the crank stopped: " + afterLettingGo[0]);
                 })

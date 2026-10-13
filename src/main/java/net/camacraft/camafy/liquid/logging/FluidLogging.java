@@ -122,12 +122,31 @@ public final class FluidLogging {
     // ---- reading ----
 
     /**
+     * Whether any chunk, on either side, has held a record since the game started (never reset). Until one
+     * has, every lookup below answers "not logged" without reading a chunk: liquid ticks and liquid meshing
+     * ask once per neighbour, and a gravity field that woke a whole sea of water made those reads 2.3% of
+     * the server thread (spark profile 2026-10-12, a world with no fluid-logged block at all).
+     */
+    private static volatile boolean anyRecords;
+
+    /** See {@link #anyRecords}; false only while no chunk has ever held a record. */
+    public static boolean anyRecords() {
+        return anyRecords;
+    }
+
+    /** Called by the chunk whenever it takes a non-empty record map. */
+    public static void noteRecords() {
+        anyRecords = true;
+    }
+
+    /**
      * The liquid (its still form) the block at {@code pos} holds in place of water, or null when it
      * holds water, nothing, or the chunk isn't loaded. Works on a level and on the client's chunk-render
      * views; on a server only from the server thread.
      */
     @Nullable
     public static Fluid loggedAt(BlockGetter getter, BlockPos pos) {
+        if (!anyRecords) return null;
         LevelChunk chunk = chunkOf(getter, pos);
         if (chunk == null) return null;
         Long2ObjectMap<Fluid> logs = ((FluidLogChunk) chunk).camafy$fluidLogs();
@@ -164,7 +183,7 @@ public final class FluidLogging {
 
     /** What a lookup at {@code pos} answers, given what the block state alone says ({@code base}). */
     public static FluidState substituteAt(BlockGetter getter, BlockPos pos, FluidState base) {
-        if (base.isEmpty() || !base.getType().isSame(Fluids.WATER)) return base;
+        if (!anyRecords || base.isEmpty() || !base.getType().isSame(Fluids.WATER)) return base;
         Fluid logged = loggedAt(getter, pos);
         return logged == null ? base : substitute(base, logged);
     }

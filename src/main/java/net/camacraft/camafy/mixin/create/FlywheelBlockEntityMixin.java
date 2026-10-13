@@ -12,6 +12,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
@@ -64,6 +65,32 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
     /** When it last yielded to a source turning the other way (it waits a second before driving by itself again). */
     @Unique
     private long camafy$yieldedAt = Long.MIN_VALUE / 2;
+    /** It turns with what drives it (its shaft, or the flywheel driving its network): see {@link #camafy$locked()}. */
+    @Unique
+    private boolean camafy$locked;
+    /** While it drives its network: the other flywheels locked to it (their capacity is its network's too). */
+    @Unique
+    private int camafy$lockedPeers;
+    /** The nearest flywheel up its drive line (Create's source chain), looked up every 10 ticks; null for none. */
+    @Unique
+    private BlockPos camafy$upstreamPos;
+    @Unique
+    private long camafy$upstreamTick = Long.MIN_VALUE / 2;
+    /** This tick it follows the flywheel up its drive line, still being spun up (a wave), not its shaft. */
+    @Unique
+    private boolean camafy$cascading;
+    /** The coasting flywheel driving its network that it followed last tick (null for none). */
+    @Unique
+    private BlockPos camafy$rootPos;
+    /**
+     * This tick it follows a coasting flywheel ({@link #camafy$followsRoot}), the same one as last tick
+     * ({@link #camafy$sameRoot}). A wheel locked to a motor stays locked when the motor stops and a wheel of its line
+     * drives on (that wheel's first step, the whole line's load on it, can be several RPM).
+     */
+    @Unique
+    private boolean camafy$sameRoot;
+    @Unique
+    private boolean camafy$followsRoot;
 
     private FlywheelBlockEntityMixin(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -92,10 +119,15 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
     }
 
     @Override
+    public boolean camafy$locked() {
+        return camafy$locked;
+    }
+
+    @Override
     public void camafy$takeOver() {
         if (level == null || level.isClientSide || !CreateFlywheels.on() || hasSource() || camafy$driving != 0.0f) return;
         if (Math.abs(camafy$spin) < CreateFlywheels.MIN_RPM) return;
-        camafy$startDriving(CreateFlywheels.quantize(camafy$spin));
+        camafy$startDriving(CreateFlywheels.quantize(CreateFlywheels.clampToTop(camafy$spin)));
     }
 
     @Override
@@ -116,7 +148,8 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
     public float calculateAddedStressCapacity() {
         float base = super.calculateAddedStressCapacity();
         if (camafy$driving == 0.0f || !CreateFlywheels.on()) return base;
-        float capacity = base + (float) CreateFlywheels.torque();
+        // every flywheel locked to it gives through its own shaft too: a line of them drives a heavier network
+        float capacity = base + (float) (CreateFlywheels.torque() * (1 + camafy$lockedPeers));
         this.lastCapacityProvided = capacity;
         return capacity;
     }
@@ -143,7 +176,9 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         boolean added = super.addToGoggleTooltip(tooltip, isPlayerSneaking);
         if (level == null || !level.isClientSide || !camafy$known) return added;
-        double stored = Math.min(1.0, (camafy$spin * camafy$spin) / (CreateFlywheels.TOP_RPM * CreateFlywheels.TOP_RPM));
+        // of the energy at the server's top speed (Create's maxRotationSpeed: 256 by default; at the owner's 1024 the
+        // readout said 100% until the wheel was down to 256)
+        double stored = CreateFlywheels.storedShare(camafy$spin);
         tooltip.add(Component.literal("    ").append(Component.translatableWithFallback("camafy.create.flywheel.spin",
                 "Flywheel spin: %s RPM (%s%% of its top energy)", String.format(Locale.ROOT, "%.0f", Math.abs(camafy$spin)),
                 String.format(Locale.ROOT, "%.0f", stored * 100.0)).withStyle(ChatFormatting.GRAY)));
@@ -177,60 +212,132 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
         return camafy$known ? (float) camafy$spin : self.getSpeed();
     }
 
+    /**
+     * The server's step. Driven (it has a source): it follows its shaft, or, while the flywheel up its drive line is still
+     * being spun up, that wheel (never faster than it: a line spins up as a wave), taking or giving torque in proportion to
+     * its slip ({@link CreateFlywheels#coupling}, at most {@code flywheelTorque}, a take no more than the network can
+     * spare); close enough, it locks and turns with its shaft. On a network a coasting flywheel drives it follows that
+     * wheel's own (continuous) spin and, locked, is one body with it: the driving wheel slows the energy of all of them
+     * by the network's whole stress ({@code E = 1/2 (I + sum I r^2) w^2}, {@code dE = -stress dt}), and their capacity
+     * adds up. Before 0.1.38 each wheel of a line was braked to the network's speed on its own (its surplus thrown away),
+     * and a wheel whose take had overstressed the network dropped it the next tick and took it again the tick after: the
+     * overstress flickered, Create counted every flicker against every block of the network (its flicker score, 5 a
+     * change), and the next speed change propagated from a wheel past 128 broke it (the owner's line of flywheels,
+     * several breaking at once).
+     */
     @Unique
     private void camafy$serverTick() {
         double dt = 0.05;
         double inertia = CreateFlywheels.inertia();
         double friction = CreateFlywheels.friction();
         double torque = CreateFlywheels.torque();
+        double k = CreateFlywheels.coupling();
         double before = camafy$spin;
-        double w = camafy$spin;
-        float impact = 0.0f;
+        double w = CreateFlywheels.clampToTop(camafy$spin);
+        float impact = camafy$impact;
+        boolean locked = false;
+        int peers = 0;
         long now = level.getGameTime();
         if (hasSource()) {
             // driven by another source (it overpowered the wheel's own drive, if it had one)
             if (camafy$driving != 0.0f) camafy$stopDriving();
             float wn = getTheoreticalSpeed();
-            if (isOverStressed() || wn == 0.0f) {
+            if (wn == 0.0f) {
                 // the shaft doesn't turn: the wheel freewheels on its bearing
                 w = CreateFlywheels.approach(w, 0.0, friction / inertia * dt);
-            } else if (Math.signum(w) == Math.signum(wn) && Math.abs(w) > Math.abs(wn) + 0.05) {
-                // faster than it is driven: it gives its surplus to the network as it slows to the network's speed
-                impact = (float) -torque;
-                w = CreateFlywheels.approach(w, wn, (torque + friction) / inertia * dt);
-            } else if (Math.abs(w - wn) > 0.05) {
-                // slower, or the other way round: the network takes it up to speed as hard as it can spare, its bearing's
-                // friction included (taking all the spare and the friction on top overstressed a weak source, a hand crank
-                // or a water wheel, every other tick, so it never spun the wheel up)
-                double take = Math.max(0.0, Math.min(torque, camafy$spareTorque(wn) - friction));
-                impact = (float) (take + friction);
-                w = CreateFlywheels.approach(w, wn, take / inertia * dt);
+                impact = 0.0f;
             } else {
-                // turning with its shaft: the network pays its bearing's friction
-                w = wn;
-                impact = (float) friction;
+                double target = camafy$target(wn, now);
+                // locked to a coasting flywheel, it stays locked: that wheel's spin moves smoothly, but by several RPM a tick
+                // under a heavy load, and a wheel ticking before it reads it a tick late (a band around it unlocked the
+                // line's wheels one by one, each then coasting on its own: 18 RPM apart)
+                double band = camafy$sameRoot ? Math.max(8.0, 0.25 * Math.abs(target)) : Math.max(4.0, 0.1 * Math.abs(target));
+                boolean stays = camafy$followsRoot && camafy$locked && Math.abs(w - target) <= band;
+                if (!camafy$cascading && (stays || CreateFlywheels.locks(w, target, camafy$locked))) {
+                    // turning with its shaft: the network pays its bearing's friction
+                    w = target;
+                    impact = (float) friction;
+                    locked = true;
+                } else if (Math.signum(w) == Math.signum(target) && Math.abs(w) > Math.abs(target)) {
+                    // faster than what it follows: it gives its surplus to the network as it slows to it
+                    double give = Math.min(torque, k * Math.abs(w - target));
+                    impact = (float) -give;
+                    w = CreateFlywheels.approach(w, target, (give + friction) / inertia * dt);
+                } else {
+                    // slower, or the other way round: it resists being spun up (inertia), loading the network in proportion
+                    // to how far behind the shaft it is (a whole line of wheels at once, each by its own slip: "trying to
+                    // turn the first will require a ton of stress units"), while it speeds up only as fast as what it
+                    // follows lets it (the wheel before it in a line: the wave). A network that can't supply that
+                    // overstresses (its machines stop and the wheels take what its sources give) until the wheels have
+                    // caught up, once, as the load falls with their slip; switched off (flywheelSpinUpOverstresses), they
+                    // take only what the network can spare. 0.1.37 took only the spare, and a wheel whose take had still
+                    // overstressed the network dropped it the next tick and took it again the tick after.
+                    double want = Math.min(torque, k * Math.abs(wn - w));
+                    if (!CreateFlywheels.spinUpOverstresses()) want = Math.max(0.0, Math.min(want, camafy$spareTorque(wn) - friction));
+                    double share = isOverStressed() ? camafy$suppliedShare() : 1.0;
+                    double push = Math.min(want, k * Math.abs(target - w)) * share;
+                    impact = (float) (want + friction);
+                    w = CreateFlywheels.approach(w, target, push / inertia * dt);
+                }
             }
         } else if (Math.abs(w) >= CreateFlywheels.MIN_RPM) {
-            // nothing else drives it: it drives its network, every machine on it drawing on its spin (the energy goes as
-            // fast as their stress uses it); a network heavier than it can drive overstresses, Create stops its machines,
-            // and the wheel runs down against them at its full torque (it used to coast on as if nothing were on it)
-            double load = camafy$driving == 0.0f ? 0.0 : isOverStressed() ? torque : camafy$loadTorque();
-            w = CreateFlywheels.approach(w, 0.0, (Math.max(0.0, load) + friction) / inertia * dt);
+            // nothing else drives it: it drives its network with every flywheel locked to it, every machine on it drawing on
+            // their energy (as fast as their stress uses it); a network heavier than they can drive overstresses, Create
+            // stops its machines, and they run down against them at their full torque. Unlocked wheels on it that spin
+            // faster give it their surplus (it speeds up); slower ones take from it.
+            double pooled = inertia;
+            double power = friction * Math.abs(w);
+            if (camafy$driving != 0.0f && hasNetwork()) {
+                KineticNetwork network = getOrCreateNetwork();
+                for (KineticBlockEntity m : network.members.keySet()) {
+                    if (m == (Object) this || !(m instanceof FlywheelSpin peer) || !peer.camafy$locked() || m.isRemoved()) continue;
+                    float mn = m.getTheoreticalSpeed();
+                    if (mn == 0.0f) continue;
+                    double r = mn / camafy$driving;
+                    pooled += inertia * r * r;
+                    peers++;
+                }
+                double mine = network.members.containsKey(this) ? network.getActualStressOf(this) : 0.0;
+                // Create counts stress at the network's speed, which moves in steps behind the wheel's: the torque it
+                // stands for (stress over that speed) times the wheel's own spin is what it draws now
+                double drawn = isOverStressed() ? network.calculateCapacity() : network.calculateStress() - mine;
+                power += drawn / Math.abs(camafy$driving) * Math.abs(w);
+            }
+            double energy = 0.5 * pooled * w * w - power * dt;
+            w = CreateFlywheels.clampToTop(Math.signum(w) * Math.sqrt(Math.max(0.0, 2.0 * energy / pooled)));
             float wanted = CreateFlywheels.quantize(w);
             if (Math.abs(w) < CreateFlywheels.MIN_RPM) {
                 w = 0.0;
+                peers = 0;
+                // the wheels locked to it are one body with it: they stop with it (reading its spin a tick late, they
+                // were an RPM or so behind, took over one after another and stopped and started the network again)
+                if (camafy$driving != 0.0f && hasNetwork()) {
+                    for (KineticBlockEntity m : getOrCreateNetwork().members.keySet()) {
+                        if (m != (Object) this && m instanceof FlywheelSpin peer && peer.camafy$locked()) peer.camafy$setSpin(0.0);
+                    }
+                }
                 if (camafy$driving != 0.0f) camafy$stopDriving();
             } else if (camafy$driving == 0.0f) {
                 if (now - camafy$yieldedAt >= 20) camafy$startDriving(wanted);
-            } else if (CreateFlywheels.stepDue(camafy$driving, wanted) && now - camafy$lastStep >= CreateFlywheels.STEP_TICKS) {
+            } else if (CreateFlywheels.stepDue(camafy$driving, wanted) && (now - camafy$lastStep >= CreateFlywheels.STEP_TICKS
+                    || Math.abs(wanted - camafy$driving) >= CreateFlywheels.LAG_SHARE * Math.abs(camafy$driving))) {
+                // every few ticks, or at once when the network has fallen that far behind (a heavy load on a line slows
+                // it several RPM a tick)
                 camafy$retune(wanted, now);
             }
+            impact = 0.0f;
         } else {
             w = 0.0;
+            impact = 0.0f;
             if (camafy$driving != 0.0f) camafy$stopDriving();
         }
         camafy$spin = w;
         camafy$rate = w - before;
+        camafy$locked = locked;
+        if (peers != camafy$lockedPeers) {
+            camafy$lockedPeers = peers;
+            if (camafy$driving != 0.0f) camafy$refreshNetwork();
+        }
         if (Math.abs(impact - camafy$impact) > 0.01f) {
             camafy$impact = impact;
             if (hasNetwork() && getTheoreticalSpeed() != 0.0f) getOrCreateNetwork().updateStressFor(this, calculateStressApplied());
@@ -246,6 +353,63 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
             camafy$sentTick = now;
             sendData();
         }
+    }
+
+    /**
+     * What a driven wheel follows (RPM, continuous): on a network a coasting flywheel drives, that wheel's own spin at this
+     * wheel's ratio (the network itself turns in steps); else, while the nearest flywheel up its drive line is still being
+     * spun up (slower than its shaft, the same way round), that wheel's spin at the ratio between them
+     * ({@link #camafy$cascading} set: it never locks to it); else its shaft's speed.
+     */
+    @Unique
+    private double camafy$target(float wn, long now) {
+        camafy$cascading = false;
+        camafy$sameRoot = false;
+        camafy$followsRoot = false;
+        if (network != null) {
+            BlockPos rootPos = BlockPos.of(network);
+            if (!rootPos.equals(worldPosition) && level.isLoaded(rootPos)
+                    && level.getBlockEntity(rootPos) instanceof FlywheelSpin root && root.camafy$drivingSpeed() != 0.0f) {
+                camafy$followsRoot = true;
+                camafy$sameRoot = rootPos.equals(camafy$rootPos);
+                camafy$rootPos = rootPos;
+                return wn * root.camafy$spin() / root.camafy$drivingSpeed();
+            }
+        }
+        camafy$rootPos = null;
+        if (now - camafy$upstreamTick >= 10) {
+            camafy$upstreamTick = now;
+            camafy$upstreamPos = null;
+            BlockPos at = source;
+            for (int i = 0; i < 64 && at != null && level.isLoaded(at); i++) {
+                BlockEntity be = level.getBlockEntity(at);
+                if (be instanceof FlywheelSpin) {
+                    camafy$upstreamPos = at;
+                    break;
+                }
+                if (!(be instanceof KineticBlockEntity kinetic) || !kinetic.hasSource()) break;
+                at = kinetic.source;
+            }
+        }
+        if (camafy$upstreamPos != null && level.getBlockEntity(camafy$upstreamPos) instanceof FlywheelSpin up
+                && up instanceof KineticBlockEntity upKinetic) {
+            float upn = upKinetic.getTheoreticalSpeed();
+            double upSpin = up.camafy$spin();
+            if (upn != 0.0f && !up.camafy$locked() && Math.signum(upSpin) == Math.signum(upn) && Math.abs(upSpin) < Math.abs(upn)) {
+                camafy$cascading = true;
+                return wn * upSpin / upn;
+            }
+        }
+        return wn;
+    }
+
+    /** On an overstressed network: the share of every consumer's stress its sources supply (their capacity over it). */
+    @Unique
+    private double camafy$suppliedShare() {
+        if (!hasNetwork()) return 0.0;
+        KineticNetwork network = getOrCreateNetwork();
+        double stress = network.calculateStress();
+        return stress > 0.0 ? Math.max(0.0, Math.min(1.0, network.calculateCapacity() / stress)) : 1.0;
     }
 
     /** What the network can spare for spinning it up (SU per RPM at {@code wn}): its capacity less the rest of its stress. */
@@ -292,6 +456,7 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
     @Unique
     private void camafy$stopDriving() {
         camafy$driving = 0.0f;
+        camafy$lockedPeers = 0;
         if (hasSource()) {
             // overpowered: only its capacity leaves the network it is now part of
             if (hasNetwork()) {

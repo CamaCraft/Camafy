@@ -314,6 +314,52 @@ public class WeatherGameTests {
         });
     }
 
+    /**
+     * Far rolls (0.1.38): a type with {@code farDistance} starts out to that distance, evenly over the ring's area, in
+     * unloaded chunks too, and no chunk is loaded for it.
+     */
+    @GameTest(template = FLOOR, batch = "camafy_weather_far", timeoutTicks = 400)
+    public static void farStartsLoadNothing(GameTestHelper helper) {
+        run(helper, h -> {
+            ServerLevel level = h.getLevel();
+            LevelWeather lw = weather(h);
+            lw.clearNow();
+            lw.reseed(20261013L);
+            Vec3 anchor = Vec3.atBottomCenterOf(h.absolutePos(new BlockPos(1, 2, 1)));
+            int loadedBefore = level.getChunkSource().getLoadedChunksCount();
+            long t0 = System.nanoTime();
+            DevWeathers.farOn = true;
+            try {
+                for (int i = 0; i < 2400; i++) lw.spawnCheck(List.of(anchor));
+            } finally {
+                DevWeathers.farOn = false;
+            }
+            double ms = (System.nanoTime() - t0) / 1.0E6;
+            int loadedAfter = level.getChunkSource().getLoadedChunksCount();
+            int n = 0, near = 0, unloaded = 0;
+            double sum = 0, max = 0;
+            for (WeatherCell c : lw.cells()) {
+                if (c.type() != DevWeathers.TEST_FAR) continue;
+                n++;
+                double d = Math.hypot(c.x() - anchor.x, c.z() - anchor.z);
+                sum += d;
+                max = Math.max(max, d);
+                if (d < 191.0) near++;
+                if (level.getChunkSource().getChunkNow((int) Math.floor(c.x()) >> 4, (int) Math.floor(c.z()) >> 4) == null) unloaded++;
+            }
+            double mean = n > 0 ? sum / n : 0;
+            LOGGER.info("Far starts: {} cells in 2400 checks ({} ms), {} nearer than 192, {} in unloaded chunks, mean distance {} (even over the area: ~2010), max {}, chunks loaded {} -> {}",
+                    n, Math.round(ms), near, unloaded, Math.round(mean), Math.round(max), loadedBefore, loadedAfter);
+            lw.clearNow();
+            check(h, n > 600, "about 1000 far starts (50 a day), got " + n);
+            check(h, near == 0, "a far roll never starts within the near range, got " + near);
+            check(h, unloaded > n * 0.9, "most far starts are in unloaded chunks, got " + unloaded + " of " + n);
+            check(h, max <= 3001.0, "no start past farDistance, got " + max);
+            check(h, mean > 1850.0 && mean < 2150.0, "starts spread evenly over the ring's area (mean ~2010), got " + mean);
+            check(h, loadedAfter <= loadedBefore + 2, "far rolls load no chunks, " + loadedBefore + " -> " + loadedAfter);
+        });
+    }
+
     private static int count(LevelWeather lw, WeatherType type) {
         int n = 0;
         for (WeatherCell c : lw.cells()) if (c.type() == type) n++;

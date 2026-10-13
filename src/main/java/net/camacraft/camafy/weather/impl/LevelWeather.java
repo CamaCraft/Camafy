@@ -393,16 +393,16 @@ public final class LevelWeather extends SavedData implements WeatherSource {
 
     private @Nullable CellImpl trySpawn(WeatherType type, SpawnRules rules, Vec3 anchor) {
         double angle = random.nextDouble() * Math.PI * 2;
-        double dist = rules.minDistance() + random.nextDouble() * (rules.maxDistance() - rules.minDistance());
+        double dist;
+        // a far roll (0.1.38): anywhere in the ring out to farDistance, evenly over its area, loaded or not
+        boolean far = rules.farDistance() > rules.maxDistance() && random.nextDouble() < rules.farShare();
+        if (far) {
+            double in = rules.maxDistance(), out = rules.farDistance();
+            dist = Math.sqrt(in * in + random.nextDouble() * (out * out - in * in));
+        } else {
+            dist = rules.minDistance() + random.nextDouble() * (rules.maxDistance() - rules.minDistance());
+        }
         int bx = Mth.floor(anchor.x + Math.cos(angle) * dist), bz = Mth.floor(anchor.z + Math.sin(angle) * dist);
-        // a chunk loaded right now, never one that is still on its way in (reading it would wait for it)
-        net.minecraft.world.level.chunk.LevelChunk chunk = level.getChunkSource().getChunkNow(bx >> 4, bz >> 4);
-        if (chunk == null) return null;
-        int surfaceY = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, bx & 15, bz & 15) + 1;
-        if (!rules.allowsSurface(surfaceY)) return null;
-        BlockPos surface = new BlockPos(bx, surfaceY, bz);
-        Holder<Biome> biome = level.getBiome(surface);
-        if (!rules.allowsBiome(biome)) return null;
         int live = 0;
         double spacing = rules.minSpacing() >= 0 ? rules.minSpacing() : type.maxRadius() * 2.0;
         double x = bx + 0.5, z = bz + 0.5;
@@ -413,6 +413,25 @@ public final class LevelWeather extends SavedData implements WeatherSource {
             if (dx * dx + dz * dz < spacing * spacing) return null;
         }
         if (live >= rules.maxPerDimension()) return null;
+        // a chunk loaded right now, never one that is still on its way in (reading it would wait for it); a far roll
+        // reads an unloaded point from the world generator instead
+        net.minecraft.world.level.chunk.LevelChunk chunk = level.getChunkSource().getChunkNow(bx >> 4, bz >> 4);
+        if (chunk == null && !far) return null;
+        // unloaded: the surface is sea level, or the generator's base height for a type that rules on surface heights
+        // (3.3 ms a column in a noise world, measured: only then, and only for a point whose biome may pass)
+        int surfaceY;
+        if (chunk != null) {
+            surfaceY = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, bx & 15, bz & 15) + 1;
+        } else if (rules.rulesOnSurface()) {
+            if (!rules.allowsBiome(SpawnRules.biomeAt(level, new BlockPos(bx, level.getSeaLevel(), bz)))) return null;
+            surfaceY = SpawnRules.surfaceAt(level, bx, bz);
+        } else {
+            surfaceY = level.getSeaLevel() + 1;
+        }
+        if (surfaceY == Integer.MIN_VALUE || !rules.allowsSurface(surfaceY)) return null;
+        BlockPos surface = new BlockPos(bx, surfaceY, bz);
+        Holder<Biome> biome = chunk != null ? level.getBiome(surface) : SpawnRules.biomeAt(level, surface);
+        if (!rules.allowsBiome(biome)) return null;
         if (!rules.allows(level, surface, random)) return null;
         return spawn(CellSpec.of(type).at(x, z), WeatherEvent.Cause.NATURAL);
     }

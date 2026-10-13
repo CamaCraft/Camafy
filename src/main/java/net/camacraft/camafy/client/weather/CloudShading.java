@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.camacraft.camafy.Camafy;
 import net.camacraft.camafy.client.CamafyClientConfig;
 import net.camacraft.camafy.util.log.LogOnce;
+import net.camacraft.camafy.weather.Weathers;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -32,7 +33,16 @@ import java.util.List;
  * the fog a weather pulled in this frame ({@link #weatherFog}, from the terrain fog), by their real distance from the
  * camera, to {@value #CLOUD_FOG_REACH} times that fog's reach, by how far the weather pulled it in. The cloud
  * renderers set their own fog for the clouds (Embeddium's and Backported Clouds' reach far past the view, vanilla's
- * is flat), so in heavy fog the clouds overhead showed as plainly as in clear weather.
+ * is flat), so in heavy fog the clouds overhead showed as plainly as in clear weather. Since 0.1.38 only a weather
+ * that covers the sky ({@code WeatherType.skyCover}: heavy fog, smog, a blizzard's whiteout) hides them by their distance
+ * through the air; in rain and thunderstorms the clouds fade by their distance across the ground, to at least twice
+ * their height over the camera, so the cloud base overhead stays and only the far clouds go (0.1.37 faded every
+ * cloud 130 blocks up in a thunderstorm's fog: no clouds at all over a storm). A storm's shade also thickens its
+ * clouds to opaque, so at night the stars no longer show through a storm (vanilla's clouds are 80% opaque). The cloud
+ * renderers' own fog is taken from the terrain fog, which the weather pulled in (More Weathers' rain fog: 64 blocks in
+ * a thunderstorm, cylindrical, so every cloud over 64 blocks up was fogged out too): the vanilla-path shader scales it
+ * back to the fog before the weather ({@code CamafyFogScale}) and leaves the weather's part to the fade above
+ * (Embeddium's cloud renderer sets its clouds' fog from the cloud distance, so its shader needs no scale).
  *
  * <p>Render thread only.
  *
@@ -56,10 +66,12 @@ public final class CloudShading {
     private static boolean inPass, usable, shadesCells;
     private static long pass, shadedPass = Long.MIN_VALUE;
     private static int shadedTotal, lastCellCount;
-    /** The weather fog of the next cloud pass (near, far, how far the weather pulled it in, 0 to 1), and this pass's uniform. */
-    private static float fogNear, fogFar, fogAmount;
+    /** The weather fog of the next cloud pass (near, far, how far the weather pulled it in, 0 to 1), and this pass's uniform (with the sky cover at the camera). */
+    private static float fogNear, fogFar, fogAmount, fogScale = 1.0F;
     private static long fogForPass = Long.MIN_VALUE;
-    private static final float[] CLOUD_FOG = new float[3];
+    private static final float[] CLOUD_FOG = new float[4];
+    /** This pass's scale back to the fog before the weather pulled it in (1: none), for the cloud renderer's own fog. */
+    private static float cloudFogScale = 1.0F;
 
     private CloudShading() {}
 
@@ -89,12 +101,18 @@ public final class CloudShading {
         CLOUD_FOG[0] = fog ? fogNear : 0.0F;
         CLOUD_FOG[1] = fog ? fogFar * CLOUD_FOG_REACH : 0.0F;
         CLOUD_FOG[2] = fog ? fogAmount : 0.0F;
+        CLOUD_FOG[3] = 0.0F;
+        cloudFogScale = fog ? fogScale : 1.0F;
         if ((!storms && !fog) || ShaderPacks.inUse()) return;
         ClientWeatherState state = ClientWeatherHooks.state();
         if (state == null) return;
         try {
             poseStack.last().pose().invert(INVERSE_VIEW);
             Vec3 cam = camera.getPosition();
+            // fog that covers the sky hides the clouds through the air, rain only toward the horizon (0.1.38)
+            if (fog && Minecraft.getInstance().level != null) {
+                CLOUD_FOG[3] = Weathers.skyCoverAt(Minecraft.getInstance().level, cam.x, cam.y, cam.z, partialTick);
+            }
             if (storms) {
                 gather(state, cam.x, cam.z, partialTick);
             } else {
@@ -130,12 +148,13 @@ public final class CloudShading {
         fogNear = Math.max(0.0F, near);
         fogFar = Math.max(fogNear + 1.0F, far);
         fogAmount = Math.min(1.0F, Math.max(0.0F, (1.0F - far / before) * 2.0F));
+        fogScale = Math.min(64.0F, before / fogFar);
         fogForPass = pass + 1;
     }
 
-    /** The last cloud pass's weather fog, for the harness: start, end (blocks), amount. */
+    /** The last cloud pass's weather fog, for the harness: start, end (blocks), amount, sky cover. */
     public static String describeFog() {
-        return String.format(java.util.Locale.ROOT, "%.1f-%.1f x%.2f", CLOUD_FOG[0], CLOUD_FOG[1], CLOUD_FOG[2]);
+        return String.format(java.util.Locale.ROOT, "%.1f-%.1f x%.2f cover %.2f", CLOUD_FOG[0], CLOUD_FOG[1], CLOUD_FOG[2], CLOUD_FOG[3]);
     }
 
     /**
@@ -223,7 +242,8 @@ public final class CloudShading {
     private static ShaderInstance swap(ShaderInstance original, @Nullable ShaderInstance storm) {
         if (!inPass || !usable || storm == null || !Minecraft.getInstance().isSameThread()) return original;
         storm.safeGetUniform("CamafyInvView").set(INVERSE_VIEW);
-        storm.safeGetUniform("CamafyCloudFog").set(CLOUD_FOG[0], CLOUD_FOG[1], CLOUD_FOG[2], 0.0F);
+        storm.safeGetUniform("CamafyCloudFog").set(CLOUD_FOG[0], CLOUD_FOG[1], CLOUD_FOG[2], CLOUD_FOG[3]);
+        storm.safeGetUniform("CamafyFogScale").set(cloudFogScale);
         for (int i = 0; i < MAX_CELLS; i++) {
             storm.safeGetUniform("CamafyStormCell" + i).set(CELLS[i * 4], CELLS[i * 4 + 1], CELLS[i * 4 + 2], CELLS[i * 4 + 3]);
             storm.safeGetUniform("CamafyStormShade" + i).set(SHADES[i * 4], SHADES[i * 4 + 1], SHADES[i * 4 + 2], SHADES[i * 4 + 3]);
