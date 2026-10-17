@@ -245,6 +245,15 @@ if (bundleFlywheel) {
 }
 // ---- end BUNDLED FLYWHEEL -----------------------------------------------------------------------
 
+// ---- DISTANT HORIZONS (client.weather.dh: weather fog on DH's LOD terrain) --------------------------
+// Only that package names DH's API classes (checkIsolation), and only when DH is loaded; the API jar is compile-only.
+// To remove the module: this block, the package, the init line in CamafyClient, the setting in CamafyClientConfig
+// and mixin/client/FogRendererDistantHorizonsMixin with its line in camafy.mixins.json.
+dependencies {
+    compileOnly fg.deobf("maven.modrinth:distanthorizonsapi:${distanthorizons_api_version}") { transitive = false }
+}
+// ---- end DISTANT HORIZONS -----------------------------------------------------------------------
+
 // ---- INSTANCED SHIPS (client.vs.instancing, experimental) ------------------------------------------
 // Draws identical Valkyrien Skies ships as instances of one Flywheel model. Only that package names
 // Flywheel's classes (and only when Flywheel is loaded); this puts Flywheel on the compile classpath,
@@ -390,6 +399,9 @@ tasks.register('checkIsolation') {
             }
             if (!rel.startsWith('compat/thirst/impl/') && !rel.startsWith('mixin/thirst/') && text =~ /dev\.ghen\.thirst/) {
                 problems << "${rel}: references Thirst Was Taken (dev.ghen.thirst) outside compat/thirst/impl"
+            }
+            if (!rel.startsWith('client/weather/dh/') && text =~ /com\.seibel\.distanthorizons/) {
+                problems << "${rel}: references Distant Horizons outside client/weather/dh"
             }
             // Thirst runs on dedicated servers too; its client half lives in client/thirst.
             if (rel.startsWith('compat/thirst/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {

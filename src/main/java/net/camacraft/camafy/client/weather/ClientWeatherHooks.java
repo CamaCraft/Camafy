@@ -427,16 +427,22 @@ public final class ClientWeatherHooks {
 
     private static void onFog(ViewportEvent.RenderFog event) {
         List<WeatherView> views = views((float) event.getPartialTick(), event.getCamera());
-        if (views.isEmpty()) return;
+        if (views.isEmpty()) {
+            WeatherFog.afterEvent(event, false);
+            return;
+        }
         float near = event.getNearPlaneDistance(), far = event.getFarPlaneDistance();
         var shape = event.getFogShape();
         each(views, true, "fog", (r, v) -> r.fog(v, event));
-        if (near != event.getNearPlaneDistance() || far != event.getFarPlaneDistance() || shape != event.getFogShape()) {
+        boolean changed = near != event.getNearPlaneDistance() || far != event.getFarPlaneDistance() || shape != event.getFogShape();
+        if (changed) {
             // Forge applies RenderFog's changes only when the event is cancelled.
             event.setCanceled(true);
             // the clouds fade into the fog the weather pulled in (render.cloudsInWeatherFog)
             if (event.getMode() == FogRenderer.FogMode.FOG_TERRAIN) CloudShading.weatherFog(event.getNearPlaneDistance(), event.getFarPlaneDistance(), far);
         }
+        // for Distant Horizons, which sets fog after this event (render.weatherFogWithDistantHorizons)
+        WeatherFog.afterEvent(event, changed);
     }
 
     private static void onRenderStage(RenderLevelStageEvent event) {

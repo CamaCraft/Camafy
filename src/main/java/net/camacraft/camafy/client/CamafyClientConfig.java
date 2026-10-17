@@ -30,6 +30,7 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue FLYWHEEL_FAST_LIGHT_SECTIONS;
     private static final ForgeConfigSpec.BooleanValue STORM_CLOUDS;
     private static final ForgeConfigSpec.BooleanValue CLOUDS_IN_WEATHER_FOG;
+    private static final ForgeConfigSpec.BooleanValue WEATHER_FOG_WITH_DISTANT_HORIZONS;
     private static final ForgeConfigSpec.BooleanValue SMOOTH_KINETIC_SPEED_CHANGES;
     private static final ForgeConfigSpec.BooleanValue FAST_SHIP_CHUNK_LOOKUPS;
     private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS;
@@ -98,6 +99,14 @@ public final class CamafyClientConfig {
                         "Embeddium's and Backported Clouds' clouds keep their own long fog and show through any weather fog. Only fog a",
                         "weather made; vanilla's, Embeddium's and Backported Clouds' clouds; not under a shader pack.")
                 .define("cloudsInWeatherFog", true);
+        WEATHER_FOG_WITH_DISTANT_HORIZONS = b.comment(
+                        "The fog a weather pulls in (fog, smog, ash fall, a sandstorm, rain fog...) holds with Distant Horizons.",
+                        "DH turns vanilla's fog off after every fog setup (its enableVanillaFog option, off by default), which",
+                        "wiped the weather's fog with it; and its LOD terrain kept DH's own far fog, so hills showed through a",
+                        "weather that had closed the view to 64 blocks. On: the weather fog is put back after DH, and DH's LOD",
+                        "fog is told to close in to the same distance for the frame (DH's before-fog event; DH 2.3+ with API 7).",
+                        "Only fog a weather made; without DH nothing changes.")
+                .define("weatherFogWithDistantHorizons", true);
         SMOOTH_KINETIC_SPEED_CHANGES = b.comment(
                         "Create draws its shafts, gears and cogs at an angle that is the time since the client started times their",
                         "speed, so every speed change (a motor scrolled, a real flywheel slowing its network) turned all of them to",
@@ -263,6 +272,15 @@ public final class CamafyClientConfig {
      */
     public static boolean cloudsInWeatherFog() {
         return ConfigUtil.getOr(CLOUDS_IN_WEATHER_FOG, true);
+    }
+
+    /**
+     * Whether the fog a weather pulls in holds with Distant Horizons ({@code render.weatherFogWithDistantHorizons}).
+     *
+     * @since 0.1.41
+     */
+    public static boolean weatherFogWithDistantHorizons() {
+        return ConfigUtil.getOr(WEATHER_FOG_WITH_DISTANT_HORIZONS, true);
     }
 
     /**
