@@ -248,11 +248,62 @@ public final class CreateFlywheels {
             // driving first had the faster ones overpowered by it and braked down to it)
             due.sort((a, b) -> Double.compare(Math.abs(b instanceof FlywheelSpin sb ? sb.camafy$spin() : 0.0),
                     Math.abs(a instanceof FlywheelSpin sa ? sa.camafy$spin() : 0.0)));
+            debug("take-over pending: {}", due.stream().map(be -> be.getBlockPos().toShortString() + "@"
+                    + (be instanceof FlywheelSpin s ? String.format(java.util.Locale.ROOT, "%.1f", s.camafy$spin()) : "?")).toList());
             for (BlockEntity be : due) {
                 if (be instanceof FlywheelSpin spin && !be.isRemoved()) spin.camafy$takeOver();
             }
         } finally {
             takingOver = false;
         }
+    }
+
+    // ---- the propagation guard ---------------------------------------------------------------------------------
+
+    private static final String FORCED_GUARD = System.getProperty("camafy.propagationGuard");
+    /** Create's propagation deeper than this (blocks propagated into, one inside the other) is cut off. */
+    public static final int PROPAGATION_DEPTH_LIMIT = 1024;
+    /** The same block re-sourced this many times in a row (flipping between two neighbours): cut off. */
+    public static final int PROPAGATION_SAME_BLOCK_LIMIT = 32;
+    private static final java.util.concurrent.atomic.AtomicLong PROPAGATION_CUTS = new java.util.concurrent.atomic.AtomicLong();
+    private static volatile String lastPropagationCut = "";
+    private static long lastPropagationCutLog = Long.MIN_VALUE / 2;
+
+    /**
+     * Whether Create's kinetic propagation is cut off, with a log line, instead of overflowing the stack ({@code
+     * create.propagationGuard}, or {@code -Dcamafy.propagationGuard}; a backstop, on whether or not flywheels store
+     * energy: 0.1.41 crashed a coasting line of flywheels that way, see {@code RotationPropagatorFlywheelMixin}).
+     */
+    public static boolean propagationGuard() {
+        if (FORCED_GUARD != null && !FORCED_GUARD.isBlank()) return Boolean.parseBoolean(FORCED_GUARD.trim());
+        return CamafyConfig.createPropagationGuard();
+    }
+
+    /** How often the guard has cut a propagation off since startup (game tests: it must not move). */
+    public static long propagationCuts() {
+        return PROPAGATION_CUTS.get();
+    }
+
+    /** What the last cut found (the block, its depth and run, its neighbours), for tests and logs. */
+    public static String lastPropagationCut() {
+        return lastPropagationCut;
+    }
+
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+
+    /** What the flywheels do to Create's propagation, at debug level (the game tests' log keeps it). */
+    public static void debug(String message, Object... args) {
+        LOGGER.debug("[Camafy flywheels] " + message, args);
+    }
+
+    /** The guard cut a propagation off at {@code what}: counted, and logged at most every ten seconds. */
+    public static void propagationCut(String what) {
+        PROPAGATION_CUTS.incrementAndGet();
+        lastPropagationCut = what;
+        long now = System.nanoTime();
+        if (now - lastPropagationCutLog < 10_000_000_000L) return;
+        lastPropagationCutLog = now;
+        com.mojang.logging.LogUtils.getLogger().warn("Camafy: Create's kinetic propagation was cut off (a loop that would have"
+                + " overflowed the stack; create.propagationGuard): {}", what);
     }
 }

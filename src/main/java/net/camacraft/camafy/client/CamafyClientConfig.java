@@ -31,6 +31,10 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue STORM_CLOUDS;
     private static final ForgeConfigSpec.BooleanValue CLOUDS_IN_WEATHER_FOG;
     private static final ForgeConfigSpec.BooleanValue WEATHER_FOG_WITH_DISTANT_HORIZONS;
+    private static final ForgeConfigSpec.BooleanValue WEATHER_EFFECTS_BEHIND_DISTANT_HORIZONS;
+    private static final ForgeConfigSpec.BooleanValue PARTICLES_DRIFT_WITH_WIND;
+    private static final ForgeConfigSpec.DoubleValue PARTICLE_DRIFT_STRENGTH;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> PARTICLE_DRIFT_EXCLUDED;
     private static final ForgeConfigSpec.BooleanValue SMOOTH_KINETIC_SPEED_CHANGES;
     private static final ForgeConfigSpec.BooleanValue FAST_SHIP_CHUNK_LOOKUPS;
     private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS;
@@ -105,14 +109,39 @@ public final class CamafyClientConfig {
                         "wiped the weather's fog with it; and its LOD terrain kept DH's own far fog, so hills showed through a",
                         "weather that had closed the view to 64 blocks. On: the weather fog is put back after DH, and DH's LOD",
                         "fog is told to close in to the same distance for the frame (DH's before-fog event; DH 2.3+ with API 7).",
-                        "Only fog a weather made; without DH nothing changes.")
+                        "Only fog a weather made; without DH nothing changes. Since 0.1.42 the fog closes in with the weather: DH's",
+                        "own LOD fog is blended toward the weather's by how far the weather is into its pull (a cell's edge, its",
+                        "fade), and vanilla's fog within the render distance gets the same blend, so entering a raining cell no",
+                        "longer fogs every LOD out at once.")
                 .define("weatherFogWithDistantHorizons", true);
+        WEATHER_EFFECTS_BEHIND_DISTANT_HORIZONS = b.comment(
+                        "Weather drawn in the world past the render distance (More Weathers' distant lightning and the glow it",
+                        "lights the cloud with) is hidden behind Distant Horizons' LOD terrain that is nearer. DH keeps its LODs'",
+                        "depth to itself, so such things drew over LOD mountains. On: the LODs' depth is written into the depth",
+                        "buffer round those draws and taken out again after (the same pass Backported Clouds makes round the",
+                        "clouds). Not under a shader pack; without DH nothing changes.")
+                .define("weatherEffectsBehindDistantHorizons", true);
         SMOOTH_KINETIC_SPEED_CHANGES = b.comment(
                         "Create draws its shafts, gears and cogs at an angle that is the time since the client started times their",
                         "speed, so every speed change (a motor scrolled, a real flywheel slowing its network) turned all of them to",
                         "unrelated angles at once: a twitch. On: they go on from the angle they were at, meshing gears still",
                         "meshing. To and from rest and without Flywheel's backend Create's own drawing. Create 6.0.x only.")
                 .define("smoothKineticSpeedChanges", true);
+        b.pop();
+        b.comment("The local weather on this client.").push("weather");
+        PARTICLES_DRIFT_WITH_WIND = b.comment(
+                        "Particles drift with the wind (More Weathers' breeze and every storm's wind): smoke, campfire smoke, dust,",
+                        "falling leaves, snowflakes, rain splashes, flames, most mods' particles. Each tick a particle's velocity",
+                        "eases toward the wind's by its weight (fully for what has none, less the harder it falls), only out",
+                        "under the sky (nothing drifts indoors or underground). Particles that steer themselves (portal and",
+                        "enchantment particles, vibrations) are never touched.")
+                .define("particlesDriftWithWind", true);
+        PARTICLE_DRIFT_STRENGTH = b.comment("How readily particles follow the wind (1: as described; 2: twice as fast; 0: not at all).")
+                .defineInRange("particleDriftStrength", 1.0, 0.0, 4.0);
+        PARTICLE_DRIFT_EXCLUDED = b.comment(
+                        "Particle classes that never drift, by the start of their class name",
+                        "(e.g. \"net.minecraft.client.particle.FlameParticle\", \"com.example.mod.particle.\").")
+                .defineListAllowEmpty(List.of("particleDriftExcluded"), List::of, o -> o instanceof String);
         b.pop();
         b.comment("Valkyrien Skies.").push("valkyrienSkies");
         FAST_SHIP_CHUNK_LOOKUPS = b.comment(
@@ -281,6 +310,31 @@ public final class CamafyClientConfig {
      */
     public static boolean weatherFogWithDistantHorizons() {
         return ConfigUtil.getOr(WEATHER_FOG_WITH_DISTANT_HORIZONS, true);
+    }
+
+    /**
+     * Whether weather drawn past the render distance is hidden behind Distant Horizons' nearer LODs
+     * ({@code render.weatherEffectsBehindDistantHorizons}).
+     *
+     * @since 0.1.42
+     */
+    public static boolean weatherEffectsBehindDistantHorizons() {
+        return ConfigUtil.getOr(WEATHER_EFFECTS_BEHIND_DISTANT_HORIZONS, true);
+    }
+
+    /** Whether particles drift with the wind ({@code weather.particlesDriftWithWind}). @since 0.1.42 */
+    public static boolean particlesDriftWithWind() {
+        return ConfigUtil.getOr(PARTICLES_DRIFT_WITH_WIND, true);
+    }
+
+    /** How readily particles follow the wind ({@code weather.particleDriftStrength}). @since 0.1.42 */
+    public static double particleDriftStrength() {
+        return ConfigUtil.getOr(PARTICLE_DRIFT_STRENGTH, 1.0);
+    }
+
+    /** Particle classes that never drift, by name prefix ({@code weather.particleDriftExcluded}). @since 0.1.42 */
+    public static List<? extends String> particleDriftExcluded() {
+        return ConfigUtil.getOr(PARTICLE_DRIFT_EXCLUDED, List.of());
     }
 
     /**

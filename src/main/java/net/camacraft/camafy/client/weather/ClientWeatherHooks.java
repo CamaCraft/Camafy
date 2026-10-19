@@ -433,6 +433,7 @@ public final class ClientWeatherHooks {
         }
         float near = event.getNearPlaneDistance(), far = event.getFarPlaneDistance();
         var shape = event.getFogShape();
+        WeatherFog.beginEvent();
         each(views, true, "fog", (r, v) -> r.fog(v, event));
         boolean changed = near != event.getNearPlaneDistance() || far != event.getFarPlaneDistance() || shape != event.getFogShape();
         if (changed) {
@@ -442,7 +443,7 @@ public final class ClientWeatherHooks {
             if (event.getMode() == FogRenderer.FogMode.FOG_TERRAIN) CloudShading.weatherFog(event.getNearPlaneDistance(), event.getFarPlaneDistance(), far);
         }
         // for Distant Horizons, which sets fog after this event (render.weatherFogWithDistantHorizons)
-        WeatherFog.afterEvent(event, changed);
+        WeatherFog.afterEvent(event, changed, near, far);
     }
 
     private static void onRenderStage(RenderLevelStageEvent event) {

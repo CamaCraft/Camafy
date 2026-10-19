@@ -123,6 +123,26 @@ public class LiquidDrinkGameTests {
         helper.succeed();
     }
 
+    /** 0.1.42's {@code handDrinkingFollowsThirst} only matters with the mod installed: without it nothing changes. */
+    @GameTest(template = FLOOR, batch = "camafy_thirst_bridge")
+    public static void followingThirstsOwnSettingChangesNothingWithoutTheMod(GameTestHelper helper) {
+        boolean without = config("HAND_DRINKING_WITHOUT_THIRST", true);
+        boolean follows = config("HAND_DRINKING_FOLLOWS_THIRST", true);
+        try {
+            if (Thirst.loaded()) helper.fail("Thirst Was Taken isn't on the dev runtime, yet the bridge says it is");
+            if (Thirst.canDrinkByHand()) helper.fail("Thirst Was Taken's canDrinkByHand read true without the mod");
+            if (!LiquidDrinks.enabled()) helper.fail("without the mod, handDrinkingWithoutThirst on: drinking by hand must be on");
+            config("HAND_DRINKING_FOLLOWS_THIRST", false);
+            if (!LiquidDrinks.enabled()) helper.fail("handDrinkingFollowsThirst off changed the answer without the mod");
+            config("HAND_DRINKING_WITHOUT_THIRST", false);
+            if (LiquidDrinks.enabled()) helper.fail("without the mod and handDrinkingWithoutThirst off, drinking by hand must be off");
+        } finally {
+            config("HAND_DRINKING_WITHOUT_THIRST", without);
+            config("HAND_DRINKING_FOLLOWS_THIRST", follows);
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = FLOOR, batch = "camafy_thirst_bridge")
     public static void withoutThirstWasTakenTheBridgeIsHarmless(GameTestHelper helper) {
         ServerPlayer player = playerAt(helper, 1, 1, -1);

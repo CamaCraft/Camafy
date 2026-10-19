@@ -84,6 +84,8 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
     private float camafy$out;
     @Unique
     private long camafy$lastFarStep = Long.MIN_VALUE / 2;
+    @Unique
+    private long camafy$lastFarCheck = Long.MIN_VALUE / 2;
     /** The wheel up its drive line's {@link #camafy$unsplitFactor()} (1 for none), as of its last look-up. */
     @Unique
     private double camafy$upFactor = 1.0;
@@ -154,6 +156,7 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
     public void camafy$takeOver() {
         if (level == null || level.isClientSide || !CreateFlywheels.on() || hasSource() || camafy$driving != 0.0f) return;
         if (Math.abs(camafy$spin) < CreateFlywheels.MIN_RPM) return;
+        CreateFlywheels.debug("wheel {} takes over at {} (spin {})", worldPosition, CreateFlywheels.quantize(camafy$spin), camafy$spin);
         camafy$startDriving(CreateFlywheels.quantize(CreateFlywheels.clampToTop(camafy$spin)));
     }
 
@@ -192,6 +195,7 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
 
     @Override
     public void removeSource() {
+        if (level != null && !level.isClientSide) CreateFlywheels.debug("wheel {} loses its source {} (spin {}, speed {})", worldPosition, source, camafy$spin, speed);
         super.removeSource();
         // its drive was taken away while it spins: it drives its network itself as soon as Create's removal is done
         if (level != null && !level.isClientSide && CreateFlywheels.on() && Math.abs(camafy$spin) >= CreateFlywheels.MIN_RPM) {
@@ -419,6 +423,14 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
      */
     @Unique
     private void camafy$farSide(boolean locked, long now) {
+        // every half second: a block next to the wheel left dead (its source stopped: a motor set to 0 re-takes its
+        // shaft with its old speed as Create detaches it, and Create's validation then clears the shaft for good, with
+        // nothing to propagate into it again) is taken by the wheel; at a driven wheel's far face a slower source there
+        // is taken over by the far face
+        if (this.speed != 0.0f && (hasSource() ? camafy$out != 0.0f : camafy$driving != 0.0f) && now - camafy$lastFarCheck >= 10) {
+            camafy$lastFarCheck = now;
+            camafy$takeOverFarFace();
+        }
         if (!hasSource()) {
             camafy$out = camafy$driving;
             return;
@@ -440,6 +452,7 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
         if (want == out) return;
         if (out == 0.0f || want == 0.0f || Math.signum(want) != Math.signum(out)) {
             // started, stopped or turned round: through rest, Create's way (the far side cleared, then propagated anew)
+            CreateFlywheels.debug("far side {}: through rest {} -> {} (shaft {})", worldPosition, out, want, wn);
             camafy$out = 0.0f;
             if (wn != 0.0f) detachKinetics();
             camafy$out = want;
@@ -454,6 +467,42 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
         camafy$respeed(camafy$segment());
         camafy$lastFarStep = now;
         if (hasNetwork()) getOrCreateNetwork().updateStress();
+        camafy$takeOverFarFace();
+    }
+
+    /**
+     * The blocks at the wheel's far face that aren't its own far side, on every far step and every half second: a block
+     * left dead there (no source, still; or sourced by a block that has stopped: a motor set to 0 re-takes its shaft with
+     * its old speed as Create detaches it, and Create's validation then clears the shaft for good, with nothing to
+     * propagate into it again) is taken by the far face; a source of its own there (a motor past the wheel, a flywheel
+     * coasting there) turning the same way and no faster than the far face is overpowered by it, Create's way (the faster
+     * source wins; it and its tree join the wheel's), as it would be at any propagation; while it is faster, or turns the
+     * other way, the clutch slips and nothing is conveyed ({@code RotationPropagatorFlywheelMixin.camafy$flywheelFarSide}).
+     */
+    @Unique
+    private void camafy$takeOverFarFace() {
+        if (this.speed == 0.0f || (hasSource() ? camafy$out == 0.0f : camafy$driving == 0.0f)) return;
+        boolean attach = false;
+        for (KineticBlockEntity n : RotationPropagatorAccessor.camafy$connectedNeighbours(this)) {
+            if (n.getBlockPos().equals(source)) continue;
+            if (n.hasSource()) {
+                if (n.source.equals(worldPosition)) continue;
+                if (level.getBlockEntity(n.source) instanceof KineticBlockEntity its && its.getTheoreticalSpeed() != 0.0f) continue;
+                // sourced by a stopped block: what Create's validation would do, now
+                CreateFlywheels.debug("far face {}: {} sourced by a stopped block at {}: cleared", worldPosition, n.getBlockPos(), n.source);
+                n.detachKinetics();
+                n.removeSource();
+                n.sendData();
+                attach = true;
+            } else if (n.getTheoreticalSpeed() == 0.0f) {
+                CreateFlywheels.debug("far face {}: {} dead (no source, still)", worldPosition, n.getBlockPos());
+                attach = true;
+            } else if (hasSource() && RotationPropagatorAccessor.camafy$conveyed(this, n) != 0.0f) {
+                CreateFlywheels.debug("far face {}: {} a slower source of its own at {}", worldPosition, n.getBlockPos(), n.getTheoreticalSpeed());
+                attach = true;
+            }
+        }
+        if (attach) attachKinetics();
     }
 
     /**
@@ -576,6 +625,7 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
     /** Becomes its network's source at {@code speed} (Create's way for a generator that starts turning). */
     @Unique
     private void camafy$startDriving(float speed) {
+        CreateFlywheels.debug("wheel {} starts driving at {} (speed {}, network {}, source {})", worldPosition, speed, this.speed, network, source);
         float prev = getSpeed();
         camafy$driving = speed;
         camafy$impact = 0.0f;
@@ -585,6 +635,14 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
             attachKinetics();
         } else {
             detachKinetics();
+            if (hasSource()) {
+                // taken over by a tree the detach's search found (see camafy$stopDriving): driven, not driving
+                CreateFlywheels.debug("wheel {} taken over while restarting: {} from {}", worldPosition, this.speed, source);
+                camafy$driving = 0.0f;
+                onSpeedChanged(prev);
+                sendData();
+                return;
+            }
             setSpeed(speed);
             attachKinetics();
         }
@@ -597,6 +655,7 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
     /** Stops being its network's source: stopped, or overpowered by another. */
     @Unique
     private void camafy$stopDriving() {
+        CreateFlywheels.debug("wheel {} stops driving (was {}, speed {}, source {}, spin {})", worldPosition, camafy$driving, this.speed, source, camafy$spin);
         camafy$driving = 0.0f;
         camafy$lockedPeers = 0;
         if (hasSource()) {
@@ -610,6 +669,15 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
         }
         float prev = getSpeed();
         if (this.speed != 0.0f) detachKinetics();
+        if (hasSource()) {
+            // Create's search for a new source for what it drove found one for this wheel too (a tree past its clutch,
+            // or its own far side turned by another wheel): it is driven now, at that speed (zeroing it here left it
+            // sourced at 0, which Create's validation then cleared for good: a dead wheel in a coasting line)
+            CreateFlywheels.debug("wheel {} taken over while stopping: {} from {}", worldPosition, this.speed, source);
+            onSpeedChanged(prev);
+            sendData();
+            return;
+        }
         setSpeed(0.0f);
         setNetwork(null);
         onSpeedChanged(prev);
@@ -627,6 +695,7 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
     private void camafy$retune(float speed, long now) {
         float old = camafy$driving;
         if (!hasNetwork() || old == 0.0f || Math.signum(old) != Math.signum(speed)) {
+            CreateFlywheels.debug("wheel {} retunes through rest {} -> {} (network {})", worldPosition, old, speed, network);
             camafy$stopDriving();
             camafy$startDriving(speed);
             return;
@@ -645,6 +714,12 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
             float prev = getSpeed();
             camafy$driving = speed;
             detachKinetics();
+            if (hasSource()) {
+                camafy$driving = 0.0f;
+                onSpeedChanged(prev);
+                sendData();
+                return;
+            }
             setSpeed(speed);
             attachKinetics();
             camafy$refreshNetwork();

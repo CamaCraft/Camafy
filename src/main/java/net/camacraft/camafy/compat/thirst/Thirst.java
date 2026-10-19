@@ -68,7 +68,18 @@ public final class Thirst {
         return GUARD.call(b::bothHandsNeeded, true);
     }
 
-    /** Thirst Was Taken's own {@code canDrinkByHand} (water by hand; off by default in the mod). */
+    /**
+     * Thirst Was Taken's own {@code canDrinkByHand} ({@code config/thirst/common.toml}; off by default in the mod):
+     * whether its water can be drunk straight from the world. Since 0.1.42 it also gates {@link LiquidDrinks}
+     * ({@code handDrinkingFollowsThirst}). False without the mod.
+     *
+     * @since 0.1.42
+     */
+    public static boolean canDrinkByHand() {
+        return waterByHand();
+    }
+
+    /** The same as {@link #canDrinkByHand()} (the 0.1.21 name). */
     public static boolean waterByHand() {
         if (!loaded()) return false;
         ThirstBridge b = bridge();

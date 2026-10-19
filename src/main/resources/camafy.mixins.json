@@ -54,6 +54,7 @@
     "client.EntityShadowOnShipMixin",
     "client.FogRendererWeatherMixin",
     "client.FogRendererDistantHorizonsMixin",
+    "client.ParticleWindMixin",
     "client.InventoryScreenMixin",
     "client.LevelRendererWeatherMixin",
     "client.PoseStackAccessor",

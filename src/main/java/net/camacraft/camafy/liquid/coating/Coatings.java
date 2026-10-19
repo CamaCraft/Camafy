@@ -199,8 +199,11 @@ public final class Coatings {
     private static void onLivingTick(LivingEvent.LivingTickEvent event) {
         LivingEntity e = event.getEntity();
         if (!(e.level() instanceof ServerLevel level)) return;
-        State s = STATES.get(e);
         boolean look = (e.tickCount + e.getId()) % LOOK_EVERY == 0;
+        // nothing is coated anywhere and this isn't one of the entity's look ticks: nothing to do, and no hashed map
+        // lookup for it (this ran a WeakHashMap get for every living entity every tick, 2026-10-17)
+        if (!look && STATES.isEmpty()) return;
+        State s = STATES.get(e);
         if (s == null && !look) return;
         if (!enabled() || e.isSpectator() || !e.isAlive()) {
             if (s != null) drop(e);

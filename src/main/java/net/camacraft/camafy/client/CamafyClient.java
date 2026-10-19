@@ -49,6 +49,7 @@ public final class CamafyClient {
         CameraShake.bootstrap(forgeBus);
         ClientWeatherHooks.init(forgeBus, modBus);
         net.camacraft.camafy.client.weather.dh.DistantHorizonsWeatherFog.init();
+        net.camacraft.camafy.client.weather.dh.DistantHorizonsDepth.init();
         ShipShadows.bootstrap(forgeBus);
         net.camacraft.camafy.client.render.ShipFireRender.bootstrap(forgeBus);
         net.camacraft.camafy.client.vs.instancing.InstancedShips.bootstrap(forgeBus);

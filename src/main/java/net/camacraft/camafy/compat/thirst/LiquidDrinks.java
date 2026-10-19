@@ -48,8 +48,10 @@ import java.util.function.Supplier;
  * provider says so.
  *
  * <p>Water (anything tagged {@code #minecraft:water}) is left to Thirst Was Taken. Settings in
- * {@code camafy-common.toml} under {@code [thirst]}: on with Thirst Was Taken installed, off without
- * it unless {@code handDrinkingWithoutThirst}, and a cooldown between mouthfuls.
+ * {@code camafy-common.toml} under {@code [thirst]}: on with Thirst Was Taken installed and its own
+ * {@code canDrinkByHand} on ({@code handDrinkingFollowsThirst}, 0.1.42: the mod's one switch for
+ * drinking from the world decides for every liquid, not only its water), off without the mod unless
+ * {@code handDrinkingWithoutThirst}, and a cooldown between mouthfuls.
  *
  * @since 0.1.21
  */
@@ -73,9 +75,15 @@ public final class LiquidDrinks {
         PROVIDERS.add(provider);
     }
 
-    /** Whether drinking liquids by hand is on: the setting, and Thirst Was Taken installed unless allowed without it. */
+    /**
+     * Whether drinking liquids by hand is on: the setting, and Thirst Was Taken installed (with its own
+     * {@code canDrinkByHand} on, unless {@code handDrinkingFollowsThirst} is off) or, without the mod,
+     * {@code handDrinkingWithoutThirst}. Asked on both sides before a click is sent or served.
+     */
     public static boolean enabled() {
-        return CamafyConfig.handDrinking() && (Thirst.loaded() || CamafyConfig.handDrinkingWithoutThirst());
+        if (!CamafyConfig.handDrinking()) return false;
+        if (Thirst.loaded()) return !CamafyConfig.handDrinkingFollowsThirst() || Thirst.canDrinkByHand();
+        return CamafyConfig.handDrinkingWithoutThirst();
     }
 
     /** The provider for a fluid, or null when nobody's liquid it is, or it is water (Thirst Was Taken's own). */

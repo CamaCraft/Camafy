@@ -53,6 +53,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING;
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING_WITHOUT_THIRST;
     private static final ForgeConfigSpec.IntValue HAND_DRINKING_COOLDOWN;
+    private static final ForgeConfigSpec.BooleanValue HAND_DRINKING_FOLLOWS_THIRST;
     private static final ForgeConfigSpec.BooleanValue FLUID_LOGGING;
     private static final ForgeConfigSpec.IntValue WEATHER_CLOUD_SYNC_RANGE;
     private static final ForgeConfigSpec.BooleanValue GENESIS_PRECISE_SKY_CLOCK;
@@ -64,6 +65,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_LAG_SECONDS;
     private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEEL_SPIN_UP_OVERSTRESSES;
     private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEEL_FAR_SIDE_FOLLOWS_WHEEL;
+    private static final ForgeConfigSpec.BooleanValue CREATE_PROPAGATION_GUARD;
     private static final ForgeConfigSpec.BooleanValue AIRLESS_PLACES;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> AIRLESS_DIMENSIONS;
 
@@ -246,6 +248,11 @@ public final class CamafyConfig {
                 .define("handDrinking", true);
         HAND_DRINKING_WITHOUT_THIRST = b.comment("Allow drinking liquids by hand without Thirst Was Taken installed too (their effects only).")
                 .define("handDrinkingWithoutThirst", false);
+        HAND_DRINKING_FOLLOWS_THIRST = b.comment(
+                        "With Thirst Was Taken installed, drinking liquids by hand follows its own canDrinkByHand (config/thirst/common.toml):",
+                        "off there, no liquid is drunk by hand either (the owner, 2026-10-17: \"I should only be able to drink from hand when",
+                        "the canDrinkByHand config option is enabled with thirst was taken\"). Off: handDrinking alone decides, as before 0.1.42.")
+                .define("handDrinkingFollowsThirst", true);
         HAND_DRINKING_COOLDOWN = b.comment("Ticks between two mouthfuls.")
                 .defineInRange("handDrinkingCooldownTicks", 16, 1, 200);
         b.pop();
@@ -343,6 +350,12 @@ public final class CamafyConfig {
                         "at the wheel's own speed: still while the wheel hasn't started, rising as it spins up, slowing with it as it",
                         "coasts. Off: Create's way, the whole network at its source's speed at once while the wheel catches up.")
                 .define("flywheelFarSideFollowsWheel", true);
+        CREATE_PROPAGATION_GUARD = b.comment(
+                        "On: Create's kinetic propagation (the speeds handed from block to block when a source starts, stops or",
+                        "changes) is cut off, with a line in the log, when it recurses deeper than a thousand blocks or keeps",
+                        "re-sourcing the same block, instead of overflowing the server's stack (a crash: Camafy 0.1.41 did that",
+                        "with a coasting line of flywheels; the cause is fixed, this is the backstop). Only with Create 6.0.x.")
+                .define("propagationGuard", true);
         b.pop();
         b.comment("Air (compat.space.Air)").push("air");
         AIRLESS_PLACES = b.comment(
@@ -432,6 +445,11 @@ public final class CamafyConfig {
     /** {@code create.flywheelSpinUpOverstresses} (default true). @since 0.1.38 */
     public static boolean createFlywheelSpinUpOverstresses() {
         return ConfigUtil.getOr(CREATE_FLYWHEEL_SPIN_UP_OVERSTRESSES, true);
+    }
+
+    /** {@code create.propagationGuard} (default true). @since 0.1.42 */
+    public static boolean createPropagationGuard() {
+        return ConfigUtil.getOr(CREATE_PROPAGATION_GUARD, true);
     }
 
     /** {@code create.flywheelLagSeconds} (default 1). @since 0.1.38 */
@@ -562,6 +580,11 @@ public final class CamafyConfig {
     /** {@code thirst.handDrinkingWithoutThirst} (default false). @since 0.1.21 */
     public static boolean handDrinkingWithoutThirst() {
         return ConfigUtil.getOr(HAND_DRINKING_WITHOUT_THIRST, false);
+    }
+
+    /** {@code thirst.handDrinkingFollowsThirst} (default true): with Thirst Was Taken, its {@code canDrinkByHand} gates drinking by hand. @since 0.1.42 */
+    public static boolean handDrinkingFollowsThirst() {
+        return ConfigUtil.getOr(HAND_DRINKING_FOLLOWS_THIRST, true);
     }
 
     /** {@code thirst.handDrinkingCooldownTicks} (default 16). @since 0.1.21 */
