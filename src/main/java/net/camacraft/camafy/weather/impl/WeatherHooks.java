@@ -240,8 +240,16 @@ public final class WeatherHooks {
      * that can stand, water at an edge, the {@code snowAccumulationHeight} gamerule).
      */
     public static void afterChunkTick(ServerLevel level, LevelChunk chunk) {
-        exit(level);
-        if (!(source(level) instanceof LevelWeather lw) || lw.isEmpty() || lw.random.nextInt(16) != 0) return;
+        LevelWeatherSlot s = slot(level);
+        WeatherSource src = s.source;
+        // No weather in the level (the usual case): enterChunk left the context clear and there is no snow or ice to
+        // lay, so one look and no writes for each of the ~300 chunks ticked round a player every tick (2026-10-23).
+        // The source is published once per level and only fills or empties in the level's weather tick, never
+        // inside a chunk's.
+        if (src == null || src.isEmpty()) return;
+        s.ctxEntity = null;
+        s.ctxHasPos = false;
+        if (!(src instanceof LevelWeather lw) || lw.random.nextInt(16) != 0) return;
         int x = chunk.getPos().getMinBlockX() + lw.random.nextInt(16), z = chunk.getPos().getMinBlockZ() + lw.random.nextInt(16);
         WeatherCell[] cells = lw.candidates(x + 0.5, z + 0.5);
         if (cells.length == 0) return;

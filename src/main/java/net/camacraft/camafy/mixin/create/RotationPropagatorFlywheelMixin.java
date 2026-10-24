@@ -64,20 +64,39 @@ public abstract class RotationPropagatorFlywheelMixin {
     @Inject(method = "getConveyedSpeed", at = @At("RETURN"), cancellable = true, require = 0)
     private static void camafy$flywheelFarSide(KineticBlockEntity from, KineticBlockEntity to, CallbackInfoReturnable<Float> cir) {
         float speed = cir.getReturnValueF();
-        if (speed == 0.0f || !CreateFlywheels.farSideFollows()) return;
+        if (speed == 0.0f || CreateFlywheels.rawHandOff || !CreateFlywheels.farSideFollows()) return;
         if (from instanceof FlywheelSpin wheel && from.hasSource() && !to.getBlockPos().equals(from.source)) {
             // the wheel's far face to the block there
             float own = from.getTheoreticalSpeed();
             if (own == 0.0f) return;
             float out = wheel.camafy$outSpeed();
-            float far = out == own ? speed : speed * out / own;
-            if (to.hasSource()) {
-                // its own far side, else another tree's block: the clutch slips between them
-                if (!to.source.equals(from.getBlockPos())) far = 0.0f;
+            boolean reversal = CreateFlywheels.reversalRules();
+            float far;
+            if (out == 0.0f || reversal && Math.signum(out) != Math.signum(own)) {
+                // disengaged: the wheel hasn't started its far side, or its shaft turns against the far speed it kept (a
+                // reversed wheel, braked: it drives nothing until it turns the input's way, 0.1.43)
+                far = 0.0f;
             } else {
-                // a source of its own there: overpowered only turning the same way no faster than the far face
+                far = out == own ? speed : speed * out / own;
+            }
+            if (far != 0.0f && to.hasSource()) {
+                if (!to.source.equals(from.getBlockPos())) {
+                    // another tree's block. A generator's tree, or another wheel's far side: the clutch slips between them.
+                    // A tree a flywheel coasts by itself (0.1.43): turning the same way no faster, Create's overpower
+                    // takes it over through this face; the other way, Create's speed conflict, at which that wheel yields
+                    // to this face (camafy$coastingFlywheelYields) and is braked; faster the same way, the clutch slips
+                    // until it has slowed to this face.
+                    KineticBlockEntity root = reversal ? CreateFlywheels.coastingRoot(from.getLevel(), to) : null;
+                    float theirs = to.getTheoreticalSpeed();
+                    if (root == null || root == (Object) from || theirs == 0.0f || to.network != null && to.network.equals(from.network)
+                            || Math.signum(theirs) == Math.signum(far) && Math.abs(theirs) > Math.abs(far)) far = 0.0f;
+                }
+            } else if (far != 0.0f) {
+                // a source of its own there: overpowered only turning the same way no faster than the far face; a flywheel
+                // coasting there the other way yields to the face (0.1.43), a generator the other way keeps its own shaft
                 float theirs = to.getTheoreticalSpeed();
-                if (theirs != 0.0f && (Math.signum(theirs) != Math.signum(far) || Math.abs(theirs) > Math.abs(far))) far = 0.0f;
+                boolean coastingWheel = reversal && to instanceof FlywheelSpin f && f.camafy$drivingSpeed() != 0.0f;
+                if (theirs != 0.0f && (Math.signum(theirs) != Math.signum(far) ? !coastingWheel : Math.abs(theirs) > Math.abs(far))) far = 0.0f;
             }
             if (far != speed) cir.setReturnValue(far);
         } else if (to instanceof FlywheelSpin && to.hasSource() && !from.getBlockPos().equals(to.source)) {
@@ -180,8 +199,47 @@ public abstract class RotationPropagatorFlywheelMixin {
     @Redirect(method = "propagateNewSource", require = 0, at = @At(value = "INVOKE", remap = true, ordinal = 1,
             target = "Lnet/minecraft/world/level/Level;destroyBlock(Lnet/minecraft/core/BlockPos;Z)Z"))
     private static boolean camafy$coastingFlywheelYields(Level level, BlockPos pos, boolean drop) {
-        if (CreateFlywheels.on() && (camafy$slipAtClutch(level, pos) || camafy$yieldNear(level, pos))) return false;
+        if (CreateFlywheels.on() && (camafy$yieldAtPop(level, pos) || camafy$slipAtClutch(level, pos) || camafy$yieldNear(level, pos))) return false;
         return level.destroyBlock(pos, drop);
+    }
+
+    /**
+     * The block at {@code pos} meets, at a connected neighbour, a tree turning the other way that a flywheel coasts by
+     * itself, or is in such a tree and meets another ({@code create.flywheelReversal}): instead of Create's pop, the
+     * coasting wheel yields (the slower of two: it stops driving and its tree is cleared) and the other side propagates
+     * into it, so its wheels are braked as a load and spun up the other way, one by one down a line; whether it did.
+     * A reversed motor's far side reaching the wheels coasting past it, two coasting lines joined by a shaft, a wheel
+     * re-engaging its far side after its own reversal: all this.
+     */
+    @Unique
+    private static boolean camafy$yieldAtPop(Level level, BlockPos pos) {
+        if (!CreateFlywheels.reversalRules() || !(level.getBlockEntity(pos) instanceof KineticBlockEntity current)) return false;
+        float speed = current.getTheoreticalSpeed();
+        if (speed == 0.0f) return false;
+        KineticBlockEntity ownRoot = CreateFlywheels.coastingRoot(level, current);
+        for (KineticBlockEntity n : RotationPropagatorAccessor.camafy$connectedNeighbours(current)) {
+            float theirs = n.getTheoreticalSpeed();
+            if (theirs == 0.0f) continue;
+            float handed = RotationPropagatorAccessor.camafy$conveyed(current, n);
+            if (handed == 0.0f || Math.signum(handed) == Math.signum(theirs)) continue;
+            KineticBlockEntity theirRoot = CreateFlywheels.coastingRoot(level, n);
+            if (theirRoot != null && theirRoot != ownRoot) {
+                boolean ownYields = ownRoot != null && Math.abs(ownRoot.getTheoreticalSpeed()) < Math.abs(theirRoot.getTheoreticalSpeed());
+                KineticBlockEntity yielding = ownYields ? ownRoot : theirRoot;
+                CreateFlywheels.debug("speed conflict {} at {} against {} at {}: the coasting wheel {} yields", pos, speed, n.getBlockPos(), theirs, yielding.getBlockPos());
+                ((FlywheelSpin) yielding).camafy$yield();
+                camafy$repropagateNear(level, ownYields ? n.getBlockPos() : pos);
+                return true;
+            }
+            if (ownRoot != null) {
+                // a coasting line meeting a generator's tree the other way: it yields, the generator takes it (0.1.36)
+                CreateFlywheels.debug("speed conflict {} at {} against {} at {}: the coasting wheel {} yields to it", pos, speed, n.getBlockPos(), theirs, ownRoot.getBlockPos());
+                ((FlywheelSpin) ownRoot).camafy$yield();
+                camafy$repropagateNear(level, n.getBlockPos());
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

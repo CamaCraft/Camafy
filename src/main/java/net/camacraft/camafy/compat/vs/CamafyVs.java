@@ -24,6 +24,8 @@ public final class CamafyVs {
         context.getModEventBus().addListener(CamafyVs::onCommonSetup);
         // Ship collisions: gathered at the start of each server tick (a volatile read while
         // nobody subscribes), and nothing from one server may reach the next.
+        // Dimensions made or deleted while the server runs (Multiworld): VS takes them at the next tick's start.
+        net.camacraft.camafy.compat.vs.impl.RuntimeDimensions.init(MinecraftForge.EVENT_BUS);
         MinecraftForge.EVENT_BUS.addListener(ShipCollisions::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(ShipCollisions::onServerAboutToStart);
         MinecraftForge.EVENT_BUS.addListener(ShipCollisions::onServerStopped);

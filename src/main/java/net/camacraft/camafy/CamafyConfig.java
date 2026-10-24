@@ -39,6 +39,12 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue FIRE_SPREADS_ACROSS_SHIPS;
     private static final ForgeConfigSpec.BooleanValue LOADING_SHIPS_HOLD_ONLY_AT_THEIR_BLOCKS;
     private static final ForgeConfigSpec.BooleanValue SHIP_CARRY_FOLLOWS_THE_DECK;
+    private static final ForgeConfigSpec.BooleanValue RUNTIME_DIMENSIONS;
+    private static final ForgeConfigSpec.BooleanValue SHIP_TERRAIN_MOVES_SAVED;
+    private static final ForgeConfigSpec.BooleanValue SHIP_CARRY_KEEPS_THE_SPIN;
+    private static final ForgeConfigSpec.IntValue SHIP_CARRY_SPIN_TICKS;
+    private static final ForgeConfigSpec.BooleanValue DECKS_DONT_MAKE_MOBS_JUMP;
+    private static final ForgeConfigSpec.BooleanValue CARRIED_STEPS_TURN_WITH_THE_DECK;
     private static final ForgeConfigSpec.BooleanValue JUKEBOXES_FOLLOW_SHIPS;
     private static final ForgeConfigSpec.BooleanValue WAKE_UNFROZEN_SHIPS;
     private static final ForgeConfigSpec.BooleanValue SHIPS_DRIFT_IN_CURRENTS;
@@ -58,6 +64,10 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.IntValue WEATHER_CLOUD_SYNC_RANGE;
     private static final ForgeConfigSpec.BooleanValue GENESIS_PRECISE_SKY_CLOCK;
     private static final ForgeConfigSpec.BooleanValue GENESIS_TIME_COMMAND_SHOWS_TIME_OF_DAY;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> GENESIS_RUNTIME_WORLD_PLANETS;
+    private static final ForgeConfigSpec.BooleanValue GENESIS_LOCAL_TIME_ON_PLANETS;
+    private static final ForgeConfigSpec.BooleanValue FANTASY_WORLD_EVENTS;
+    private static final ForgeConfigSpec.BooleanValue FANTASY_WORLDS_TICK;
     private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEELS_STORE_ENERGY;
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_ENERGY;
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_TORQUE;
@@ -66,6 +76,8 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEEL_SPIN_UP_OVERSTRESSES;
     private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEEL_FAR_SIDE_FOLLOWS_WHEEL;
     private static final ForgeConfigSpec.BooleanValue CREATE_PROPAGATION_GUARD;
+    private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEEL_REVERSAL;
+    private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEELS_EXCHANGE_MOMENTUM;
     private static final ForgeConfigSpec.BooleanValue AIRLESS_PLACES;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> AIRLESS_DIMENSIONS;
 
@@ -187,6 +199,47 @@ public final class CamafyConfig {
                         "go of at once, with the ship's motion at that point (it flies off straight). Gravity Unbound's plating",
                         "riders, weightless bodies and passengers are left to Valkyrien Skies. Off: Valkyrien Skies' own behaviour.")
                 .define("shipCarryFollowsTheDeck", true);
+        SHIP_CARRY_KEEPS_THE_SPIN = b.comment(
+                        "A body a turning ship lets go of with the ship's momentum (it jumped, walked or was knocked off the deck)",
+                        "keeps turning as the deck turned it, like a body leaving a spinning platform: its facing goes on turning",
+                        "at the ship's rate for shipCarrySpinTicks ticks (0: until it lands), easing out over the last few, and",
+                        "stops when it lands, swims, climbs, glides or is carried by a ship again. Valkyrien Skies 2.4.11 turned a",
+                        "leaving body for 25 ticks by carrying it on with the ship (dragging it along too); with the carry ending",
+                        "at the deck's edge or on a jump, the turn ended with it. Off: a released body stops turning at once.")
+                .define("shipCarryKeepsTheSpin", true);
+        SHIP_CARRY_SPIN_TICKS = b.comment("How many ticks a released body keeps the ship's turn (0: until it lands).")
+                .defineInRange("shipCarrySpinTicks", 25, 0, 1200);
+        DECKS_DONT_MAKE_MOBS_JUMP = b.comment(
+                        "Valkyrien Skies 2.4.11 makes a mob walking on a ship jump every few ticks: its movement control takes the",
+                        "ship block the mob stands on for a block it is stuck in (the ship's block shape is read at the mob's whole",
+                        "world block position, which lies inside the deck whenever the deck's top isn't at a whole world height),",
+                        "and jumps to get out. On: a mob jumps out of a ship block only when its feet really are inside one, judged",
+                        "in the ship's own frame. Off: Valkyrien Skies' own behaviour.")
+                .define("decksDontMakeMobsJump", true);
+        CARRIED_STEPS_TURN_WITH_THE_DECK = b.comment(
+                        "Valkyrien Skies 2.4.11 carries a body with a turning ship by the motion of the deck where the body was at",
+                        "the START of the tick, added to where it is now: the body's own step of that tick (walking, a jump, a push) is",
+                        "never turned with the deck, so on a spinning ship a walk is pulled sideways by a tick of the turn every tick",
+                        "(at 30 RPM 18 degrees off the way the player looks) and the drawn view steps sideways at every tick. On: the",
+                        "step is turned with the deck too, as if the body had been standing on the deck all through the tick. Bodies",
+                        "this side moves itself only (the local player on its client; mobs, items and the rest on the server), and",
+                        "not Gravity Unbound's field riders or bodies another mod steers. Off: Valkyrien Skies' own carry.")
+                .define("carriedStepsTurnWithTheDeck", true);
+        RUNTIME_DIMENSIONS = b.comment(
+                        "Valkyrien Skies 2.4.11 lets a dimension be added to or removed from its ship world only inside a server tick,",
+                        "but a dimension made or deleted while the server runs (Multiworld's /mw create, any mod using Fantasy) comes",
+                        "between ticks: the next tick crashed the server (\"Constraints failed\" in VS's setPlayers), and so did VS's own",
+                        "removal of a dimension that went away. On: such a change waits for the start of the next tick, and VS keeps",
+                        "a dimension whose level went away (/mw delete) until the server stops (it can't forget one safely while",
+                        "running). Off: VS's own behaviour.")
+                .define("runtimeDimensions", true);
+        SHIP_TERRAIN_MOVES_SAVED = b.comment(
+                        "Valkyrien Skies 2.4.11 copies a ship's chunks into the dimension it moves to (VS Genesis carrying it into",
+                        "space and down onto a planet, a portal) and empties the old ones without marking either for saving: a copied",
+                        "chunk that unloaded before a block in it changed came back as air, and the ship flew on invisible with its",
+                        "riders thrown off (landing on a Multiworld world, where VS loads the ship a few ticks late). On: both are",
+                        "saved like any changed chunk. Off: Valkyrien Skies' own behaviour.")
+                .define("shipTerrainMovesSaved", true);
         JUKEBOXES_FOLLOW_SHIPS = b.comment(
                         "A jukebox made part of a ship while it plays: the song stops where the jukebox was and goes on from the",
                         "same point at the jukebox on the ship, following it (players without Camafy hear it from the start), and",
@@ -307,6 +360,36 @@ public final class CamafyConfig {
                         "largest int: past it every /time add said \"Set the time to 2147483647\". On: they answer the time",
                         "of day again, as vanilla does (the time itself moves the same either way). Only with Genesis 0.7.")
                 .define("timeCommandShowsTimeOfDay", true);
+        GENESIS_RUNTIME_WORLD_PLANETS = b.comment(
+                        "Worlds made while the server runs (Multiworld, anything on Nucleoid's Fantasy) that become VS Genesis planets:",
+                        "each gets a body of its own in Genesis' solar system at once (its sky is Genesis', ships fly from it into",
+                        "space and land on it from there), kept in a datapack in the world folder (datapacks/camafy_runtime_planets:",
+                        "edit a planet's size, orbit or atmosphere there, it applies from the next start; disable the pack to keep",
+                        "those worlds plain). Entries as Camafy's Dimensions reads them: ids, multiworld:*, type:...,",
+                        "kind:overworld|nether|end. Empty: none. Only with Genesis 0.7.")
+                .defineListAllowEmpty("runtimeWorldPlanets", List.of("kind:overworld"),
+                        o -> o instanceof String s && net.camacraft.camafy.world.Dimensions.invalidEntries(List.of(s)).isEmpty());
+        GENESIS_LOCAL_TIME_ON_PLANETS = b.comment(
+                        "VS Genesis 0.7 keeps one clock for every planet, and /time set sets that clock: the overworld's hour, and",
+                        "on any other planet (a Multiworld world made a planet, Genesis' moon) whatever hour that clock is there",
+                        "(/time set midnight on a Multiworld planet gave dawn); sleeping there didn't move the clock at all. On:",
+                        "/time set run on such a planet sets its own time of day, and a night slept through there brings its",
+                        "morning (the other planets' hours move with the one clock). Off: Genesis' own. Only with Genesis 0.7.")
+                .define("localTimeOnPlanets", true);
+        b.pop();
+        b.comment("Worlds made while the server runs").push("worlds");
+        FANTASY_WORLD_EVENTS = b.comment(
+                        "Nucleoid's Fantasy (Multiworld's worlds) adds and deletes worlds without Forge's level load and unload events,",
+                        "so mods that learn of worlds from them (Distant Horizons, ...) knew nothing of a world made while the server",
+                        "ran until a restart (Distant Horizons threw on every change of world into one). On: the events are posted",
+                        "when Fantasy adds or deletes a world. Only with Fantasy (Multiworld).")
+                .define("fantasyWorldEvents", true);
+        FANTASY_WORLDS_TICK = b.comment(
+                        "Forge ticks the server's worlds from a list it rebuilds only when told the worlds changed, and Nucleoid's",
+                        "Fantasy (Multiworld) never tells it: a world made while the server ran was never ticked until a restart (no",
+                        "mobs, crops, block ticks, time or level tick events, so VS Genesis never lifted a ship out of it), and a",
+                        "deleted one went on being ticked. On: Forge is told when Fantasy adds or deletes a world. Only with Fantasy.")
+                .define("fantasyWorldsTick", true);
         b.pop();
         b.comment("Create").push("create");
         CREATE_FLYWHEELS_STORE_ENERGY = b.comment(
@@ -356,6 +439,23 @@ public final class CamafyConfig {
                         "re-sourcing the same block, instead of overflowing the server's stack (a crash: Camafy 0.1.41 did that",
                         "with a coasting line of flywheels; the cause is fixed, this is the backstop). Only with Create 6.0.x.")
                 .define("propagationGuard", true);
+        CREATE_FLYWHEEL_REVERSAL = b.comment(
+                        "On: a flywheel whose shaft starts turning the other way (its motor reversed, or a network turning the",
+                        "other way joined to it) gives its far side nothing while it is braked: it is a load on the network at up to",
+                        "flywheelTorque until it has stopped, then spins up the input's way, and only then drives what is past it",
+                        "again; a far side meeting flywheels coasting the other way takes them over one by one the same way (each",
+                        "braked as a load, then spun up). Off: 0.1.42's way (a braked wheel drove its far side the old way with its",
+                        "stored energy, and a far side slipped against wheels coasting the other way for as long as they turned).")
+                .define("flywheelReversal", true);
+        CREATE_FLYWHEELS_EXCHANGE_MOMENTUM = b.comment(
+                        "On: on a network a flywheel drives by itself, the wheels trade spin through their clutches as real",
+                        "flywheels do: a wheel slower than its shaft takes up to flywheelTorque from it, a faster one gives as much",
+                        "back, whatever its own far side draws comes out of that wheel, and the wheel driving the network pays only",
+                        "for what it turns itself; nothing overstresses for it. So a line whose wheels turn at different speeds",
+                        "(its motor removed half way through spinning up) ends up turning as one at about their average, less",
+                        "friction. Off: 0.1.42's way (the driving wheel paid every wheel's take at the speed of whatever turned",
+                        "that wheel, so such a line lost most of its energy in a few seconds). Lines driven by a motor are unchanged.")
+                .define("flywheelsExchangeMomentum", true);
         b.pop();
         b.comment("Air (compat.space.Air)").push("air");
         AIRLESS_PLACES = b.comment(
@@ -447,6 +547,16 @@ public final class CamafyConfig {
         return ConfigUtil.getOr(CREATE_FLYWHEEL_SPIN_UP_OVERSTRESSES, true);
     }
 
+    /** {@code create.flywheelReversal} (default true). @since 0.1.43 */
+    public static boolean createFlywheelReversal() {
+        return ConfigUtil.getOr(CREATE_FLYWHEEL_REVERSAL, true);
+    }
+
+    /** {@code create.flywheelsExchangeMomentum} (default true). @since 0.1.43 */
+    public static boolean createFlywheelsExchangeMomentum() {
+        return ConfigUtil.getOr(CREATE_FLYWHEELS_EXCHANGE_MOMENTUM, true);
+    }
+
     /** {@code create.propagationGuard} (default true). @since 0.1.42 */
     public static boolean createPropagationGuard() {
         return ConfigUtil.getOr(CREATE_PROPAGATION_GUARD, true);
@@ -465,6 +575,26 @@ public final class CamafyConfig {
     /** {@code genesis.timeCommandShowsTimeOfDay} (default true). @since 0.1.36 */
     public static boolean genesisTimeCommandShowsTimeOfDay() {
         return ConfigUtil.getOr(GENESIS_TIME_COMMAND_SHOWS_TIME_OF_DAY, true);
+    }
+
+    /** {@code genesis.localTimeOnPlanets} (default true). @since 0.1.47 */
+    public static boolean genesisLocalTimeOnPlanets() {
+        return ConfigUtil.getOr(GENESIS_LOCAL_TIME_ON_PLANETS, true);
+    }
+
+    /** {@code genesis.runtimeWorldPlanets} (default kind:overworld). @since 0.1.46 */
+    public static List<? extends String> genesisRuntimeWorldPlanets() {
+        return ConfigUtil.getOr(GENESIS_RUNTIME_WORLD_PLANETS, List.of("kind:overworld"));
+    }
+
+    /** {@code worlds.fantasyWorldsTick} (default true). @since 0.1.46 */
+    public static boolean fantasyWorldsTick() {
+        return ConfigUtil.getOr(FANTASY_WORLDS_TICK, true);
+    }
+
+    /** {@code worlds.fantasyWorldEvents} (default true). @since 0.1.46 */
+    public static boolean fantasyWorldEvents() {
+        return ConfigUtil.getOr(FANTASY_WORLD_EVENTS, true);
     }
 
     /** {@code c2me.storageThreadsAlwaysWake} (default true). @since 0.1.32 */
@@ -505,6 +635,38 @@ public final class CamafyConfig {
     /** {@code valkyrienSkies.shipCarryFollowsTheDeck} (default true). @since 0.1.36 */
     public static boolean shipCarryFollowsTheDeck() {
         return ConfigUtil.getOr(SHIP_CARRY_FOLLOWS_THE_DECK, true);
+    }
+
+    /** {@code valkyrienSkies.shipCarryKeepsTheSpin} (default true). @since 0.1.43 */
+    public static boolean shipCarryKeepsTheSpin() {
+        return ConfigUtil.getOr(SHIP_CARRY_KEEPS_THE_SPIN, true);
+    }
+
+    /** {@code valkyrienSkies.shipCarrySpinTicks} (default 25; 0: until the body lands). @since 0.1.43 */
+    public static int shipCarrySpinTicks() {
+        return ConfigUtil.getOr(SHIP_CARRY_SPIN_TICKS, 25);
+    }
+
+    /** {@code valkyrienSkies.decksDontMakeMobsJump} (default true). @since 0.1.43 */
+    public static boolean decksDontMakeMobsJump() {
+        return ConfigUtil.getOr(DECKS_DONT_MAKE_MOBS_JUMP, true);
+    }
+
+    /** {@code valkyrienSkies.shipTerrainMovesSaved} (default true; {@code -Dcamafy.shipTerrainMovesSaved=false}). @since 0.1.46 */
+    public static boolean shipTerrainMovesSaved() {
+        String forced = System.getProperty("camafy.shipTerrainMovesSaved");
+        if (forced != null) return Boolean.parseBoolean(forced);
+        return ConfigUtil.getOr(SHIP_TERRAIN_MOVES_SAVED, true);
+    }
+
+    /** {@code valkyrienSkies.runtimeDimensions} (default true). @since 0.1.45 */
+    public static boolean runtimeDimensions() {
+        return ConfigUtil.getOr(RUNTIME_DIMENSIONS, true);
+    }
+
+    /** {@code valkyrienSkies.carriedStepsTurnWithTheDeck} (default true). @since 0.1.43 */
+    public static boolean carriedStepsTurnWithTheDeck() {
+        return ConfigUtil.getOr(CARRIED_STEPS_TURN_WITH_THE_DECK, true);
     }
 
     /** {@code valkyrienSkies.jukeboxesFollowShips} (default true). @since 0.1.36 */

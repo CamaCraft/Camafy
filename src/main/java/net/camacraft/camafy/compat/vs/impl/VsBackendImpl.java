@@ -269,6 +269,13 @@ public final class VsBackendImpl implements VsBackend {
     }
 
     @Override
+    public boolean setSlug(ShipRef ref, String slug) {
+        if (!(VsTyped.resolve(ref) instanceof ServerShip ship)) return false;
+        ship.setSlug(slug);
+        return true;
+    }
+
+    @Override
     public boolean isStatic(ShipRef ref) {
         return VsTyped.resolve(ref) instanceof ServerShip ship && ship.isStatic();
     }
@@ -389,7 +396,8 @@ public final class VsBackendImpl implements VsBackend {
         // ship gave it last tick instead (its hand-off), then forgets that motion - unless that
         // motion is dropped here. The counter at the window's end keeps a stale id from reviving
         // the carry.
-        if (!keepMomentum) info.setAddedMovementLastTick(new org.joml.Vector3d());
+        if (keepMomentum) ShipCarryVs.startSpin(entity, info);
+        else info.setAddedMovementLastTick(new org.joml.Vector3d());
         info.setLastShipStoodOn(null);
         info.setTicksSinceStoodOnShip(EntityDraggingInformation.TICKS_TO_DRAG_ENTITIES);
         info.setIgnoreNextGroundStand(false);

@@ -37,6 +37,10 @@ public final class Camafy {
         net.camacraft.camafy.liquid.logging.FluidLogging.init();
         net.camacraft.camafy.liquid.coating.Coatings.init(); // liquids.coatings: bodies stay covered in the liquid they were in
         net.camacraft.camafy.world.BlockMarks.register(); // marks on block positions that mods leave for each other (0.1.40)
+        // worlds made while the server runs (Multiworld/Fantasy): their level events, and VS Genesis planets for them (0.1.46)
+        net.camacraft.camafy.compat.fantasy.FantasyWorlds.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.compat.genesis.GenesisRuntimePlanets.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.compat.genesis.GenesisLocalTime.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();
     }

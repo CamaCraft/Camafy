@@ -55,6 +55,8 @@ public final class CamafyClient {
         net.camacraft.camafy.client.vs.instancing.InstancedShips.bootstrap(forgeBus);
         net.camacraft.camafy.client.vs.ShipJukeboxClient.bootstrap(forgeBus);
         net.camacraft.camafy.client.vs.ShipBiomes.bootstrap(forgeBus);
+        net.camacraft.camafy.client.genesis.PlanetTextures.init(forgeBus);
+        net.camacraft.camafy.client.genesis.RuntimePlanetsClient.init();
         LiquidDrinkingClient.bootstrap(forgeBus);
         net.camacraft.camafy.client.liquid.FluidLogClient.init();
         net.camacraft.camafy.client.liquid.CoatDrips.init(forgeBus);

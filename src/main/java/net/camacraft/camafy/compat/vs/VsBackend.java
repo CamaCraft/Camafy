@@ -115,6 +115,9 @@ public interface VsBackend {
     @Nullable
     String slug(ShipRef ship);
 
+    /** Renames a server ship (its slug); false when unresolved or a client ship. */
+    boolean setSlug(ShipRef ship, String slug);
+
     /** VS's static flag on the server; false on the client or when unresolved. */
     boolean isStatic(ShipRef ship);
 

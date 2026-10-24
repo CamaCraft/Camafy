@@ -50,6 +50,19 @@ public abstract class DistanceManagerShipyardHaloMixin implements ShipyardChunkG
     @Unique
     private final Long2ByteOpenHashMap camafy$halo = new Long2ByteOpenHashMap();
 
+    @Unique
+    private boolean camafy$haloHere = true;
+
+    @Override
+    public boolean camafy$haloHere() {
+        return camafy$haloHere;
+    }
+
+    @Override
+    public void camafy$setHaloHere(boolean here) {
+        camafy$haloHere = here;
+    }
+
     @Override
     public Long2ByteOpenHashMap camafy$haloLevels() {
         return camafy$halo;

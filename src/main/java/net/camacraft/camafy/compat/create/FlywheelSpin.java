@@ -48,6 +48,21 @@ public interface FlywheelSpin {
         return 1.0;
     }
 
+    /**
+     * What the server last sent its clients (server side): the spin they draw and the rate per tick they draw on by,
+     * and the game time it went out. @since 0.1.43
+     */
+    default double[] camafy$sentToClients() {
+        return new double[]{0.0, 0.0, 0.0};
+    }
+
+    /**
+     * Forgets the stress impact it put on the network it was just cleared from (a motor's line spinning it up): the line a
+     * flywheel takes over must not count it, or it overstresses for the tick of the takeover. @since 0.1.43
+     */
+    default void camafy$resetImpact() {
+    }
+
     /** Becomes its network's source at its own spin if nothing else drives it ({@link CreateFlywheels#takeOverPending}). */
     void camafy$takeOver();
 

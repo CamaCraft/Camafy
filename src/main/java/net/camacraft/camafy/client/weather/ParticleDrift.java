@@ -13,6 +13,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -28,6 +29,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * outright and never move through {@code move}, so they are untouched; {@code weather.particleDriftExcluded} names more.
  * The owner (2026-10-17): "More Weathers wind should have an influence on particles movement."
  *
+ * <p>Since 0.1.43 a particle that is placed rather than thrown never drifts ({@link #placed}): one that enters its
+ * first move with no motion of its own and no gravity (vanilla's block markers, the picture of a barrier or a light
+ * block drawn for a creative player holding the item, which do pass through {@code move} with a zero step every tick;
+ * the elder guardian's face; a firework's flash), and the marker classes by name whatever their motion. 0.1.42 eased
+ * those toward the wind like smoke, so the markers of light blocks and barriers blew away (the owner, 2026-10-18:
+ * "every type of particle is being pushed, even the light block and barrier block particles which is hilarious but
+ * not intentional"). {@code -Dcamafy.particleDriftPlaced=false} puts the 0.1.42 behaviour back for a run.
+ *
  * @since 0.1.42
  */
 public final class ParticleDrift {
@@ -40,6 +49,11 @@ public final class ParticleDrift {
 
     private static final Map<Long, Sample> CACHE = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Boolean> EXCLUDED = new ConcurrentHashMap<>();
+    /** Particles that are a picture at a place, never a thing in the air, whatever motion they carry. @since 0.1.43 */
+    private static final Set<String> PLACED_CLASSES = Set.of(
+            "net.minecraft.client.particle.BlockMarker",
+            "net.minecraft.client.particle.MobAppearanceParticle");
+    private static final boolean PLACED_RULE = !"false".equalsIgnoreCase(System.getProperty("camafy.particleDriftPlaced"));
     private static volatile Level cacheLevel;
 
     // the config, read once a tick (a ConfigValue read walks the config's map: too dear per particle)
@@ -79,6 +93,20 @@ public final class ParticleDrift {
         if (chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, bx & 15, bz & 15) + 1 > y) return 0.0;
         double weight = gravity <= 0.0F ? 1.0 : Mth.clamp(1.0 - gravity, 0.25, 1.0);
         return FOLLOW * strength * weight;
+    }
+
+    /**
+     * Whether a particle is placed rather than thrown, decided as it enters its first move: no motion of its own
+     * (velocity exactly zero on every axis) and no gravity, or one of the marker classes. A placed particle never
+     * drifts. Everything that moves by vanilla's rules carries some velocity or gravity from its first tick (campfire
+     * smoke rises, a drip falls, smoke and flames start with a random push), so this leaves them alone.
+     *
+     * @since 0.1.43
+     */
+    public static boolean placed(Particle particle, double xd, double yd, double zd, float gravity) {
+        if (!PLACED_RULE) return false;
+        if (xd == 0.0 && yd == 0.0 && zd == 0.0 && gravity == 0.0F) return true;
+        return PLACED_CLASSES.contains(particle.getClass().getName());
     }
 
     private static boolean excluded(Particle particle) {

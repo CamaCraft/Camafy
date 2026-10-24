@@ -3,10 +3,12 @@ package net.camacraft.camafy.minigame;
 import net.camacraft.camafy.Camafy;
 import net.camacraft.camafy.util.log.LogOnce;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -65,6 +67,21 @@ public final class MatchPolicies {
             }
         }
         return true;
+    }
+
+    /** The first host's reason that owned ships aren't protected at this world position, null when they are. @since 0.1.44 */
+    @Nullable
+    public static Component shipsUnprotected(ServerLevel level, Vec3 worldPos) {
+        if (POLICIES.isEmpty()) return null;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                Component why = e.getValue().shipsUnprotected(level, worldPos);
+                if (why != null) return why;
+            } catch (Throwable t) {
+                fail(e.getKey(), "shipsUnprotected", t);
+            }
+        }
+        return null;
     }
 
     private static void fail(ResourceLocation id, String what, Throwable t) {

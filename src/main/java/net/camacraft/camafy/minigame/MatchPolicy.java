@@ -1,9 +1,11 @@
 package net.camacraft.camafy.minigame;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -29,5 +31,16 @@ public interface MatchPolicy {
     /** Whether the world at {@code pos} may be changed right now, optionally by {@code actor}. */
     default boolean mayAlter(ServerLevel level, BlockPos pos, @Nullable Entity actor) {
         return true;
+    }
+
+    /**
+     * Why owned ships' rules ({@code ships.ShipAccess}) don't hold at this world position, or null when they do: a
+     * zone where everything may be fought over (CamaCraft Frontiers' Warzone). The reason is shown to players.
+     * Asked per block (a ship across a zone line is protected only on its protected side).
+     * @since 0.1.44
+     */
+    @Nullable
+    default Component shipsUnprotected(ServerLevel level, Vec3 worldPos) {
+        return null;
     }
 }

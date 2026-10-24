@@ -18,6 +18,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *   <li>A generator overrun by a coasting flywheel that is turned the other way: Create pops the generator (a speed
  *   conflict); instead the flywheel yields, the generator drives again on its next tick and the flywheel is braked and
  *   spun up its way.</li>
+ *   <li>A generator turned the other way, no faster, while a driven flywheel's far face turns it (a motor at the end of a
+ *   line, reversed): Create pops it ("staying below the overpowered speed" the other way); the far face is a clutch, so
+ *   it becomes a source of its own instead and the clutch slips between the two trees ({@code create.flywheelReversal}).</li>
  *   <li>A generator's speed update done (it may have detached its network and not attached it again: set to 0): the
  *   flywheels it left spinning without a source take over ({@link CreateFlywheels#sourceRemoved}).</li>
  * </ul>
@@ -33,6 +36,19 @@ public abstract class GeneratingKineticBlockEntityFlywheelMixin {
                 && level.getBlockEntity(BlockPos.of(self.network)) instanceof FlywheelSpin flywheel
                 && flywheel.camafy$drivingSpeed() != 0.0f) {
             flywheel.camafy$yield();
+            return false;
+        }
+        if (CreateFlywheels.reversalRules() && CreateFlywheels.farSideFollows() && self.hasSource()
+                && CreateFlywheels.pastAClutch(level, self)) {
+            // the far face slips: the generator drives its own shaft the other way (Create's "faster" branch)
+            GeneratingKineticBlockEntity gen = (GeneratingKineticBlockEntity) (Object) this;
+            float speed = gen.getGeneratedSpeed();
+            CreateFlywheels.debug("generator {} reversed to {} past a clutch: a source of its own", pos, speed);
+            gen.detachKinetics();
+            gen.setSpeed(speed);
+            gen.source = null;
+            gen.setNetwork(gen.createNetworkId());
+            gen.attachKinetics();
             return false;
         }
         return level.destroyBlock(pos, drop);

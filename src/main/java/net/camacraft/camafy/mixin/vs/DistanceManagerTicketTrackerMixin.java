@@ -47,7 +47,7 @@ public abstract class DistanceManagerTicketTrackerMixin {
     private int camafy$noHaloHolder(int level, long pos, int levelAgain) {
         ShipyardChunkGen.HaloLevels manager = (ShipyardChunkGen.HaloLevels) this$0;
         Long2ByteOpenHashMap halo = manager.camafy$haloLevels();
-        if (ShipyardChunkGen.haloLevel(level) && ShipyardChunkGen.noHalo()
+        if (ShipyardChunkGen.haloLevel(level) && ShipyardChunkGen.noHalo() && manager.camafy$haloHere()
                 && ShipyardChunkGen.inShipyard(ChunkPos.getX(pos), ChunkPos.getZ(pos))
                 && !manager.camafy$hasOwnTicket(pos) && !manager.camafy$hasHolder(pos)) {
             halo.put(pos, (byte) level);

@@ -43,6 +43,8 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS_OWN_LIGHT_ONLY;
     private static final ForgeConfigSpec.BooleanValue SHIPS_TAKE_WORLD_BIOME;
     private static final ForgeConfigSpec.BooleanValue VMOD_SCHEMATIC_PREVIEW_ATLAS;
+    private static final ForgeConfigSpec.BooleanValue GENESIS_PLANET_TEXTURE_FALLBACK;
+    private static final ForgeConfigSpec.BooleanValue STELLAR_VIEW_VIEW_CENTER_BY_KIND;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -134,7 +136,8 @@ public final class CamafyClientConfig {
                         "falling leaves, snowflakes, rain splashes, flames, most mods' particles. Each tick a particle's velocity",
                         "eases toward the wind's by its weight (fully for what has none, less the harder it falls), only out",
                         "under the sky (nothing drifts indoors or underground). Particles that steer themselves (portal and",
-                        "enchantment particles, vibrations) are never touched.")
+                        "enchantment particles, vibrations) are never touched, nor is anything placed rather than thrown (no",
+                        "motion of its own and no gravity when it first moves: a barrier's or a light block's marker).")
                 .define("particlesDriftWithWind", true);
         PARTICLE_DRIFT_STRENGTH = b.comment("How readily particles follow the wind (1: as described; 2: twice as fast; 0: not at all).")
                 .defineInRange("particleDriftStrength", 1.0, 0.0, 4.0);
@@ -195,6 +198,23 @@ public final class CamafyClientConfig {
                         "Read when VMod builds the type (at startup).")
                 .define("schematicPreviewAtlas", true);
         b.pop();
+        b.comment("VS Genesis.").push("genesis");
+        GENESIS_PLANET_TEXTURE_FALLBACK = b.comment(
+                        "VS Genesis draws a planet with the picture named after its dimension, and a world made while the server",
+                        "ran (Multiworld's, a Genesis planet through Camafy's genesis.runtimeWorldPlanets) has none: it was the",
+                        "missing-texture checkerboard. On: such a planet is drawn with the overworld's picture (the moon's when its",
+                        "atmosphere isn't Earth's). A resource pack's picture at genesis:textures/planets/<namespace>/<path>.png wins.")
+                .define("planetTextureFallback", true);
+        b.pop();
+        b.comment("Stellar View.").push("stellarView");
+        STELLAR_VIEW_VIEW_CENTER_BY_KIND = b.comment(
+                        "Stellar View draws its stars and galaxy from a view center named after the dimension, and has them for the",
+                        "overworld, the End, the Aether and the Twilight Forest only: a world made while the server ran (Multiworld's)",
+                        "had a bare sky (no Stellar View stars, under VS Genesis' sky too). On: a world with no view center of its",
+                        "own shows the one of its kind (an overworld-type world the overworld's, an End-type world the End's). A",
+                        "resource pack's own view center for it wins.")
+                .define("viewCenterByKind", true);
+        b.pop();
         SPEC = b.build();
     }
 
@@ -208,6 +228,16 @@ public final class CamafyClientConfig {
         String forced = System.getProperty("camafy.vmodSchematicPreviewAtlas");
         if (forced != null) return Boolean.parseBoolean(forced);
         return ConfigUtil.getOr(VMOD_SCHEMATIC_PREVIEW_ATLAS, true);
+    }
+
+    /** {@code stellarView.viewCenterByKind} (default true). @since 0.1.47 */
+    public static boolean stellarViewViewCenterByKind() {
+        return ConfigUtil.getOr(STELLAR_VIEW_VIEW_CENTER_BY_KIND, true);
+    }
+
+    /** {@code genesis.planetTextureFallback} (default true). @since 0.1.46 */
+    public static boolean genesisPlanetTextureFallback() {
+        return ConfigUtil.getOr(GENESIS_PLANET_TEXTURE_FALLBACK, true);
     }
 
     /** Registers the file. Called once from {@code CamafyClient.init}. */

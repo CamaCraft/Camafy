@@ -30,6 +30,12 @@ public abstract class EntityShipStandMixin implements ShipStandJudge {
     private int camafy$ticksBefore;
     @Unique
     private boolean camafy$impulseBefore;
+    @Unique
+    private double camafy$spinRate;
+    @Unique
+    private int camafy$spinLeft;
+    @Unique
+    private double camafy$carryYawAvg = Double.NaN;
 
     @Inject(method = "baseTick", at = @At("HEAD"))
     private void camafy$beforeBaseTick(CallbackInfo ci) {
@@ -61,6 +67,32 @@ public abstract class EntityShipStandMixin implements ShipStandJudge {
         camafy$ticksBefore = info.getTicksSinceStoodOnShip();
         camafy$impulseBefore = info.getShouldImpulseMovement();
         camafy$watching = true;
+    }
+
+    @Override
+    public double camafy$spinRate() {
+        return camafy$spinRate;
+    }
+
+    @Override
+    public int camafy$spinLeft() {
+        return camafy$spinLeft;
+    }
+
+    @Override
+    public void camafy$setSpin(double degreesPerTick, int ticksLeft) {
+        camafy$spinRate = ticksLeft > 0 ? degreesPerTick : 0.0;
+        camafy$spinLeft = Math.max(0, ticksLeft);
+    }
+
+    @Override
+    public double camafy$carryYawAvg() {
+        return camafy$carryYawAvg;
+    }
+
+    @Override
+    public void camafy$setCarryYawAvg(double degreesPerTick) {
+        camafy$carryYawAvg = degreesPerTick;
     }
 
     /** {@code EntityShipStandWallMixin}: where VS ends a move early, the move's own end is never reached. */

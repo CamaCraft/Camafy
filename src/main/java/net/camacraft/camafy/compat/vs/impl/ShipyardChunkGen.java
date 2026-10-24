@@ -14,6 +14,7 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.levelgen.blending.Blender;
+import net.camacraft.camafy.compat.fantasy.FantasyWorlds;
 import org.jetbrains.annotations.Nullable;
 import org.valkyrienskies.mod.common.VS2ChunkAllocator;
 
@@ -64,6 +65,14 @@ import java.util.concurrent.atomic.AtomicLong;
  * ({@code DistanceManagerShipyardHaloMixin}). Only with "alone" on: neighbours that generation would ask for must
  * exist.</p>
  *
+ * <p><b>Worlds made while the server runs</b> (Multiworld's, Fantasy's): 0.1.46 stood both down there, because a ship
+ * VS Genesis landed on a Multiworld planet lost its blocks a few ticks after it arrived (the chunk its terrain was copied
+ * into replaced by an empty one). The cause was that 0.1.46 had such worlds ticked twice a server tick (Forge's loop and
+ * Multiworld's own; {@code compat.fantasy.FantasyWorlds}), so their chunk tickets ran out at twice the speed; with that
+ * fixed (0.1.47) the rules apply there too, and the landed ship keeps its blocks and its seated rider (harness
+ * {@code mw_genesis} with the rules on, a world made that session and one reopened from the save, 2026-10-23).
+ * {@code -Dcamafy.shipyardChunkRulesInRuntimeWorlds=false} stands them down there again, for A/B tests.</p>
+ *
  * <p>Both switches are read once for each server (a world must not change its mind half-way through a chunk) and can
  * be forced with {@code -Dcamafy.shipyardChunksGenerateAlone=} and {@code -Dcamafy.shipyardChunksWithoutHalo=}
  * (true or false) for A/B tests. Called from the chunk system's threads: nothing here touches a level's state but
@@ -108,6 +117,13 @@ public final class ShipyardChunkGen {
         }
     }
 
+    private static final boolean IN_RUNTIME_WORLDS = !"false".equalsIgnoreCase(System.getProperty("camafy.shipyardChunkRulesInRuntimeWorlds"));
+
+    /** Whether these rules apply in {@code level}: everywhere, unless stood down in Fantasy's worlds for a test. */
+    public static boolean appliesTo(ServerLevel level) {
+        return IN_RUNTIME_WORLDS || !FantasyWorlds.isRuntimeWorld(level);
+    }
+
     private static boolean forced(String property, boolean configured) {
         String value = System.getProperty(property);
         return value == null || value.isBlank() ? configured : Boolean.parseBoolean(value.trim());
@@ -121,7 +137,7 @@ public final class ShipyardChunkGen {
     public static int range(ServerLevel level, ChunkPos pos, ChunkStatus status, int vanilla) {
         if (vanilla <= 0 || status == ChunkStatus.LIGHT || !inShipyard(pos.x, pos.z)) return vanilla;
         open(level.getServer());
-        if (!alone) return vanilla;
+        if (!alone || !appliesTo(level)) return vanilla;
         RANGES.incrementAndGet();
         return 0;
     }
@@ -195,6 +211,11 @@ public final class ShipyardChunkGen {
 
         /** Whether the chunk map holds a chunk holder for the chunk (one that is on its way out counts). */
         boolean camafy$hasHolder(long pos);
+
+        /** Whether this ticket manager's world keeps halo chunks without holders ({@link #appliesTo}; set as its chunk map is built). */
+        boolean camafy$haloHere();
+
+        void camafy$setHaloHere(boolean here);
     }
 
     /** How many times a shipyard chunk was scheduled without its neighbours (for the pack harness). */

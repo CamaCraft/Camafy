@@ -31,6 +31,19 @@ public final class ModPresence {
         return loaded;
     }
 
+    /** The mod's version as its mods.toml gives it, "" when it isn't loaded. @since 0.1.44 */
+    public static String version(String modId) {
+        ModList list = ModList.get();
+        if (list != null) {
+            return list.getModContainerById(modId).map(c -> c.getModInfo().getVersion().toString()).orElse("");
+        }
+        LoadingModList loading = LoadingModList.get();
+        var file = loading == null ? null : loading.getModFileById(modId);
+        if (file == null) return "";
+        return file.getMods().stream().filter(m -> modId.equals(m.getModId())).findFirst()
+                .map(m -> m.getVersion().toString()).orElse("");
+    }
+
     /** True if any of the ids is loaded (forks of the same mod under different ids). */
     public static boolean anyLoaded(String... modIds) {
         for (String id : modIds) {

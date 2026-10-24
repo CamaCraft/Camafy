@@ -68,6 +68,12 @@ public final class ShipCarry {
 
     /** -Dcamafy.shipCarry=false turns the module off for a run (the harness's before/after). */
     private static volatile boolean forcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.shipCarry"));
+    /** -Dcamafy.shipCarrySpin=false: a released body stops turning at once, for a run (the harness's A/B). */
+    private static volatile boolean spinForcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.shipCarrySpin"));
+    /** -Dcamafy.decksDontMakeMobsJump=false: VS's own mob jumping on ships, for a run. */
+    private static volatile boolean mobJumpForcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.decksDontMakeMobsJump"));
+    /** -Dcamafy.carriedStepsTurn=false: VS's own carry of a body's own step, for a run. */
+    private static volatile boolean stepTurnForcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.carriedStepsTurn"));
     /** -Dcamafy.spectatorsIgnoreShips=false: ships carry spectators again for a run. */
     private static final boolean SPECTATORS_FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.spectatorsIgnoreShips"));
 
@@ -76,7 +82,7 @@ public final class ShipCarry {
 
     private static final List<Consumer<Released>> LISTENERS = new CopyOnWriteArrayList<>();
 
-    private static volatile int rejectedStands, releasedOffDeck;
+    private static volatile int rejectedStands, releasedOffDeck, spinsStarted, deckJumpsRefused;
 
     private ShipCarry() {}
 
@@ -88,6 +94,128 @@ public final class ShipCarry {
     /** For tests: turns the module off (true) or back to its switch (false) for the rest of the session. */
     public static void forceOff(boolean off) {
         forcedOff = off;
+    }
+
+    /**
+     * Whether a body a turning ship lets go of keeps the turn the ship gave it ({@code valkyrienSkies.shipCarryKeepsTheSpin}):
+     * its facing goes on turning at the ship's rate for {@link #spinTicks} ticks after the release, easing out over the
+     * last few, until it lands, swims, climbs, glides or is carried again. Its own switch: it holds with
+     * {@code shipCarryFollowsTheDeck} off too (Full Stop's jump release hands the body over the same way).
+     *
+     * @since 0.1.43
+     */
+    public static boolean keepsTheSpin() {
+        return !spinForcedOff && Ships.available() && CamafyConfig.shipCarryKeepsTheSpin();
+    }
+
+    /** For tests: the spin off (true) or back to its switch (false). */
+    public static void forceSpinOff(boolean off) {
+        spinForcedOff = off;
+    }
+
+    /** Ticks a released body keeps the ship's turn ({@code valkyrienSkies.shipCarrySpinTicks}; 0: until it lands). @since 0.1.43 */
+    public static int spinTicks() {
+        return CamafyConfig.shipCarrySpinTicks();
+    }
+
+    /**
+     * Whether a mob's movement control jumps out of a ship block only when its feet really are inside one
+     * ({@code valkyrienSkies.decksDontMakeMobsJump}): VS 2.4.11 reads the ship's block shape at the mob's whole world block
+     * position, which lies inside the deck the mob stands on whenever the deck's top isn't at a whole world height, and
+     * vanilla then jumps to get out of it, every few ticks, as long as the mob walks.
+     *
+     * @since 0.1.43
+     */
+    public static boolean decksDontMakeMobsJump() {
+        return !mobJumpForcedOff && Ships.available() && CamafyConfig.decksDontMakeMobsJump();
+    }
+
+    /** For the tests: log every deck jump the rule judges, with its numbers. */
+    public static volatile boolean debugDeckJumps;
+
+    /**
+     * Whether a carried body's own step of the tick is turned with the deck ({@code valkyrienSkies.carriedStepsTurnWithTheDeck}):
+     * VS 2.4.11 carries a body by the deck's motion where the body was at the start of the tick and adds it to where the
+     * body is now, so the step it took itself is left unturned (a walk on a spinning deck pulled sideways, the view
+     * stepping at every tick). Its own switch; it holds with {@code shipCarryFollowsTheDeck} off too.
+     *
+     * @since 0.1.43
+     */
+    public static boolean stepsTurnWithTheDeck() {
+        return !stepTurnForcedOff && Ships.available() && CamafyConfig.carriedStepsTurnWithTheDeck();
+    }
+
+    /** For tests and the harness: VS's own step carry (true) or the rule (false). */
+    public static void forceStepTurnOff(boolean off) {
+        stepTurnForcedOff = off;
+    }
+
+    private static volatile int stepsTurned;
+
+    /** Carried steps turned with their deck (for the harness). @since 0.1.43 */
+    public static int stepsTurned() {
+        return stepsTurned;
+    }
+
+    /** Called by the VS glue as it turns a carried step. */
+    public static void noteStepTurned() {
+        stepsTurned++;
+    }
+
+    /**
+     * Whether something stands in {@code entity}'s way higher than it can step, toward {@code (dirX, dirZ)} (world): a
+     * point just ahead of its box at the height of its step and a little over lies in a ship block's collision shape
+     * (judged in the ship's own frame) or a world block's. For {@link #decksDontMakeMobsJump}: a mob on a deck jumps for a
+     * path node a step up only when there is something to climb.
+     *
+     * @since 0.1.43
+     */
+    public static boolean blockedAhead(Entity entity, double dirX, double dirZ, double step) {
+        double len = Math.sqrt(dirX * dirX + dirZ * dirZ);
+        if (!(len > 1.0e-6)) return true;
+        dirX /= len;
+        dirZ /= len;
+        Level level = entity.level();
+        AABB bb = entity.getBoundingBox();
+        double half = (bb.maxX - bb.minX) * 0.5;
+        double cx = (bb.minX + bb.maxX) * 0.5, cz = (bb.minZ + bb.maxZ) * 0.5;
+        LoadedBlocks reader = new LoadedBlocks(level);
+        List<ShipRef> ships = Ships.intersecting(level, bb.inflate(1.5));
+        Vector3d p = new Vector3d();
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
+        for (double ahead : new double[]{half + 0.1, half + 0.45}) {
+            for (double up : new double[]{step + 0.05, Math.max(step + 0.05, 0.9)}) {
+                double x = cx + dirX * ahead, y = bb.minY + up, z = cz + dirZ * ahead;
+                cell.set(floor(x), floor(y), floor(z));
+                BlockState world = level.getBlockState(cell);
+                if (!world.isAir() && inside(world.getCollisionShape(level, cell), x - cell.getX(), y - cell.getY(), z - cell.getZ())) return true;
+                for (ShipRef ship : ships) {
+                    Matrix4d toShip = ship.worldToShip(ShipRef.Pose.TICK);
+                    if (toShip == null) continue;
+                    p.set(x, y, z);
+                    toShip.transformPosition(p);
+                    if (!p.isFinite()) continue;
+                    cell.set(floor(p.x), floor(p.y), floor(p.z));
+                    BlockState state = reader.get(cell);
+                    if (state.isAir()) continue;
+                    if (inside(state.getCollisionShape(level, cell), p.x - cell.getX(), p.y - cell.getY(), p.z - cell.getZ())) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean inside(VoxelShape shape, double lx, double ly, double lz) {
+        if (shape.isEmpty()) return false;
+        for (AABB box : shape.toAabbs()) {
+            if (lx >= box.minX && lx <= box.maxX && ly >= box.minY && ly <= box.maxY && lz >= box.minZ && lz <= box.maxZ) return true;
+        }
+        return false;
+    }
+
+    /** For tests: VS's own mob jumping (true) or the rule (false). */
+    public static void forceMobJumpOff(boolean off) {
+        mobJumpForcedOff = off;
     }
 
     /**
@@ -106,6 +234,61 @@ public final class ShipCarry {
     /** Bodies let go of because they left the deck (for the harness). */
     public static int releasedOffDeck() {
         return releasedOffDeck;
+    }
+
+    /** Bodies that kept a ship's turn on release (for the harness and the tests). @since 0.1.43 */
+    public static int spinsStarted() {
+        return spinsStarted;
+    }
+
+    /** Called by the VS glue as a released body is given the ship's turn. */
+    public static void noteSpinStarted() {
+        spinsStarted++;
+    }
+
+    /** Jumps a mob's movement control wanted out of a ship block its feet weren't in (for the tests). @since 0.1.43 */
+    public static int deckJumpsRefused() {
+        return deckJumpsRefused;
+    }
+
+    /** Called by the mixin as it refuses such a jump. */
+    public static void noteDeckJumpRefused() {
+        deckJumpsRefused++;
+    }
+
+    /**
+     * Whether the feet of {@code entity} are inside a ship block's collision shape, judged in the ship's own frame: the
+     * point at the bottom middle of its box, in the shipyard cell it falls in, lies below the top of that cell's shape.
+     * Feet resting on a deck's top (or a slab's) are not inside it. For {@link #decksDontMakeMobsJump}.
+     *
+     * @since 0.1.43
+     */
+    public static boolean feetInsideShipBlock(Entity entity) {
+        Level level = entity.level();
+        AABB bb = entity.getBoundingBox();
+        LoadedBlocks reader = new LoadedBlocks(level);
+        Vector3d p = new Vector3d();
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
+        for (ShipRef ship : Ships.intersecting(level, bb.inflate(0.5))) {
+            Matrix4d toShip = ship.worldToShip(ShipRef.Pose.TICK);
+            if (toShip == null) continue;
+            p.set((bb.minX + bb.maxX) * 0.5, bb.minY, (bb.minZ + bb.maxZ) * 0.5);
+            toShip.transformPosition(p);
+            if (!p.isFinite()) continue;
+            cell.set(floor(p.x), floor(p.y), floor(p.z));
+            BlockState state = reader.get(cell);
+            if (state.isAir()) continue;
+            VoxelShape shape = state.getCollisionShape(level, cell);
+            if (shape.isEmpty()) continue;
+            double top = shape.max(net.minecraft.core.Direction.Axis.Y);
+            if (debugDeckJumps) {
+                net.camacraft.camafy.Camafy.LOGGER.info("[Camafy deck jump] {} feet {} in ship {} cell {} {} top {}: {}", entity.getType().toShortString(),
+                        String.format(java.util.Locale.ROOT, "%.3f", bb.minY), ship.id(), cell.toShortString(), state.getBlock(), top,
+                        p.y - cell.getY() < top - 0.03 ? "inside" : "on it");
+            }
+            if (p.y - cell.getY() < top - 0.03) return true;
+        }
+        return false;
     }
 
     /**

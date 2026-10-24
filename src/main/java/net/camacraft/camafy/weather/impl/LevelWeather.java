@@ -25,7 +25,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.GameRules;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -225,7 +224,8 @@ public final class LevelWeather extends SavedData implements WeatherSource {
             if (cycle) endSleptCells();
             sleepers.clear();
         }
-        if (level.dimension() == Level.OVERWORLD) holdBackground(cycle);
+        // Every world with weather of its own: the overworld, and worlds made at runtime (Multiworld) that rain by themselves.
+        if (net.camacraft.camafy.world.Dimensions.hasOwnWeather(level)) holdBackground(cycle);
 
         if (!cells.isEmpty()) {
             ticking = true;

@@ -21,6 +21,7 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     /** Mixins that fix Valkyrien Skies 2.4.11 and must not apply to anything else. */
     private static final Set<String> VS_2_4_11_ONLY = Set.of(
             "net.camacraft.camafy.mixin.vs.ClearedChunkHeightmapsMixin",
+            "net.camacraft.camafy.mixin.vs.ShipTerrainMoveSavedMixin",
             "net.camacraft.camafy.mixin.vs.PhysShipForceLedgerMixin",
             "net.camacraft.camafy.mixin.vs.BlockStateInfoWeightlessMixin",
             "net.camacraft.camafy.mixin.vs.VsShipCheckCallbackMixin",
@@ -33,10 +34,12 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.vs.EntityShipStandMixin",
             "net.camacraft.camafy.mixin.vs.EntityShipStandWallMixin",
             "net.camacraft.camafy.mixin.vs.EntityDraggerCarryMixin",
+            "net.camacraft.camafy.mixin.vs.MoveControlShipJumpMixin",
             "net.camacraft.camafy.mixin.vs.FireBlockShipSpreadMixin",
             "net.camacraft.camafy.mixin.vs.ChunkMapShipWatchersMixin",
             "net.camacraft.camafy.mixin.vs.ShipCreatePacketReplaceMixin",
             "net.camacraft.camafy.mixin.vs.ShipUnloadKeepChunksMixin",
+            "net.camacraft.camafy.mixin.vs.ServerShipWorldDimensionsMixin",
             "net.camacraft.camafy.mixin.client.vs.ClientChunkCacheShipChunksMixin");
 
     /** Mixins that only act with Valkyrien Skies (any version): left out without it (compat.vs.ShipJukebox). */
@@ -53,6 +56,12 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     private static final String FLYWHEEL_MIXINS = "net.camacraft.camafy.mixin.client.flywheel.";
     /** Fixes to VS Genesis 0.7's clock (compat.genesis.GenesisSkyClock): only with Genesis 0.7.x (its version reads "1.20.1-0.7.x"). */
     private static final String GENESIS_MIXINS = "net.camacraft.camafy.mixin.genesis.";
+    /** Genesis' planet pictures for worlds made at runtime (client.genesis.PlanetTextures): only with Genesis 0.7.x. */
+    private static final String GENESIS_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.genesis.";
+    /** Fantasy's world events (compat.fantasy.FantasyWorlds): only when a mod file carries Nucleoid's Fantasy (Multiworld does). */
+    private static final String FANTASY_MIXINS = "net.camacraft.camafy.mixin.fantasy.";
+    /** Stellar View's sky for worlds without one of their own (client.stellarview.StellarViewSkies): only with Stellar View 0.x. */
+    private static final String STELLARVIEW_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.stellarview.";
     /** Thirst Was Taken's rain drinking follows the local weather (compat.thirst.Thirst.rainSip): only with the mod. */
     private static final String THIRST_MIXINS = "net.camacraft.camafy.mixin.thirst.";
     /** Create's flywheel as a real flywheel (compat.create.CreateFlywheels): only with Create 6.0.x. */
@@ -91,6 +100,9 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith(CREATE_MIXINS)) return modVersionStartsWith("create", "6.0.");
         if (mixinClassName.startsWith(CREATE_CLIENT_MIXINS)) return modVersionStartsWith("create", "6.0.") && hasFlywheel10();
         if (mixinClassName.startsWith(GENESIS_MIXINS)) return modVersionStartsWith("genesis", "1.20.1-0.7.");
+        if (mixinClassName.startsWith(GENESIS_CLIENT_MIXINS)) return modVersionStartsWith("genesis", "1.20.1-0.7.");
+        if (mixinClassName.startsWith(FANTASY_MIXINS)) return hasClassFile("xyz/nucleoid/fantasy/RuntimeWorldManager.class");
+        if (mixinClassName.startsWith(STELLARVIEW_CLIENT_MIXINS)) return modVersionStartsWith("stellarview", "0.");
         if (mixinClassName.equals(CLOCKWORK_DEBUG_DEPTH)) return isClockwork05();
         if (!VS_2_4_11_ONLY.contains(mixinClassName)) return true;
         String version = vsVersion();
@@ -155,6 +167,20 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (file == null || file.getMods().isEmpty()) return false;
         String version = file.getMods().get(0).getVersion().toString();
         return version.startsWith("0.5.") || version.contains("-0.5.");
+    }
+
+    /** Whether any mod file carries this class (a library a mod bundles, like Multiworld's Fantasy). */
+    private static boolean hasClassFile(String path) {
+        LoadingModList mods = LoadingModList.get();
+        if (mods == null) return false;
+        for (ModFileInfo file : mods.getModFiles()) {
+            try {
+                if (java.nio.file.Files.exists(file.getFile().findResource(path.split("/")))) return true;
+            } catch (RuntimeException ignored) {
+                // a file that can't be looked into carries nothing we need
+            }
+        }
+        return false;
     }
 
     /** Whether a mod is in FML's loading list (mixin plugins run before {@code ModList} exists). */

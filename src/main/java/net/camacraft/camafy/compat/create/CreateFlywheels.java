@@ -1,5 +1,6 @@
 package net.camacraft.camafy.compat.create;
 
+import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import net.camacraft.camafy.CamafyConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -58,6 +59,25 @@ import java.util.WeakHashMap;
  *   <li><b>Its far side</b> (0.1.39, {@code flywheelFarSideFollowsWheel}): driven, a wheel is the speed source of
  *   everything past it (a slipping clutch): still while the wheel is, rising and slowing with its spin, while its near
  *   side drives it.</li>
+ *   <li><b>Reversed</b> (0.1.43, {@code flywheelReversal}): a wheel whose shaft turns against its spin (its motor
+ *   reversed, or a network turning the other way joined to it) drives nothing of its own while it is braked: its far
+ *   side is let go (through rest, once), it loads the network as a consumer at up to its torque until it has stopped,
+ *   spins up the input's way, and only then takes its far side back; what was past it coasts on its own wheels
+ *   meanwhile, and when the far side comes back turning the other way those wheels yield to it one by one (the
+ *   slower of two coasting wheels meeting yields), each braked as a load and spun up in turn; a coasting wheel whose far
+ *   face meets a motor's tree turning the other way (or the same way faster) gives the line to that motor. A generator
+ *   reversed no faster than a driven wheel's far face turns it becomes a source of its own (the clutch slips) instead of
+ *   Create's pop. 0.1.42 let a braked
+ *   wheel keep driving its far side the old way on its stored energy, and its far side then slipped against the
+ *   wheels coasting the other way for as long as they turned.</li>
+ *   <li><b>Wheel to wheel</b> (0.1.43, {@code flywheelsExchangeMomentum}): on a network a flywheel drives by itself
+ *   every clutch passes a torque of at most {@code flywheelTorque} in proportion to its slip, a slower wheel taking it
+ *   from its shaft and a faster one giving it back; what a wheel's far side draws comes out of that wheel (its stress
+ *   impact is its clutch's torque less its far side's, so the network sees exactly the clutch torque), and the wheel
+ *   driving the network pools only the wheels locked within its own reach. Momentum is kept between wheels (energy is
+ *   lost to the slip, as in a real clutch), nothing overstresses for it, and a line of wheels at different speeds
+ *   settles at about their average. 0.1.42 charged the driving wheel every follower's take at the speed of the wheel
+ *   that turned it, so such a line lost most of its energy in seconds.</li>
  * </ul>
  * The client draws the wheel at its synced spin (extrapolated between updates). Switching it off leaves every flywheel a
  * plain Create flywheel again (its spin is forgotten, a coasting one stops driving its network).</p>
@@ -152,6 +172,76 @@ public final class CreateFlywheels {
     /** Whether spinning a wheel up may overstress its network ({@code create.flywheelSpinUpOverstresses}). */
     public static boolean spinUpOverstresses() {
         return CamafyConfig.createFlywheelSpinUpOverstresses();
+    }
+
+    /**
+     * Whether a reversed wheel lets its far side go while it is braked, and a far side takes over flywheels coasting the
+     * other way ({@code create.flywheelReversal}). @since 0.1.43
+     */
+    public static boolean reversalRules() {
+        if (!on()) return false;
+        if (FORCED_REVERSAL != null && !FORCED_REVERSAL.isBlank()) return Boolean.parseBoolean(FORCED_REVERSAL.trim());
+        return CamafyConfig.createFlywheelReversal();
+    }
+
+    private static final String FORCED_REVERSAL = System.getProperty("camafy.flywheelReversal");
+    private static final String FORCED_EXCHANGE = System.getProperty("camafy.flywheelsExchangeMomentum");
+
+    /**
+     * Whether the wheels on a network a flywheel drives by itself trade momentum through their clutches, each paying
+     * for its own far side, and never overstress it ({@code create.flywheelsExchangeMomentum}). @since 0.1.43
+     */
+    public static boolean exchangeConservesMomentum() {
+        if (!on()) return false;
+        if (FORCED_EXCHANGE != null && !FORCED_EXCHANGE.isBlank()) return Boolean.parseBoolean(FORCED_EXCHANGE.trim());
+        return CamafyConfig.createFlywheelsExchangeMomentum();
+    }
+
+    /** Set while {@link #rawConveyed} asks Create for its own hand-off (the far-face clutch stands aside). */
+    public static boolean rawHandOff;
+
+    /**
+     * The speed Create itself hands from {@code from} to {@code to} (gear ratios included), as if no flywheel's far face
+     * were a clutch: what a tree would give a block if nothing slipped. @since 0.1.43
+     */
+    public static float rawConveyed(KineticBlockEntity from, KineticBlockEntity to) {
+        boolean was = rawHandOff;
+        rawHandOff = true;
+        try {
+            return net.camacraft.camafy.mixin.create.RotationPropagatorAccessor.camafy$conveyed(from, to);
+        } finally {
+            rawHandOff = was;
+        }
+    }
+
+    /**
+     * Whether {@code be}'s tree reaches it through a driven flywheel's far face: walking up its source chain, the first
+     * flywheel met is driven (it has a source of its own), so {@code be} is on that wheel's far side. @since 0.1.43
+     */
+    public static boolean pastAClutch(Level level, KineticBlockEntity be) {
+        BlockPos at = be.source;
+        for (int i = 0; i < 128 && at != null && level.isLoaded(at); i++) {
+            if (!(level.getBlockEntity(at) instanceof KineticBlockEntity k)) return false;
+            if (k instanceof FlywheelSpin) return k.hasSource();
+            if (!k.hasSource()) return false;
+            at = k.source;
+        }
+        return false;
+    }
+
+    /** Ticks a client keeps extrapolating a wheel's drawn spin by the last rate it was sent; then it holds. */
+    public static final int CLIENT_HOLD_TICKS = 60;
+
+    /**
+     * The flywheel that drives the network {@code be} is in by itself (the network's root block, a coasting wheel with no
+     * source of its own), or null when a generator, or nothing, drives it. @since 0.1.43
+     */
+    public static KineticBlockEntity coastingRoot(Level level, KineticBlockEntity be) {
+        if (be == null || be.network == null || level == null) return null;
+        BlockPos root = BlockPos.of(be.network);
+        if (!level.isLoaded(root)) return null;
+        return level.getBlockEntity(root) instanceof KineticBlockEntity k && k instanceof FlywheelSpin f
+                && f.camafy$drivingSpeed() != 0.0f && !k.hasSource() ? k : null;
     }
 
     /**
@@ -250,6 +340,13 @@ public final class CreateFlywheels {
                     Math.abs(a instanceof FlywheelSpin sa ? sa.camafy$spin() : 0.0)));
             debug("take-over pending: {}", due.stream().map(be -> be.getBlockPos().toShortString() + "@"
                     + (be instanceof FlywheelSpin s ? String.format(java.util.Locale.ROOT, "%.1f", s.camafy$spin()) : "?")).toList());
+            // the impacts they put on the motor's line (spinning up as hard as the motor could take) are stale: the line
+            // a flywheel takes over trades only what it can spare (0.1.43, flywheelsExchangeMomentum)
+            if (exchangeConservesMomentum()) {
+                for (BlockEntity be : due) {
+                    if (be instanceof FlywheelSpin spin && !be.isRemoved() && be instanceof KineticBlockEntity k && !k.hasSource()) spin.camafy$resetImpact();
+                }
+            }
             for (BlockEntity be : due) {
                 if (be instanceof FlywheelSpin spin && !be.isRemoved()) spin.camafy$takeOver();
             }

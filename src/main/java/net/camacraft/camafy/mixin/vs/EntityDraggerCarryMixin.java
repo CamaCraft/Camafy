@@ -21,4 +21,10 @@ public abstract class EntityDraggerCarryMixin {
     private void camafy$letGoOffDeck(Iterable<? extends Entity> entities, boolean preTick, CallbackInfo ci) {
         ShipCarryVs.beforeDrag(entities);
     }
+
+    /** After the pass: the carried bodies' own steps of the tick turned with their decks (ShipCarry.stepsTurnWithTheDeck). */
+    @Inject(method = "dragEntitiesWithShips", at = @At("RETURN"), remap = false)
+    private void camafy$turnTheSteps(Iterable<? extends Entity> entities, boolean preTick, CallbackInfo ci) {
+        ShipCarryVs.afterDrag();
+    }
 }

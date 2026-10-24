@@ -690,6 +690,23 @@ public final class ShipRef {
     }
 
     /**
+     * Renames the ship as {@code /vs rename} does (its slug: what VS's commands, {@link #customName()} and the death
+     * messages of Camafy's mods show). Server ships only; false on the client or when unresolved.
+     * @since 0.1.44
+     */
+    public boolean setSlug(String slug) {
+        Objects.requireNonNull(slug, "slug");
+        VsBackend b = backend();
+        if (b == null) return false;
+        try {
+            return b.setSlug(this, slug);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.CORE, t);
+            return false;
+        }
+    }
+
+    /**
      * The name someone gave the ship ({@code /vs rename}), or null while it still has the name VS
      * made up for it ({@link Ships#isGeneratedName}) or has none. For messages that name a ship:
      * "hit by Large Wooden Door", never "hit by delivery-doe-leg".
