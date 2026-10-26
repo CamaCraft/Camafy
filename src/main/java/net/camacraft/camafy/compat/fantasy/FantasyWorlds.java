@@ -116,6 +116,28 @@ public final class FantasyWorlds {
         }
     }
 
+    /** {@code -Dcamafy.multiworldListPerSave=false} forces {@code worlds.multiworldListPerSave} off for a run. */
+    private static final boolean PER_SAVE_FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.multiworldListPerSave"));
+
+    /**
+     * Whether Multiworld should leave the world {@code id} of its list closed in this save ({@code worlds.multiworldListPerSave}):
+     * the save has no folder for it ({@code dimensions/<namespace>/<path>}), so it was made in another save. Multiworld keeps
+     * one list for the whole instance (its config folder) and opened every world on it in every save: the owner's test
+     * worlds from one save turned up in a brand new one (2026-10-24). Called by {@code mixin.fantasy.MultiworldReopenPerSaveMixin}
+     * for each world Multiworld reopens at start. Since 0.1.50.
+     */
+    public static boolean leaveClosedInThisSave(net.minecraft.server.MinecraftServer server, String id) {
+        if (PER_SAVE_FORCED_OFF || !CamafyConfig.multiworldListPerSave() || server == null || id == null) return false;
+        ResourceLocation rl = ResourceLocation.tryParse(id);
+        if (rl == null) return false;
+        Path folder = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("dimensions")
+                .resolve(rl.getNamespace()).resolve(rl.getPath());
+        if (Files.isDirectory(folder)) return false;
+        Camafy.LOGGER.info("[Camafy] Multiworld's list has {}, which this save doesn't (no {}): not opened here (worlds.multiworldListPerSave)",
+                rl, folder);
+        return true;
+    }
+
     /** Fantasy has added {@code level} to the server. */
     public static void added(ServerLevel level) {
         worldsChanged(level, "made");

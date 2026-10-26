@@ -69,9 +69,13 @@ import java.util.concurrent.atomic.AtomicLong;
  * VS Genesis landed on a Multiworld planet lost its blocks a few ticks after it arrived (the chunk its terrain was copied
  * into replaced by an empty one). The cause was that 0.1.46 had such worlds ticked twice a server tick (Forge's loop and
  * Multiworld's own; {@code compat.fantasy.FantasyWorlds}), so their chunk tickets ran out at twice the speed; with that
- * fixed (0.1.47) the rules apply there too, and the landed ship keeps its blocks and its seated rider (harness
- * {@code mw_genesis} with the rules on, a world made that session and one reopened from the save, 2026-10-23).
- * {@code -Dcamafy.shipyardChunkRulesInRuntimeWorlds=false} stands them down there again, for A/B tests.</p>
+ * fixed (0.1.47) the rules applied there too, and the landed ship kept its blocks and its seated rider (harness
+ * {@code mw_genesis} with the rules on, a world made that session and one reopened from the save, 2026-10-23). They
+ * stand down there again since 2026-10-24: a raft Genesis landed on a moon made with {@code /planet create}, carrying a
+ * player who hovered beside it, crashed Valkyrien Skies two seconds later in its chunk watch tracking ("Player not
+ * watching chunk that we thought they were", every time with the rules on, never with them off nor on Genesis' own
+ * moon; harness {@code cel_unwatch}). {@code -Dcamafy.shipyardChunkRulesInRuntimeWorlds=true} applies them there, for
+ * A/B tests.</p>
  *
  * <p>Both switches are read once for each server (a world must not change its mind half-way through a chunk) and can
  * be forced with {@code -Dcamafy.shipyardChunksGenerateAlone=} and {@code -Dcamafy.shipyardChunksWithoutHalo=}
@@ -117,9 +121,9 @@ public final class ShipyardChunkGen {
         }
     }
 
-    private static final boolean IN_RUNTIME_WORLDS = !"false".equalsIgnoreCase(System.getProperty("camafy.shipyardChunkRulesInRuntimeWorlds"));
+    private static final boolean IN_RUNTIME_WORLDS = "true".equalsIgnoreCase(System.getProperty("camafy.shipyardChunkRulesInRuntimeWorlds"));
 
-    /** Whether these rules apply in {@code level}: everywhere, unless stood down in Fantasy's worlds for a test. */
+    /** Whether these rules apply in {@code level}: everywhere but Fantasy's worlds, unless applied there for a test. */
     public static boolean appliesTo(ServerLevel level) {
         return IN_RUNTIME_WORLDS || !FantasyWorlds.isRuntimeWorld(level);
     }

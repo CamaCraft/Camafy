@@ -1,6 +1,7 @@
 package net.camacraft.camafy.client.stellarview;
 
 import net.camacraft.camafy.client.CamafyClientConfig;
+import net.camacraft.camafy.compat.genesis.Celestials;
 import net.camacraft.camafy.world.Dimensions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -19,8 +20,11 @@ import net.minecraft.world.level.Level;
  * <p><b>How:</b> Stellar View looks every view center up by id ({@code ViewCenters}: present, get, draw); for the id of
  * the world this client is in, when Stellar View has none, the lookup is answered with the view center of the world's
  * kind ({@link Dimensions#kind}: an overworld-type world the overworld's, an End-type world the End's; mixin
- * {@code mixin.client.stellarview.ViewCentersByKindMixin}, applied only with Stellar View 0.x). Ids of other worlds and
- * worlds of other kinds are left as they are, and a resource pack's own view center for the world wins. Since 0.1.47.
+ * {@code mixin.client.stellarview.ViewCentersByKindMixin}, applied only with Stellar View 0.x). A VS Genesis planet or
+ * moon of another type ({@link Celestials#bodyOf}: Genesis' moon, Camafy's {@code /planet create ... moon}) shows the
+ * overworld's: the same deep sky over every body (the owner on a moon of the Moon, 2026-10-24: no stars; Nether-type
+ * worlds have no sky to show them in and stay bare). Ids of other worlds and worlds of other kinds are left as they are,
+ * and a resource pack's own view center for the world wins. Since 0.1.47.
  */
 public final class StellarViewSkies {
     private static final ResourceLocation OVERWORLD = Level.OVERWORLD.location();
@@ -36,6 +40,7 @@ public final class StellarViewSkies {
         return switch (Dimensions.kind(level)) {
             case OVERWORLD -> OVERWORLD;
             case END -> END;
+            case OTHER -> Celestials.bodyOf(level) != null ? OVERWORLD : id;
             default -> id;
         };
     }

@@ -21,6 +21,10 @@ public final class CamafyConfig {
     public static final String FILE_NAME = "camafy-common.toml";
 
     static final ForgeConfigSpec SPEC;
+    /** The file's version, for {@link net.camacraft.camafy.config.ConfigMigrator}: 0 in a file that predates it. @since 0.1.50 */
+    private static final ForgeConfigSpec.IntValue CONFIG_VERSION;
+    /** The version this Camafy writes. 1: genesis.runtimeWorldPlanets no longer makes planets by itself (0.1.50). */
+    private static final int CURRENT_VERSION = 1;
     private static final ForgeConfigSpec.BooleanValue AD_ASTRA_SHIP_GRAVITY;
     private static final ForgeConfigSpec.BooleanValue SCALED_SHIP_FIXES;
     private static final ForgeConfigSpec.BooleanValue CONTACT_GOVERNOR;
@@ -66,8 +70,16 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue GENESIS_TIME_COMMAND_SHOWS_TIME_OF_DAY;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> GENESIS_RUNTIME_WORLD_PLANETS;
     private static final ForgeConfigSpec.BooleanValue GENESIS_LOCAL_TIME_ON_PLANETS;
+    private static final ForgeConfigSpec.BooleanValue GENESIS_TRAVEL_KEEPS_MOTION;
+    private static final ForgeConfigSpec.DoubleValue GENESIS_RUNTIME_PLANET_SPACING;
+    private static final ForgeConfigSpec.BooleanValue GENESIS_STAR_HEAT;
     private static final ForgeConfigSpec.BooleanValue FANTASY_WORLD_EVENTS;
     private static final ForgeConfigSpec.BooleanValue FANTASY_WORLDS_TICK;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> CLOSED_DIMENSIONS;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> REDIRECTED_DIMENSIONS;
+    private static final ForgeConfigSpec.BooleanValue MULTIWORLD_LIST_PER_SAVE;
+    private static final ForgeConfigSpec.BooleanValue FANTASY_WORLDS_KEEP_THEIR_DATA;
+    private static final ForgeConfigSpec.BooleanValue GENESIS_ENTITIES_LAND_ON_BODIES;
     private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEELS_STORE_ENERGY;
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_ENERGY;
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_TORQUE;
@@ -80,9 +92,13 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEELS_EXCHANGE_MOMENTUM;
     private static final ForgeConfigSpec.BooleanValue AIRLESS_PLACES;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> AIRLESS_DIMENSIONS;
+    private static final ForgeConfigSpec.BooleanValue SUMMON_MULTIPLES;
+    private static final ForgeConfigSpec.IntValue SUMMON_LIMIT;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
+        CONFIG_VERSION = b.comment("Which Camafy last moved this file's defaults forward. Don't edit it.")
+                .defineInRange("configVersion", 0, 0, Integer.MAX_VALUE);
         b.comment("Valkyrien Skies").push("valkyrienSkies");
         AD_ASTRA_SHIP_GRAVITY = b.comment(
                         "Valkyrien Skies ships fall at Ad Astra's gravity: none in its orbits, 1.622 m/s^2 on the Moon, and so on",
@@ -361,13 +377,14 @@ public final class CamafyConfig {
                         "of day again, as vanilla does (the time itself moves the same either way). Only with Genesis 0.7.")
                 .define("timeCommandShowsTimeOfDay", true);
         GENESIS_RUNTIME_WORLD_PLANETS = b.comment(
-                        "Worlds made while the server runs (Multiworld, anything on Nucleoid's Fantasy) that become VS Genesis planets:",
-                        "each gets a body of its own in Genesis' solar system at once (its sky is Genesis', ships fly from it into",
+                        "Worlds made while the server runs (Multiworld, anything on Nucleoid's Fantasy) that become VS Genesis planets by",
+                        "themselves. Empty by default since 0.1.50: a world is put in space with /planet (create, moon, or add for a",
+                        "world that exists). A world listed here gets a body of its own in Genesis' solar system at once (its sky is Genesis', ships fly from it into",
                         "space and land on it from there), kept in a datapack in the world folder (datapacks/camafy_runtime_planets:",
                         "edit a planet's size, orbit or atmosphere there, it applies from the next start; disable the pack to keep",
                         "those worlds plain). Entries as Camafy's Dimensions reads them: ids, multiworld:*, type:...,",
                         "kind:overworld|nether|end. Empty: none. Only with Genesis 0.7.")
-                .defineListAllowEmpty("runtimeWorldPlanets", List.of("kind:overworld"),
+                .defineListAllowEmpty("runtimeWorldPlanets", List.of(),
                         o -> o instanceof String s && net.camacraft.camafy.world.Dimensions.invalidEntries(List.of(s)).isEmpty());
         GENESIS_LOCAL_TIME_ON_PLANETS = b.comment(
                         "VS Genesis 0.7 keeps one clock for every planet, and /time set sets that clock: the overworld's hour, and",
@@ -376,6 +393,31 @@ public final class CamafyConfig {
                         "/time set run on such a planet sets its own time of day, and a night slept through there brings its",
                         "morning (the other planets' hours move with the one clock). Off: Genesis' own. Only with Genesis 0.7.")
                 .define("localTimeOnPlanets", true);
+        GENESIS_TRAVEL_KEEPS_MOTION = b.comment(
+                        "VS Genesis 0.7 turns a ship flying out to space (or down to a planet) so the planet is under it, and turns",
+                        "its velocity with it, but not its spin: a ship turning about its own up came out of the transition",
+                        "tumbling about another axis. And what rode the ship (a mob, an item) kept its old velocity, unturned and",
+                        "at the planet's scale, while the ship's went to space's 1/16. On: the spin turns with the ship, and what",
+                        "Genesis carries keeps its motion as the ship's is carried (turned, and scaled as Genesis scales the ship's).",
+                        "Off: Genesis' own. Only with Genesis 0.7.")
+                .define("travelKeepsMotion", true);
+        GENESIS_RUNTIME_PLANET_SPACING = b.comment(
+                        "How far beyond the outermost planet a new runtime planet's orbit is (genesis.runtimeWorldPlanets and /planet",
+                        "create without a distance), in space blocks. Earth orbits Genesis' sun at 15,000. Before 0.1.50: 6,000.")
+                .defineInRange("runtimePlanetSpacing", 24000.0, 500.0, 10_000_000.0);
+        GENESIS_STAR_HEAT = b.comment(
+                        "Stars burn what comes close (genesis:star bodies in VS Genesis' space): within a star's heat range (2.5 of its",
+                        "radii from its centre unless /planet set <star> heat says otherwise) living things are set alight and hurt,",
+                        "more the closer they are, and a ship catches fire; inside the star it is fast. Fire Resistance, Fire",
+                        "Protection and heat-resistant armour (#camafy:heat_resistant_armor, Ad Astra's space suits) protect. Off: no",
+                        "heat. Only with Genesis 0.7.")
+                .define("starHeat", true);
+        GENESIS_ENTITIES_LAND_ON_BODIES = b.comment(
+                        "What falls into a planet or moon in VS Genesis' space lands on it: Genesis lands ships (and what rides them)",
+                        "that touch a body; a player, mob or item on its own went through the body's cube. On: within half the",
+                        "body's size of its centre it is put on that world's surface, near its origin as Genesis lands a ship. Not",
+                        "into a world in worlds.closedDimensions. Only with Genesis 0.7.")
+                .define("entitiesLandOnBodies", true);
         b.pop();
         b.comment("Worlds made while the server runs").push("worlds");
         FANTASY_WORLD_EVENTS = b.comment(
@@ -390,6 +432,34 @@ public final class CamafyConfig {
                         "mobs, crops, block ticks, time or level tick events, so VS Genesis never lifted a ship out of it), and a",
                         "deleted one went on being ticked. On: Forge is told when Fantasy adds or deletes a world. Only with Fantasy.")
                 .define("fantasyWorldsTick", true);
+        MULTIWORLD_LIST_PER_SAVE = b.comment(
+                        "Multiworld keeps its list of worlds in the instance's config folder, not in the save, and opens every world on",
+                        "it in every save: worlds made while testing one save turned up in a brand new one. On: a world on the list is",
+                        "opened only in a save that has it (its folder under the save's dimensions), so each save keeps its own worlds",
+                        "and a new save starts with none. Off: Multiworld's own. Only with Multiworld.")
+                .define("multiworldListPerSave", true);
+        FANTASY_WORLDS_KEEP_THEIR_DATA = b.comment(
+                        "A world Nucleoid's Fantasy makes (Multiworld's worlds) keeps its seed, time and weather in data of its own,",
+                        "and Fantasy assumes nobody replaces it. The Sift puts its own wrapper round the data of every world but the",
+                        "overworld, and Fantasy then threw while the world was made: /mw create and /planet create failed with an",
+                        "InvocationTargetException. On: such a world gets its own data back. Only with Fantasy (Multiworld).")
+                .define("fantasyWorldsKeepTheirData", true);
+        CLOSED_DIMENSIONS = b.comment(
+                        "Worlds nobody may travel into, while they stay registered and loaded: portals, rockets, /execute in ... tp,",
+                        "VS Genesis' ships landing are all refused, and a player who logs in or respawns in one is sent to the",
+                        "overworld's spawn. Entries as Camafy's Dimensions reads them (ids, * wildcards, type:..., kind:...), each",
+                        "optionally followed by 'if <mod id>' (closed only while that mod is loaded). /dimensions close|open edits",
+                        "this list. A world also in redirectedDimensions is redirected, not closed.")
+                .defineListAllowEmpty("closedDimensions", List.of(),
+                        o -> o instanceof String s && net.camacraft.camafy.world.ClosedDimensions.invalidEntries(List.of(s)).isEmpty());
+        REDIRECTED_DIMENSIONS = b.comment(
+                        "Worlds whose travellers go somewhere else: '<from> -> <to>', then optionally 'near <VS Genesis body>' (they",
+                        "arrive where Genesis puts a ship leaving that body, and its pull leaves them be a while) and 'if <mod id>'",
+                        "(only while that mod is loaded). <from> as Camafy's Dimensions reads it (ids, * wildcards, type:...), <to> a",
+                        "world's id. Rockets, portals and /execute in ... tp into <from> go to <to> instead, with what rides them; a",
+                        "player who logs in in <from> is sent on. The default sends Ad Astra's Earth orbit to Genesis' space round Earth.")
+                .defineListAllowEmpty("redirectedDimensions", List.of("ad_astra:earth_orbit -> genesis:great_unknown near minecraft:overworld if genesis"),
+                        o -> o instanceof String s && net.camacraft.camafy.world.DimensionRedirects.invalidEntries(List.of(s)).isEmpty());
         b.pop();
         b.comment("Create").push("create");
         CREATE_FLYWHEELS_STORE_ENERGY = b.comment(
@@ -469,12 +539,30 @@ public final class CamafyConfig {
                 .defineListAllowEmpty("airlessDimensions", List.of("ad_astra:moon", "ad_astra:mercury"),
                         o -> o instanceof String s && !s.isBlank());
         b.pop();
+        b.comment("Commands").push("commands");
+        SUMMON_MULTIPLES = b.comment(
+                        "/summon with counts and riding stacks (command.SummonMultiples): /summon pig*12 summons twelve pigs,",
+                        "/summon zombie,spider a zombie riding a spider (the rider first, then what it rides; any length), and a",
+                        "count anywhere in the list repeats the whole stack (zombie,spider*5; several counts multiply). Plain",
+                        "/summon, its position and nbt and its tab completion stay vanilla's. Read when commands are registered",
+                        "(a server start, /reload). Off: vanilla's /summon alone.")
+                .define("summonMultiples", true);
+        SUMMON_LIMIT = b.comment("The most entities one /summon may make (the stack times its counts).")
+                .defineInRange("summonLimit", 1000, 1, 100000);
+        b.pop();
+        net.camacraft.camafy.combat.CombatConfig.define(b); // [combat] (0.1.51)
         SPEC = b.build();
     }
 
     /** Registers the file. Called once from the mod constructor. */
     public static void register(FMLJavaModLoadingContext context) {
         context.registerConfig(ModConfig.Type.COMMON, SPEC, FILE_NAME);
+        // a value still on an old default moves to the new one; a value someone set is left alone
+        net.camacraft.camafy.config.ConfigMigrator.register(context.getModEventBus(), SPEC, CONFIG_VERSION, CURRENT_VERSION, from -> {
+            if (from < 1) {
+                net.camacraft.camafy.config.ConfigMigrator.move(GENESIS_RUNTIME_WORLD_PLANETS, List.of("kind:overworld"), List.of());
+            }
+        });
     }
 
     /** {@code valkyrienSkies.scaledShipFixes} (default true). @since 0.1.18 */
@@ -582,9 +670,55 @@ public final class CamafyConfig {
         return ConfigUtil.getOr(GENESIS_LOCAL_TIME_ON_PLANETS, true);
     }
 
-    /** {@code genesis.runtimeWorldPlanets} (default kind:overworld). @since 0.1.46 */
+    /** {@code genesis.travelKeepsMotion} (default true). @since 0.1.50 */
+    public static boolean genesisTravelKeepsMotion() {
+        return ConfigUtil.getOr(GENESIS_TRAVEL_KEEPS_MOTION, true);
+    }
+
+    /** {@code genesis.runtimePlanetSpacing} (default 24,000). @since 0.1.50 */
+    public static double genesisRuntimePlanetSpacing() {
+        return ConfigUtil.getOr(GENESIS_RUNTIME_PLANET_SPACING, 24000.0);
+    }
+
+    /** {@code genesis.starHeat} (default true). @since 0.1.50 */
+    public static boolean genesisStarHeat() {
+        return ConfigUtil.getOr(GENESIS_STAR_HEAT, true);
+    }
+
+    /** {@code genesis.runtimeWorldPlanets} (default empty since 0.1.50; kind:overworld before). @since 0.1.46 */
     public static List<? extends String> genesisRuntimeWorldPlanets() {
-        return ConfigUtil.getOr(GENESIS_RUNTIME_WORLD_PLANETS, List.of("kind:overworld"));
+        return ConfigUtil.getOr(GENESIS_RUNTIME_WORLD_PLANETS, List.of());
+    }
+
+    /** {@code worlds.multiworldListPerSave} (default true). @since 0.1.50 */
+    public static boolean multiworldListPerSave() {
+        return ConfigUtil.getOr(MULTIWORLD_LIST_PER_SAVE, true);
+    }
+
+    /** {@code worlds.fantasyWorldsKeepTheirData} (default true). @since 0.1.50 */
+    public static boolean fantasyWorldsKeepTheirData() {
+        return ConfigUtil.getOr(FANTASY_WORLDS_KEEP_THEIR_DATA, true);
+    }
+
+    /** {@code worlds.closedDimensions} (default empty). @since 0.1.50 */
+    public static List<? extends String> closedDimensions() {
+        return ConfigUtil.getOr(CLOSED_DIMENSIONS, List.of());
+    }
+
+    /** {@code worlds.redirectedDimensions} (default Ad Astra's Earth orbit to Genesis' space round Earth). @since 0.1.50 */
+    public static List<? extends String> redirectedDimensions() {
+        return ConfigUtil.getOr(REDIRECTED_DIMENSIONS, List.of("ad_astra:earth_orbit -> genesis:great_unknown near minecraft:overworld if genesis"));
+    }
+
+    /** {@code genesis.entitiesLandOnBodies} (default true). @since 0.1.50 */
+    public static boolean genesisEntitiesLandOnBodies() {
+        return ConfigUtil.getOr(GENESIS_ENTITIES_LAND_ON_BODIES, true);
+    }
+
+    /** Sets and saves {@code worlds.closedDimensions} (the /dimensions command). @since 0.1.50 */
+    public static void setClosedDimensions(List<String> entries) {
+        CLOSED_DIMENSIONS.set(entries);
+        CLOSED_DIMENSIONS.save();
     }
 
     /** {@code worlds.fantasyWorldsTick} (default true). @since 0.1.46 */
@@ -772,6 +906,16 @@ public final class CamafyConfig {
     /** {@code air.airlessDimensions}; the same list object until the config changes. @since 0.1.37 */
     public static List<? extends String> airlessDimensions() {
         return SPEC.isLoaded() ? AIRLESS_DIMENSIONS.get() : DEFAULT_AIRLESS_DIMENSIONS;
+    }
+
+    /** {@code commands.summonMultiples} (default true). @since 0.1.53 */
+    public static boolean summonMultiples() {
+        return ConfigUtil.getOr(SUMMON_MULTIPLES, true);
+    }
+
+    /** {@code commands.summonLimit} (default 1000): the most entities one {@code /summon} may make. @since 0.1.53 */
+    public static int summonLimit() {
+        return ConfigUtil.getOr(SUMMON_LIMIT, 1000);
     }
 
     private static final List<String> DEFAULT_AIRLESS_DIMENSIONS = List.of("ad_astra:moon", "ad_astra:mercury");

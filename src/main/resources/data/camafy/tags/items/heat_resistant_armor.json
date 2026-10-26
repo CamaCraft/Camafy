@@ -1,0 +1,6 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "#ad_astra:heat_resistant_armor", "required": false }
+  ]
+}

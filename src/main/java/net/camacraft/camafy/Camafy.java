@@ -41,6 +41,17 @@ public final class Camafy {
         net.camacraft.camafy.compat.fantasy.FantasyWorlds.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         net.camacraft.camafy.compat.genesis.GenesisRuntimePlanets.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         net.camacraft.camafy.compat.genesis.GenesisLocalTime.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.compat.genesis.Celestials.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.compat.genesis.StarHeat.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.compat.genesis.PlanetCommand.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.world.ClosedDimensions.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.world.DimensionRedirects.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.world.WorldRemovals.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.combat.Combat.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // combat tags and log-out bodies (0.1.51)
+        net.camacraft.camafy.combat.CombatCommand.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.command.CamafyCommands.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.command.SummonMultiples.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // /summon pig*12, zombie,spider (0.1.53)
+        net.camacraft.camafy.compat.genesis.BodyLanding.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();
     }

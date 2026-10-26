@@ -42,7 +42,8 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
- * Worlds made while the server runs as VS Genesis planets ({@code genesis.runtimeWorldPlanets}).
+ * Worlds made while the server runs as VS Genesis planets ({@code genesis.runtimeWorldPlanets}; empty by default since
+ * 0.1.50, when the owner wanted a planet only by command: {@code /planet create}, {@code moon} or {@code add}).
  *
  * <p><b>Why:</b> Genesis keeps its bodies in a datapack registry ({@code genesis:celestials}) whose ids are dimension ids
  * ({@code minecraft:overworld} is Earth, {@code genesis:moon} the moon), reads it fresh wherever it needs a body, and
@@ -54,8 +55,10 @@ import java.util.stream.Stream;
  * Multiworld's world list, which vanilla opens as an ordinary level from the next start) that the setting names and
  * Genesis has no body for gets one, as Fantasy makes it or when the server has started (since 0.1.47 also a world made
  * before Camafy did this, which has no file yet): for an overworld-kind world Earth's body (size, gravity, breathable atmosphere and Earth's colours), any other
- * kind a smaller one with a thinner atmosphere, on an orbit of its own round Genesis' sun 6,000 blocks beyond the
- * outermost planet already in the pack (Earth is at 15,000), its year longer by Kepler's law. It is
+ * kind a smaller one with a thinner atmosphere, on an orbit of its own round Genesis' sun {@code genesis.runtimePlanetSpacing}
+ * (24,000; 6,000 before 0.1.50) blocks beyond the outermost planet round the sun (Earth is at 15,000), its year longer by
+ * Kepler's law. A world made by {@code /planet create} or {@code /planet moon} gets the body that command asked for
+ * instead ({@link #expect}). It is
  * <ul>
  *   <li>written to a datapack in the world folder ({@code datapacks/camafy_runtime_planets/data/<namespace>/genesis/
  *   celestials/<path>.json}), which Genesis loads from the next start on (vanilla enables a new world datapack by itself;
@@ -73,17 +76,19 @@ import java.util.stream.Stream;
  */
 public final class GenesisRuntimePlanets {
     public static final String PACK = "camafy_runtime_planets";
-    public static final CamafyChannel NET = CamafyChannel.createOptional(Camafy.id("genesis"), "1");
+    // 2 since 0.1.50: Camafy's body settings (Settings) go over it too; 3: a body taken out (Removed)
+    public static final CamafyChannel NET = CamafyChannel.createOptional(Camafy.id("genesis"), "3");
     static final ResourceKey<Registry<Object>> CELESTIALS = ResourceKey.createRegistryKey(ResourceLocation.fromNamespaceAndPath("genesis", "celestials"));
     private static final boolean FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.genesisRuntimePlanets"));
     /** {@code -Dcamafy.genesisRuntimePlanetsLive=false}: the datapack file only, the planet from the next start. */
     private static final boolean LIVE = !"false".equalsIgnoreCase(System.getProperty("camafy.genesisRuntimePlanetsLive"));
     private static final double EARTH_ORBIT = 15000;
     private static final double EARTH_YEAR = 4600000;
-    private static final double SPACING = 6000;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     /** The bodies this session added to the running registry, by world: written again if a world is deleted and made again. */
     private static final Map<ResourceLocation, JsonObject> ADDED = new ConcurrentHashMap<>();
+    /** Bodies a command asked for, by the world about to be made for them ({@link #expect}). */
+    private static final Map<ResourceLocation, JsonObject> PENDING = new ConcurrentHashMap<>();
 
     private static volatile ClientSide clientSide;
 
@@ -96,6 +101,12 @@ public final class GenesisRuntimePlanets {
 
         /** On an integrated server's thread: the insert made on the client thread while this one waits; false if it wasn't. */
         boolean insertWhileServerWaits(Registry<Object> registry, ResourceLocation id, Object celestial);
+
+        /** A body the server took out: out of this client's registry. */
+        void removed(ResourceLocation id);
+
+        /** On an integrated server's thread: the removal made on the client thread while this one waits; false if it wasn't. */
+        boolean removeWhileServerWaits(Registry<Object> registry, ResourceLocation id);
     }
 
     public static void setClientSide(ClientSide side) {
@@ -104,11 +115,16 @@ public final class GenesisRuntimePlanets {
 
     public static void init(IEventBus forge) {
         NET.clientbound(Body.class, Body::encode, Body::decode, Body::handle);
+        NET.clientbound(Settings.class, Settings::encode, Settings::decode, Settings::handle);
+        NET.clientbound(Removed.class, Removed::encode, Removed::decode, Removed::handle);
         if (!ModPresence.version("genesis").startsWith("1.20.1-0.7.")) return;
         FantasyWorlds.whenAdded(GenesisRuntimePlanets::consider);
         FantasyWorlds.whenDeleting(GenesisRuntimePlanets::forget);
         forge.addListener((ServerStartedEvent e) -> e.getServer().getAllLevels().forEach(GenesisRuntimePlanets::consider));
-        forge.addListener((ServerStoppedEvent e) -> ADDED.clear());
+        forge.addListener((ServerStoppedEvent e) -> {
+            ADDED.clear();
+            PENDING.clear();
+        });
     }
 
     /** The planets this session made live, by world (for the harness). */
@@ -116,9 +132,23 @@ public final class GenesisRuntimePlanets {
         return Map.copyOf(ADDED);
     }
 
+    /**
+     * The world {@code id} about to be made (by {@code /planet}) gets {@code body} when it is added, whatever
+     * {@code genesis.runtimeWorldPlanets} says. Since 0.1.50.
+     */
+    static void expect(ResourceLocation id, JsonObject body) {
+        PENDING.put(id, body);
+    }
+
+    static void unexpect(ResourceLocation id) {
+        PENDING.remove(id);
+    }
+
     private static void consider(ServerLevel level) {
-        if (FORCED_OFF || !FantasyWorlds.madeByWorldMod(level) || !Dimensions.matches(level, CamafyConfig.genesisRuntimeWorldPlanets())) return;
         ResourceLocation id = level.dimension().location();
+        JsonObject pending = PENDING.remove(id);
+        if (FORCED_OFF || !FantasyWorlds.madeByWorldMod(level)) return;
+        if (pending == null && !Dimensions.matches(level, CamafyConfig.genesisRuntimeWorldPlanets())) return;
         try {
             MinecraftServer server = level.getServer();
             Registry<Object> registry = server.registryAccess().registry(CELESTIALS).orElse(null);
@@ -132,14 +162,17 @@ public final class GenesisRuntimePlanets {
                 if (ours != null && !Files.exists(file)) write(pack, file, ours);
                 return;
             }
-            if (Files.exists(file)) {
+            if (pending != null) {
+                body = pending;
+                write(pack, file, body);
+            } else if (Files.exists(file)) {
                 if (!server.getPackRepository().getSelectedIds().contains("file/" + PACK)) {
                     Camafy.LOGGER.info("[Camafy] {} stays a plain world: datapack {} is disabled", id, PACK);
                     return;
                 }
                 body = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
             } else {
-                body = newBody(Dimensions.kind(level), id, outermostOrbit(pack) + SPACING);
+                body = newBody(Dimensions.kind(level), id, outermostOrbit(pack, SUN) + CamafyConfig.genesisRuntimePlanetSpacing());
                 write(pack, file, body);
             }
             if (!LIVE) {
@@ -154,6 +187,65 @@ public final class GenesisRuntimePlanets {
             Camafy.LOGGER.info("[Camafy] {} is a VS Genesis planet (genesis.runtimeWorldPlanets; its body: {})", id, file);
         } catch (IOException | RuntimeException e) {
             Camafy.LOGGER.warn("[Camafy] couldn't make {} a Genesis planet", id, e);
+        }
+    }
+
+    /**
+     * A body that is no world (a star): written to the pack and added to the running sky on the server and every client.
+     * False when Genesis' registry already has the id or the body doesn't read. Since 0.1.50.
+     */
+    static boolean publish(MinecraftServer server, ResourceLocation id, JsonObject body) throws IOException {
+        Registry<Object> registry = server.registryAccess().registry(CELESTIALS).orElse(null);
+        if (registry == null || registry.containsKey(id)) return false;
+        Object celestial = decode(body, server.registryAccess());
+        if (celestial == null) return false;
+        Path pack = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(PACK);
+        write(pack, bodyFile(pack, id), body);
+        addLive(server, registry, id, celestial);
+        ADDED.put(id, body);
+        NET.toAll(new Body(id, body.toString()));
+        return true;
+    }
+
+    /**
+     * Takes a body out of the running sky on the server and every client, and its file out of the pack (the body is gone
+     * from the next start too). False when Genesis' registry doesn't have it. Since 0.1.50.
+     */
+    static boolean unpublish(MinecraftServer server, ResourceLocation id) throws IOException {
+        Registry<Object> registry = server.registryAccess().registry(CELESTIALS).orElse(null);
+        if (registry == null || !registry.containsKey(id)) return false;
+        ClientSide client = clientSide;
+        boolean done = !server.isDedicatedServer() && client != null && client.removeWhileServerWaits(registry, id);
+        if (!done) done = net.camacraft.camafy.world.WorldRemovals.removeEntry(registry, id);
+        Path pack = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(PACK);
+        Files.deleteIfExists(bodyFile(pack, id));
+        ADDED.remove(id);
+        NET.toAll(new Removed(id));
+        return done;
+    }
+
+    /**
+     * Rewrites a body's file in the pack (an orbit or size changed by {@code /planet set}): Genesis reads it from the next
+     * start; for a body that came from elsewhere (Genesis' own, another datapack) the pack's file overrides it then.
+     * Since 0.1.50.
+     */
+    static Path rewrite(MinecraftServer server, ResourceLocation id, JsonObject body) throws IOException {
+        Path pack = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(PACK);
+        Path file = bodyFile(pack, id);
+        write(pack, file, body);
+        if (ADDED.containsKey(id)) ADDED.put(id, body);
+        return file;
+    }
+
+    /** The body's JSON as this server has it: the pack's file, else what this session added, else null. */
+    static @Nullable JsonObject bodyJson(MinecraftServer server, ResourceLocation id) {
+        JsonObject added = ADDED.get(id);
+        if (added != null) return added.deepCopy();
+        Path file = bodyFile(server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(PACK), id);
+        try {
+            return Files.exists(file) ? JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject() : null;
+        } catch (IOException | RuntimeException e) {
+            return null;
         }
     }
 
@@ -219,8 +311,10 @@ public final class GenesisRuntimePlanets {
         Files.writeString(file, GSON.toJson(body), StandardCharsets.UTF_8);
     }
 
-    /** The orbit of the outermost body in the pack, or Earth's (each new planet goes one spacing further out). */
-    private static double outermostOrbit(Path pack) throws IOException {
+    static final String SUN = "genesis:sun";
+
+    /** The orbit of the outermost body round {@code parent} in the pack, or Earth's (each new planet goes one spacing further out). */
+    private static double outermostOrbit(Path pack, String parent) throws IOException {
         Path data = pack.resolve("data");
         double outermost = EARTH_ORBIT;
         if (!Files.isDirectory(data)) return outermost;
@@ -229,7 +323,9 @@ public final class GenesisRuntimePlanets {
                 try {
                     JsonObject orbit = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8))
                             .getAsJsonObject().getAsJsonObject("transformProvider");
-                    if (orbit != null && orbit.has("orbitDistance")) outermost = Math.max(outermost, orbit.get("orbitDistance").getAsDouble());
+                    if (orbit != null && orbit.has("orbitDistance") && orbit.has("parentID") && parent.equals(orbit.get("parentID").getAsString())) {
+                        outermost = Math.max(outermost, orbit.get("orbitDistance").getAsDouble());
+                    }
                 } catch (IOException | RuntimeException ignored) {
                     // an edited file that doesn't read takes no orbit
                 }
@@ -248,7 +344,7 @@ public final class GenesisRuntimePlanets {
     }
 
     /** The body: Earth's for an overworld-kind world, a smaller one with a thinner atmosphere for any other kind. */
-    private static JsonObject newBody(Dimensions.Kind kind, ResourceLocation id, double distance) {
+    static JsonObject newBody(Dimensions.Kind kind, ResourceLocation id, double distance) {
         long year = Math.round(EARTH_YEAR * Math.pow(distance / EARTH_ORBIT, 1.5));
         boolean earthLike = kind == Dimensions.Kind.OVERWORLD;
 
@@ -287,6 +383,39 @@ public final class GenesisRuntimePlanets {
         body.add("transformProvider", orbit);
         body.add("properties", properties);
         return body;
+    }
+
+    /** A body taken out of the sky ({@code /planet delete}). */
+    public record Removed(ResourceLocation id) {
+        static void encode(Removed msg, FriendlyByteBuf buf) {
+            buf.writeResourceLocation(msg.id);
+        }
+
+        static Removed decode(FriendlyByteBuf buf) {
+            return new Removed(buf.readResourceLocation());
+        }
+
+        static void handle(Removed msg, Supplier<NetworkEvent.Context> ctx) {
+            Packets.handleEither(ctx, () -> {
+                ClientSide client = clientSide;
+                if (client != null) client.removed(msg.id);
+            });
+        }
+    }
+
+    /** Camafy's settings for every body ({@link CelestialSettings}), as their JSON: the whole set each time. */
+    public record Settings(String json) {
+        static void encode(Settings msg, FriendlyByteBuf buf) {
+            buf.writeUtf(msg.json, 262144);
+        }
+
+        static Settings decode(FriendlyByteBuf buf) {
+            return new Settings(buf.readUtf(262144));
+        }
+
+        static void handle(Settings msg, Supplier<NetworkEvent.Context> ctx) {
+            Packets.handleEither(ctx, () -> CelestialSettings.receive(msg.json));
+        }
     }
 
     /** A body Genesis' registry on the client should have: the world's id and the body as JSON. */

@@ -211,8 +211,9 @@ public final class CamafyClientConfig {
                         "Stellar View draws its stars and galaxy from a view center named after the dimension, and has them for the",
                         "overworld, the End, the Aether and the Twilight Forest only: a world made while the server ran (Multiworld's)",
                         "had a bare sky (no Stellar View stars, under VS Genesis' sky too). On: a world with no view center of its",
-                        "own shows the one of its kind (an overworld-type world the overworld's, an End-type world the End's). A",
-                        "resource pack's own view center for it wins.")
+                        "own shows the one of its kind (an overworld-type world the overworld's, an End-type world the End's, a VS",
+                        "Genesis planet or moon of another type the overworld's: the same sky over every body). A resource pack's own",
+                        "view center for it wins.")
                 .define("viewCenterByKind", true);
         b.pop();
         SPEC = b.build();

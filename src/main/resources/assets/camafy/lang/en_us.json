@@ -1,4 +1,17 @@
 {
   "camafy.dashboard.save": "Save",
-  "camafy.dashboard.confirm": "Confirm"
+  "camafy.dashboard.confirm": "Confirm",
+  "death.attack.camafy.starHeat": "%1$s burned up near a star",
+  "death.attack.camafy.starHeat.player": "%1$s burned up near a star fleeing %2$s",
+  "camafy.dimension.closed": "%s is closed",
+  "camafy.dimension.closedSentOut": "%s is closed: you were sent to spawn",
+  "death.attack.camafy.combatLogout": "%1$s was killed while logged out",
+  "death.attack.camafy.combatLogout.player": "%1$s was killed by %2$s while logged out",
+  "camafy.combat.tagged": "In combat: %s s",
+  "camafy.combat.ended": "You are no longer in combat",
+  "camafy.combat.refused": "You can't do that while in combat (%s s left)",
+  "camafy.combat.bodyName": "%s (logged out)",
+  "camafy.combat.bodyKilled": "Your body was killed while you were away",
+  "camafy.combat.bodyKilledBy": "Your body was killed by %s while you were away",
+  "camafy.combat.bodyLabel": "(logged out)"
 }

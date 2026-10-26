@@ -36,7 +36,39 @@ public final class RuntimePlanetsClient {
             public boolean insertWhileServerWaits(Registry<Object> registry, ResourceLocation id, Object celestial) {
                 return RuntimePlanetsClient.insertWhileServerWaits(registry, id, celestial);
             }
+
+            @Override
+            public void removed(ResourceLocation id) {
+                RuntimePlanetsClient.removed(id);
+            }
+
+            @Override
+            public boolean removeWhileServerWaits(Registry<Object> registry, ResourceLocation id) {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.isSameThread()) return net.camacraft.camafy.world.WorldRemovals.removeEntry(registry, id);
+                CompletableFuture<Boolean> task = mc.submit(() -> net.camacraft.camafy.world.WorldRemovals.removeEntry(registry, id));
+                try {
+                    return task.get(1, TimeUnit.SECONDS);
+                } catch (TimeoutException | ExecutionException e) {
+                    task.cancel(false);
+                    return false;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    task.cancel(false);
+                    return false;
+                }
+            }
         });
+    }
+
+    /** A body the server took out: out of this client's registry (the host's shares the server's, already done). */
+    public static void removed(ResourceLocation id) {
+        ClientPacketListener connection = Minecraft.getInstance().getConnection();
+        if (connection == null) return;
+        Registry<Object> registry = connection.registryAccess().registry(CELESTIALS).orElse(null);
+        if (registry != null && registry.containsKey(id) && net.camacraft.camafy.world.WorldRemovals.removeEntry(registry, id)) {
+            Camafy.LOGGER.info("[Camafy] Genesis body {} taken out of this client's sky", id);
+        }
     }
 
     /** A body from the server: into this client's registry unless it has it (the host's shares the server's). */

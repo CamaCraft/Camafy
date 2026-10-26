@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "#ad_astra:space_suit_items", "required": false },
+    { "id": "genesis:space_helmet", "required": false },
+    { "id": "genesis:space_chestplate", "required": false },
+    { "id": "genesis:space_leggings", "required": false },
+    { "id": "genesis:space_boots", "required": false }
+  ]
+}
