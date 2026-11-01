@@ -1,6 +1,7 @@
 package net.camacraft.camafy.weather;
 
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.util.Mth;
 
 /**
  * The part of a weather type that vanilla's own weather code sees: how much it rains and thunders
@@ -26,14 +27,44 @@ import net.minecraft.network.FriendlyByteBuf;
  * @param maxY            the highest block the cell covers (inclusive).
  * @param fadeInPerTick   how fast a new cell's envelope rises, per tick (1 / fade-in ticks).
  * @param fadeOutPerTick  how fast an ending cell's envelope falls, per tick.
+ * @param precipitationFloor the strength below which nothing falls and no thunder counts (0: none; 0.25 for a weather
+ *                        that opens overcast). Rain and thunder rise from it ({@link #precipitationScale}).
+ * @param ambienceFloor   how much of the darkening and cover the faintest strength already gives (0: none; 0.5 for a
+ *                        weather whose overcast is grey). See {@link #ambienceScale}.
  */
 public record CellProfile(float rain, float thunder, float skyDarkening, Precipitation precipitation,
                           boolean replacesBackground, int priority, int minY, int maxY,
-                          float fadeInPerTick, float fadeOutPerTick) {
+                          float fadeInPerTick, float fadeOutPerTick,
+                          float precipitationFloor, float ambienceFloor) {
 
     /** Whether the cell has a say in rain, thunder or what falls where it is. */
     public boolean affectsPrecipitation() {
         return replacesBackground || rain > 0 || thunder > 0;
+    }
+
+    /**
+     * How much of the cell's rain and thunder a strength gives, 0 to 1: nothing below the precipitation floor, rising
+     * from there to all of it at 1 (the floor 0: the strength itself). A cell held under its floor is overcast: grey,
+     * windy, dry.
+     *
+     * @since 0.1.60
+     */
+    public float precipitationScale(float strength) {
+        if (precipitationFloor <= 0.0F) return Mth.clamp(strength, 0.0F, 1.0F);
+        if (strength <= precipitationFloor) return 0.0F;
+        return Math.min(1.0F, (strength - precipitationFloor) / (1.0F - precipitationFloor));
+    }
+
+    /**
+     * How much of the cell's sky darkening and cover a strength gives, 0 to 1: the ambience floor at a strength of 0,
+     * rising to all of it at 1 (the floor 0: the strength itself), so an overcast cell is already grey.
+     *
+     * @since 0.1.60
+     */
+    public float ambienceScale(float strength) {
+        if (strength <= 0.0F) return 0.0F;
+        if (ambienceFloor <= 0.0F) return Math.min(1.0F, strength);
+        return Math.min(1.0F, ambienceFloor + (1.0F - ambienceFloor) * strength);
     }
 
     /** Whether the cell covers every height. */
@@ -52,6 +83,8 @@ public record CellProfile(float rain, float thunder, float skyDarkening, Precipi
         buf.writeInt(maxY);
         buf.writeFloat(fadeInPerTick);
         buf.writeFloat(fadeOutPerTick);
+        buf.writeFloat(precipitationFloor);
+        buf.writeFloat(ambienceFloor);
     }
 
     public static CellProfile read(FriendlyByteBuf buf) {
@@ -65,6 +98,7 @@ public record CellProfile(float rain, float thunder, float skyDarkening, Precipi
         int priority = buf.readVarInt();
         int minY = buf.readInt();
         int maxY = buf.readInt();
-        return new CellProfile(rain, thunder, dark, precipitation, replaces, priority, minY, maxY, buf.readFloat(), buf.readFloat());
+        float fadeIn = buf.readFloat(), fadeOut = buf.readFloat();
+        return new CellProfile(rain, thunder, dark, precipitation, replaces, priority, minY, maxY, fadeIn, fadeOut, buf.readFloat(), buf.readFloat());
     }
 }

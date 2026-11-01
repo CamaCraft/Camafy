@@ -27,6 +27,8 @@ public final class WeatherView {
     Vec3 cameraPos = Vec3.ZERO;
     float partialTick;
     float intensity;
+    /** The strongest precipitation and ambience intensities of the type's cells at the camera (0.1.60). */
+    float precipitation, ambience;
     double nearestEdge;
     boolean exposed;
     @Nullable LightTexture lightTexture;
@@ -53,6 +55,12 @@ public final class WeatherView {
 
     /** The strongest intensity of the type's cells at the camera, 0 to 1 (0 while outside them all). */
     public float intensity() { return intensity; }
+
+    /** The strongest intensity of what falls from the type's cells at the camera (0 under an overcast cell). @since 0.1.60 */
+    public float precipitation() { return precipitation; }
+
+    /** The strongest ambience intensity (darkening, cover) of the type's cells at the camera. @since 0.1.60 */
+    public float ambience() { return ambience; }
 
     /**
      * Blocks from the camera to the nearest cell's edge: negative inside (how deep), positive
@@ -83,6 +91,18 @@ public final class WeatherView {
     public float intensityAt(double x, double y, double z) {
         float best = 0;
         for (WeatherCell c : cells) best = Math.max(best, c.intensityAt(x, y, z, partialTick));
+        return best;
+    }
+
+    /**
+     * The strongest intensity of what falls from the type's cells at a point (0 under an overcast cell; the plain
+     * intensity for a type with no precipitation floor). For the precipitation drawn and its splashes and sounds.
+     *
+     * @since 0.1.60
+     */
+    public float precipitationAt(double x, double y, double z) {
+        float best = 0;
+        for (WeatherCell c : cells) best = Math.max(best, c.precipitationIntensityAt(x, y, z, partialTick));
         return best;
     }
 }

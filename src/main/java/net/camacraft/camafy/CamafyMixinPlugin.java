@@ -40,6 +40,8 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.vs.ShipCreatePacketReplaceMixin",
             "net.camacraft.camafy.mixin.vs.ShipUnloadKeepChunksMixin",
             "net.camacraft.camafy.mixin.vs.ServerShipWorldDimensionsMixin",
+            "net.camacraft.camafy.mixin.vs.VsPipelineTickRateMixin",
+            "net.camacraft.camafy.mixin.vs.VsPhysicsLoopTickRateMixin",
             "net.camacraft.camafy.mixin.client.vs.ClientChunkCacheShipChunksMixin");
 
     /** Mixins that only act with Valkyrien Skies (any version): left out without it (compat.vs.ShipJukebox). */
@@ -68,8 +70,45 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     private static final String CREATE_MIXINS = "net.camacraft.camafy.mixin.create.";
     /** Create's parts keep their angle through speed changes (client.create.SmoothKineticSpeeds): Create 6.0.x and Flywheel 1.0.x. */
     private static final String CREATE_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.create.";
+    /** Serene Seasons 9.x's clock and weather timers (season.impl.SeasonClock): only with Serene Seasons 9.x. */
+    private static final String SERENESEASONS_MIXINS = "net.camacraft.camafy.mixin.sereneseasons.";
+    private static final String SERENESEASONS_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.sereneseasons.";
     /** Clockwork 0.5's F3 debug lines leave the depth state off (a client mixin, in mixin.vs for the isolation check): only with Clockwork 0.5.x. */
     private static final String CLOCKWORK_DEBUG_DEPTH = "net.camacraft.camafy.mixin.vs.ClockworkDebugDepthMixin";
+    /**
+     * Chunks Fade In 3.0.25's DH support repaired for Distant Horizons 3.3 (compat.chunksfadein.ChunksFadeInDh): only
+     * with Chunks Fade In 3.0.25 or older on the 1.20 line, DH 3.3 or newer, and the repair not switched off.
+     */
+    private static final String CHUNKSFADEIN_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.chunksfadein.";
+    /**
+     * Distant Horizons' LODs take the game's block colours (client.season.dh.DhLodBlockColors): only with DH 3.x, and
+     * not with {@code -Dcamafy.dhLodsTakeBlockColors=false}.
+     */
+    private static final String DISTANTHORIZONS_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.distanthorizons.";
+    /**
+     * Distant Horizons' LODs start at its vanilla fade (client.render.DhLodNearClip): only with DH 3.3, and not with
+     * {@code -Dcamafy.dhLodsStartAtVanillaFade=false}; its own gate, before the package's.
+     */
+    private static final String DH_LOD_NEAR_CLIP_MIXIN = "net.camacraft.camafy.mixin.client.distanthorizons.DhTerrainNearClipMixin";
+    /**
+     * Chunks Fade In's per-LOD uniform only on Distant Horizons' own program (compat.chunksfadein.ChunksFadeInDhUniforms,
+     * 0.1.67): only while Camafy repairs Chunks Fade In for DH 3.3, and not with
+     * {@code -Dcamafy.chunksFadeInLodUniformsOnDhProgramOnly=false}; its own gate, before the package's.
+     */
+    private static final String DH_FRAME_PROGRAM_MIXIN = "net.camacraft.camafy.mixin.client.distanthorizons.DhMetaRendererFrameProgramMixin";
+    /**
+     * The camera's fluid answered once per camera state in the level pass (client.camera.FluidInCamera, 0.1.64): not with
+     * {@code -Dcamafy.fluidInCameraOncePerFrame=false}.
+     */
+    private static final String CAMERA_FLUID_MIXINS = "net.camacraft.camafy.mixin.client.camera.";
+    /** Particle weather mods asked what falls by Camafy's local weather (0.1.64, client.weather.ParticleRainCompat). */
+    private static final String PARTICLE_RAIN_MIXIN = "net.camacraft.camafy.mixin.client.weather.ParticleRainPrecipitationMixin";
+    private static final String PRETTY_RAIN_MIXIN = "net.camacraft.camafy.mixin.client.weather.PrettyRainPrecipitationMixin";
+    /**
+     * Team voice's hooks into Simple Voice Chat's client (client.voicechat.TeamVoiceClient, 0.1.65): only with Simple Voice
+     * Chat 2.6.x (its versions read "1.20.1-2.6.22"), and not with {@code -Dcamafy.teamVoice=false}.
+     */
+    private static final String VOICECHAT_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.voicechat.";
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -91,12 +130,49 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             String vs = vsVersion();
             return vs != null && vs.startsWith("2.4.11") && hasMod("embeddium") && hasFlywheel10();
         }
+        if (mixinClassName.startsWith(CHUNKSFADEIN_CLIENT_MIXINS)) {
+            return net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.mode()
+                    == net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.Mode.REPAIR;
+        }
+        if (mixinClassName.equals(DH_FRAME_PROGRAM_MIXIN)) {
+            // 0.1.67: Chunks Fade In's per-LOD uniform only on DH's own program; only where Camafy repairs Chunks Fade In
+            return net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.mode() == net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.Mode.REPAIR
+                    && !"false".equals(System.getProperty("camafy.chunksFadeInLodUniformsOnDhProgramOnly"));
+        }
+        if (mixinClassName.equals(DH_LOD_NEAR_CLIP_MIXIN)) {
+            // 0.1.64: the same hook hides the LODs while the camera is in a fluid (its own -D switch)
+            return modVersionStartsWith("distanthorizons", "3.3") && !("false".equals(System.getProperty("camafy.dhLodsStartAtVanillaFade"))
+                    && "false".equals(System.getProperty("camafy.dhLodsHiddenInFluids")));
+        }
+        if (mixinClassName.equals(PARTICLE_RAIN_MIXIN)) {
+            return hasClassFile("pigcart/particlerain/VersionUtil.class") && !"false".equals(System.getProperty("camafy.particleRainFollowsLocalWeather"));
+        }
+        if (mixinClassName.startsWith(VOICECHAT_CLIENT_MIXINS)) {
+            return modVersionStartsWith("voicechat", "1.20.1-2.6.") && !"false".equals(System.getProperty("camafy.teamVoice"));
+        }
+        if (mixinClassName.equals(PRETTY_RAIN_MIXIN)) {
+            return hasClassFile("com/leclowndu93150/particlerain/WeatherParticleSpawner.class") && !"false".equals(System.getProperty("camafy.particleRainFollowsLocalWeather"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.chat.")) {
+            // local chat (0.1.65): -Dcamafy.chatRouting=false leaves player chat to vanilla (and Game Start)
+            return !"false".equals(System.getProperty("camafy.chatRouting"));
+        }
+        if (mixinClassName.startsWith(CAMERA_FLUID_MIXINS)) {
+            return !"false".equals(System.getProperty("camafy.fluidInCameraOncePerFrame"));
+        }
+        if (mixinClassName.startsWith(DISTANTHORIZONS_CLIENT_MIXINS)) {
+            return modVersionStartsWith("distanthorizons", "3.") && !"false".equals(System.getProperty("camafy.dhLodsTakeBlockColors"));
+        }
         if (mixinClassName.startsWith(C2ME_MIXINS)) return isC2meAlpha13();
         if (mixinClassName.startsWith(VMOD_MIXINS)) return modVersionStartsWith("the_vmod", "1.9.");
         if (VS_ANY.contains(mixinClassName)) return vsVersion() != null;
         if (mixinClassName.startsWith(EMBEDDIUM_MIXINS)) return hasMod("embeddium");
         if (mixinClassName.startsWith(FLYWHEEL_MIXINS)) return isFlywheel10();
         if (mixinClassName.startsWith(THIRST_MIXINS)) return hasMod("thirst");
+        if (mixinClassName.startsWith(SERENESEASONS_MIXINS)) return modVersionStartsWith("sereneseasons", "9.");
+        if (mixinClassName.startsWith(SERENESEASONS_CLIENT_MIXINS)) {
+            return modVersionStartsWith("sereneseasons", "9.") && !"false".equals(System.getProperty("camafy.sereneSeasonsClientDrive"));
+        }
         if (mixinClassName.startsWith(CREATE_MIXINS)) return modVersionStartsWith("create", "6.0.");
         if (mixinClassName.startsWith(CREATE_CLIENT_MIXINS)) return modVersionStartsWith("create", "6.0.") && hasFlywheel10();
         if (mixinClassName.startsWith(GENESIS_MIXINS)) return modVersionStartsWith("genesis", "1.20.1-0.7.");

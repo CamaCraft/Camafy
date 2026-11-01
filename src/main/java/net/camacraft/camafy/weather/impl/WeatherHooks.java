@@ -5,6 +5,7 @@ import net.camacraft.camafy.weather.WeatherCell;
 import net.camacraft.camafy.weather.Weathers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
@@ -177,11 +178,9 @@ public final class WeatherHooks {
     }
 
     /**
-     * Start of {@code Level.isRainingAt(pos)}. Returns 1 or 0 to answer outright (a cell there forces
-     * what falls), or -1 to let vanilla run with the context moved to {@code pos} (so its
-     * {@code isRaining()} is the weather at {@code pos}, not at whatever is being ticked, and mods
-     * that adjust the biome's precipitation there still apply). {@link #isRainingAtEnd} restores the
-     * context.
+     * Start of {@code Level.isRainingAt(pos)}. Returns 1 or 0 to answer outright wherever the level has weather (what
+     * a cell forces, or vanilla's own test with the rain at {@code pos} and the season's precipitation), or -1 to let
+     * vanilla run (no weather in the level, or the background asked for).
      */
     public static int isRainingAtStart(Level level, BlockPos pos, float backgroundRain) {
         LevelWeatherSlot s = slot(level);
@@ -190,29 +189,25 @@ public final class WeatherHooks {
         if (src == null || (!foreign && s.bypassDepth > 0) || src.isEmpty()) return -1;
         double x = pos.getX() + 0.5, y = pos.getY(), z = pos.getZ() + 0.5;
         WeatherCell[] cells = src.candidates(x, z);
-        Precipitation kind = cells.length == 0 ? Precipitation.BIOME : WeatherMath.kind(cells, x, y, z, 1.0F);
-        if (kind == Precipitation.BIOME) {
-            // off the render thread vanilla's own test is done here, with the rain at pos, the context untouched
-            if (foreign) return biomeRainingAt(level, pos, cells.length == 0 ? backgroundRain : WeatherMath.blend(cells, x, y, z, 1.0F, backgroundRain, WeatherMath.RAIN));
-            s.push();
-            s.setPos(x, y, z);
-            return -1;
+        WeatherCell decider = cells.length == 0 ? null : WeatherMath.precipitationCell(cells, x, y, z, 1.0F);
+        if (decider == null || decider.profile().precipitation() == Precipitation.BIOME) {
+            // Vanilla's own test, done here with the rain at pos and the season's precipitation in it (0.1.59). It used to
+            // run vanilla's method with the context moved to pos and restored at its RETURN; a mod that replaces
+            // isRainingAt and returns early (Serene Seasons cancels at HEAD) skipped the restore, and the context leaked.
+            return biomeRainingAt(level, pos, cells.length == 0 ? backgroundRain : WeatherMath.blend(cells, x, y, z, 1.0F, backgroundRain, WeatherMath.RAIN));
         }
-        if (kind != Precipitation.RAIN) return 0;
+        // a forced kind through its type's snow line (0.1.64): acid rain in a Serene Seasons winter snows
+        if (WeatherMath.fallsAs(level, decider, pos) != Precipitation.RAIN) return 0;
         if (WeatherMath.blend(cells, x, y, z, 1.0F, backgroundRain, WeatherMath.RAIN) <= 0.2F) return 0;
         if (!level.canSeeSky(pos)) return 0;
         return level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ()) > pos.getY() ? 0 : 1;
-    }
-
-    public static void isRainingAtEnd(Level level) {
-        if (!foreign(level)) slot(level).pop();
     }
 
     /** Vanilla's {@code isRainingAt} with {@code rain} for its rain level at {@code pos}: 1 or 0. */
     private static int biomeRainingAt(Level level, BlockPos pos, float rain) {
         if (rain <= 0.2F || !level.canSeeSky(pos)) return 0;
         if (level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, pos).getY() > pos.getY()) return 0;
-        return level.getBiome(pos).value().getPrecipitationAt(pos) == net.minecraft.world.level.biome.Biome.Precipitation.RAIN ? 1 : 0;
+        return net.camacraft.camafy.season.Seasons.precipitation(level, level.getBiome(pos), pos) == net.minecraft.world.level.biome.Biome.Precipitation.RAIN ? 1 : 0;
     }
 
     /**
@@ -221,16 +216,56 @@ public final class WeatherHooks {
      */
     public static Precipitation precipitationAt(Level level, BlockPos pos) {
         WeatherSource src = source(level);
-        Precipitation kind = Precipitation.BIOME;
         if (src != null && !src.isEmpty()) {
             double x = pos.getX() + 0.5, y = pos.getY(), z = pos.getZ() + 0.5;
             WeatherCell[] cells = src.candidates(x, z);
-            if (cells.length > 0) kind = WeatherMath.kind(cells, x, y, z, 1.0F);
+            if (cells.length > 0) return WeatherMath.resolvedKind(level, cells, pos, x, y, z, 1.0F);
         }
-        return kind.resolve(level.getBiome(pos).value(), pos);
+        return Precipitation.BIOME.resolve(level, level.getBiome(pos), pos);
     }
 
     // ---- snow and ice under SNOW cells --------------------------------------------------------------
+
+    /**
+     * Whether vanilla's snow step may lay a layer at the column this time: a roll against the strongest precipitation
+     * intensity of the cells there ({@link WeatherCell#precipitationIntensityAt}: 1 at a heavy cell's core, 0.4 under
+     * light snow, 0 under an overcast one), so snow piles at the rate it falls. True where no cell has a say (vanilla's
+     * background), and on the client. Called once per chunk tick at most ({@code Biome.shouldSnow}).
+     *
+     * @since 0.1.60
+     */
+    public static boolean snowFallsNow(LevelReader level, BlockPos pos) {
+        if (!(level instanceof ServerLevel server)) return true;
+        WeatherSource src = source(server);
+        if (!(src instanceof LevelWeather lw) || lw.isEmpty()) return true;
+        if (rainsThroughTheSnowLine(server, lw, pos)) return false;
+        float falling = precipitationShare(lw, pos);
+        return falling < 0.0F || lw.random.nextFloat() < falling;
+    }
+
+    /**
+     * Whether the cell deciding what falls at the column forces rain that its snow line keeps liquid here although the
+     * biome would snow (an ice storm's freezing rain): vanilla's own snow step stays out from under it (0.1.64).
+     */
+    private static boolean rainsThroughTheSnowLine(ServerLevel level, LevelWeather lw, BlockPos pos) {
+        double x = pos.getX() + 0.5, y = pos.getY(), z = pos.getZ() + 0.5;
+        WeatherCell cell = WeatherMath.precipitationCell(lw.candidates(x, z), x, y, z, 1.0F);
+        if (cell == null || cell.profile().precipitation() != Precipitation.RAIN || cell.type() == null || Float.isNaN(cell.type().snowLine())) return false;
+        return WeatherMath.fallsAs(level, cell, pos) == Precipitation.RAIN;
+    }
+
+    /** The strongest precipitation intensity of the cells with a say in precipitation at the column, or -1 when none covers it. */
+    static float precipitationShare(LevelWeather lw, BlockPos pos) {
+        double x = pos.getX() + 0.5, y = pos.getY(), z = pos.getZ() + 0.5;
+        float best = -1.0F;
+        for (WeatherCell cell : lw.candidates(x, z)) {
+            if (!cell.profile().affectsPrecipitation()) continue;
+            float i = cell.intensityAt(x, y, z, 1.0F);
+            if (i <= 0.0F) continue;
+            best = Math.max(best, cell.precipitationIntensityAt(x, y, z, 1.0F));
+        }
+        return best;
+    }
 
     /**
      * End of {@code ServerLevel.tickChunk}. Vanilla already snows and freezes wherever the biome is
@@ -254,9 +289,16 @@ public final class WeatherHooks {
         WeatherCell[] cells = lw.candidates(x + 0.5, z + 0.5);
         if (cells.length == 0) return;
         BlockPos top = new BlockPos(x, chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, x & 15, z & 15) + 1, z);
-        if (WeatherMath.kind(cells, x + 0.5, top.getY(), z + 0.5, 1.0F) != Precipitation.SNOW) return;
+        WeatherCell decider = WeatherMath.precipitationCell(cells, x + 0.5, top.getY(), z + 0.5, 1.0F);
+        if (decider == null || decider.profile().precipitation() != Precipitation.SNOW) return;
+        // a forced snow through its type's snow line (0.1.64): a blizzard in summer rains, and lays nothing
+        if (WeatherMath.fallsAs(level, decider, top) != Precipitation.SNOW) return;
         if (Weathers.withContext(level, top, () -> level.getRainLevel(1.0F)) <= 0.2F) return;
-        if (!level.getBiome(top).value().warmEnoughToRain(top)) return;
+        // at the rate the snow falls there, as vanilla's own step under a cell (snowFallsNow)
+        float falling = precipitationShare(lw, top);
+        if (falling >= 0.0F && lw.random.nextFloat() >= falling) return;
+        // where the season makes it cold vanilla's own step snows (Serene Seasons' Biome.shouldSnow); only the rest is added here
+        if (!net.camacraft.camafy.season.Seasons.warmEnoughToRain(level, level.getBiome(top), top)) return;
         BlockPos below = top.below();
         if (level.isAreaLoaded(below, 1) && canFreeze(level, below)) {
             level.setBlockAndUpdate(below, Blocks.ICE.defaultBlockState());

@@ -51,7 +51,14 @@ public final class Camafy {
         net.camacraft.camafy.combat.CombatCommand.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         net.camacraft.camafy.command.CamafyCommands.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         net.camacraft.camafy.command.SummonMultiples.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // /summon pig*12, zombie,spider (0.1.53)
+        net.camacraft.camafy.tick.TickNet.init(); // camafy:tick: the tick rate and freeze state to clients (0.1.57)
+        net.camacraft.camafy.tick.TickRates.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.command.TickCommand.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // 1.20.3's /tick (0.1.57)
         net.camacraft.camafy.compat.genesis.BodyLanding.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.season.impl.SeasonClock.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // one season clock, Serene Seasons driven (0.1.59)
+        net.camacraft.camafy.chat.LocalChat.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // local text chat, /ch (0.1.65)
+        net.camacraft.camafy.compat.voicechat.TeamVoice.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // team voice over Simple Voice Chat, /teamvoice (0.1.65; nothing without SVC)
+        net.camacraft.camafy.npc.NpcLooks.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // shown entities' list entries leave the player list (0.1.66)
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();
     }

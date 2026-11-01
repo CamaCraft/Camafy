@@ -141,20 +141,33 @@ public final class BlobShadow {
      */
     public static void render(PoseStack poseStack, MultiBufferSource buffers, Entity entity, float weight,
                               float partialTick, LevelReader level, Blob blob, @Nullable ShipShadowContext ship) {
-        if (ship == null) {
-            render(poseStack, buffers, entity, weight, partialTick, level, blob);
-            return;
-        }
-        if (weight <= 0.0F || blob.longRadius() <= 0.0F || blob.shortRadius() <= 0.0F) return;
         net.minecraft.world.phys.Vec3 pulled = net.camacraft.camafy.compat.gravity.Gravity.pullDirection(entity);
         boolean held = pulled != null && pulled.y > -0.999;
+        if (ship == null) {
+            if (held) {
+                // a body a gravity mod holds to a wall or a ceiling of the WORLD: its shadow is a contact shadow at its
+                // feet along its own down, like the one on a ship's wall (the world as a ship with the identity
+                // transform), not vanilla's disc on the ground under its lowest point (the owner, 2026-10-27: a shadow
+                // doesn't need the sun, it is there at night and under a torch; it should be there upside down too,
+                // the right size and shape)
+                ship = WORLD;
+            } else {
+                shadowDrawn(entity, "world", blob.centreX(), blob.lowestY(), blob.centreZ(), 0.0, -1.0, 0.0, blob.longRadius(), blob.shortRadius());
+                render(poseStack, buffers, entity, weight, partialTick, level, blob);
+                shadowBounds(entity);
+                return;
+            }
+        }
+        if (weight <= 0.0F || blob.longRadius() <= 0.0F || blob.shortRadius() <= 0.0F) return;
         if (net.camacraft.camafy.client.CamafyClientConfig.entityShadowsAcrossShips() && !held) {
             // straight down onto the ground and every ship under the disc (a body a gravity mod holds sideways keeps
             // the one ship, along its own down)
+            shadowDrawn(entity, "across", blob.centreX(), blob.lowestY(), blob.centreZ(), 0.0, -1.0, 0.0, blob.longRadius(), blob.shortRadius());
             renderAcross(poseStack, buffers, entity.level(), weight, level, blob,
                     Mth.lerp(partialTick, entity.xOld, entity.getX()),
                     Mth.lerp(partialTick, entity.yOld, entity.getY()),
                     Mth.lerp(partialTick, entity.zOld, entity.getZ()));
+            shadowBounds(entity);
             return;
         }
         double scale = ship.scale() > 1.0E-6 ? ship.scale() : 1.0;
@@ -198,7 +211,11 @@ public final class BlobShadow {
             lv = 0.0;
         }
         double pu = -lv, pv = lu;
-        float longRadius = (float) Math.min(MAX_SHIP_REACH, blob.longRadius() / scale);
+        // a held body's contact shadow is a circle of the renderer's radius on the face its feet stand on, however
+        // the face is tilted in the world (Gravity Unbound's blob stretches its long radius as the model tips in the
+        // world, a sun's shadow on the ground: the owner's player on a plated ship turned by arbitrary angles had an
+        // oval, 2026-10-27); the short radius is the renderer's in every blob
+        float longRadius = (float) Math.min(MAX_SHIP_REACH, (sideways ? blob.shortRadius() : blob.longRadius()) / scale);
         float shortRadius = (float) Math.min(MAX_SHIP_REACH, blob.shortRadius() / scale);
         float reach = Math.max(longRadius, shortRadius);
         float depthWorld = Math.min(weight / 0.5F, Math.max(blob.longRadius(), blob.shortRadius()));
@@ -211,6 +228,9 @@ public final class BlobShadow {
         // the cell before the boundary when down is +)
         int firstA = step < 0 ? Mth.floor(ca) : Mth.ceil(ca) - 1;
         int lastA = step < 0 ? Mth.floor(ca - depth) : Mth.ceil(ca + depth) - 1;
+        Vector3d downWorld = shipToWorld.transformDirection(new Vector3d(down.getStepX(), down.getStepY(), down.getStepZ())).normalize();
+        shadowDrawn(entity, ship == WORLD ? "world-held" : "ship", sideways ? ex : blob.centreX(), sideways ? ey : blob.lowestY(),
+                sideways ? ez : blob.centreZ(), downWorld.x, downWorld.y, downWorld.z, (float) (longRadius * scale), (float) (shortRadius * scale));
         PoseStack.Pose pose = poseStack.last();
         VertexConsumer consumer = buffers.getBuffer(SHADOW_RENDER_TYPE);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -242,9 +262,72 @@ public final class BlobShadow {
                     faceVertex(pose, consumer, quadAlpha, shipToWorld, corner, a, face, ua, u1, va, v0, ex, ey, ez,
                             along(u1, v0, cu, cv, lu, lv, longRadius), along(u1, v0, cu, cv, pu, pv, shortRadius));
                     ShipShadows.entityQuadsOnShips++;
+                    drawingQuads++;
                 }
             }
         }
+        shadowBounds(entity);
+    }
+
+    /** The world as a ship: the identity transform, for a held body's contact shadow on the world's own blocks. */
+    private static final ShipShadowContext WORLD = new ShipShadowContext(null, new org.joml.Matrix4d(), new org.joml.Matrix4d(), 1.0);
+
+    // ---- what was drawn, for the pack harness --------------------------------------------------------------------
+
+    /**
+     * The last shadow drawn for an entity: the path it took ({@code world}: vanilla's disc on the ground under the
+     * lowest point; {@code across}: the ground and every ship under the disc; {@code ship}: a ship's blocks along the
+     * body's own down; {@code world-held}: the world's blocks along the body's own down), where it was laid from
+     * (world), the direction it fell along (world, unit), its radii, how many quads it put down and the world box
+     * of their vertices (empty when none).
+     *
+     * @since 0.1.55
+     */
+    public record Drawn(String path, double x, double y, double z, double downX, double downY, double downZ,
+                        float longRadius, float shortRadius, int quads,
+                        double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+    }
+
+    private static final java.util.Map<Integer, Drawn> DRAWN = new java.util.concurrent.ConcurrentHashMap<>();
+    private static Entity drawing;
+    private static Drawn drawingHead;
+    private static int drawingQuads;
+    private static double bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ;
+
+    /** What was last drawn for the entity with this id, or null (the pack harness). */
+    @Nullable
+    public static Drawn lastDrawnFor(int entityId) {
+        return DRAWN.get(entityId);
+    }
+
+    private static void shadowDrawn(Entity entity, String path, double x, double y, double z, double dx, double dy, double dz,
+                                    float longRadius, float shortRadius) {
+        drawing = entity;
+        drawingHead = new Drawn(path, x, y, z, dx, dy, dz, longRadius, shortRadius, 0, 0, 0, 0, 0, 0, 0);
+        drawingQuads = 0;
+        bMinX = bMinY = bMinZ = Double.POSITIVE_INFINITY;
+        bMaxX = bMaxY = bMaxZ = Double.NEGATIVE_INFINITY;
+    }
+
+    /** A vertex of the shadow being drawn, in the world. */
+    private static void shadowVertexAt(double x, double y, double z) {
+        if (drawing == null) return;
+        bMinX = Math.min(bMinX, x);
+        bMinY = Math.min(bMinY, y);
+        bMinZ = Math.min(bMinZ, z);
+        bMaxX = Math.max(bMaxX, x);
+        bMaxY = Math.max(bMaxY, y);
+        bMaxZ = Math.max(bMaxZ, z);
+    }
+
+    private static void shadowBounds(Entity entity) {
+        if (drawing != entity || drawingHead == null) return;
+        Drawn h = drawingHead;
+        boolean any = drawingQuads > 0;
+        DRAWN.put(entity.getId(), new Drawn(h.path(), h.x(), h.y(), h.z(), h.downX(), h.downY(), h.downZ(), h.longRadius(), h.shortRadius(),
+                drawingQuads, any ? bMinX : 0, any ? bMinY : 0, any ? bMinZ : 0, any ? bMaxX : 0, any ? bMaxY : 0, any ? bMaxZ : 0));
+        if (DRAWN.size() > 4096) DRAWN.clear();
+        drawing = null;
     }
 
     /** The two axes other than {@code a}, in X, Y, Z order. */
@@ -292,6 +375,7 @@ public final class BlobShadow {
         xyz[va.ordinal()] = v;
         corner.set(xyz[0], xyz[1], xyz[2]);
         shipToWorld.transformPosition(corner);
+        shadowVertexAt(corner.x, corner.y, corner.z);
         vertex(pose, consumer, alpha, (float) (corner.x - ex), (float) (corner.y - ey), (float) (corner.z - ez), tu, tv);
     }
 
@@ -445,11 +529,13 @@ public final class BlobShadow {
                         for (int k = 0; k < 4; k++) {
                             int i = wind >= 0.0 ? k : 3 - k;
                             double[] p = corners[i];
+                            shadowVertexAt(p[0], p[1], p[2]);
                             vertex(pose, consumer, alphas[i], (float) (p[0] - ex), (float) (p[1] - ey), (float) (p[2] - ez),
                                     along(p[0], p[2], cx, cz, blob.longX(), blob.longZ(), blob.longRadius()),
                                     along(p[0], p[2], cx, cz, perpX, perpZ, blob.shortRadius()));
                         }
                         ShipShadows.entityQuadsOnShips++;
+                        drawingQuads++;
                         ShipShadows.ENTITY_SHADOW_SHIPS.add(ship.ship().id());
                     }
                 }
@@ -540,6 +626,9 @@ public final class BlobShadow {
         float fy = (float) (top - ey);
         float fz0 = (float) (z0 - ez);
         float fz1 = (float) (z1 - ez);
+        shadowVertexAt(x0, top, z0);
+        shadowVertexAt(x1, top, z1);
+        drawingQuads++;
         vertex(pose, consumer, quadAlpha, fx0, fy, fz0,
                 along(x0, z0, cx, cz, longX, longZ, longRadius), along(x0, z0, cx, cz, perpX, perpZ, shortRadius));
         vertex(pose, consumer, quadAlpha, fx0, fy, fz1,

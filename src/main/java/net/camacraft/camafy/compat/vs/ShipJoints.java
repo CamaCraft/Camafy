@@ -178,6 +178,7 @@ public final class ShipJoints {
      */
     static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
+        if (!net.camacraft.camafy.tick.TickRates.of(event.getServer()).runsNormally()) return; // frozen (/tick)
         VsBackend b = VsSupport.ready(VsSupport.JOINTS);
         if (b == null) return;
         try {

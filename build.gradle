@@ -248,11 +248,33 @@ if (bundleFlywheel) {
 // ---- DISTANT HORIZONS (client.weather.dh: weather fog on DH's LOD terrain) --------------------------
 // Only that package names DH's API classes (checkIsolation), and only when DH is loaded; the API jar is compile-only.
 // To remove the module: this block, the package, the init line in CamafyClient, the setting in CamafyClientConfig
-// and mixin/client/FogRendererDistantHorizonsMixin with its line in camafy.mixins.json.
+// and mixin/client/FogRendererDistantHorizonsMixin with its line in camafy.mixins.json. mixin/client/distanthorizons
+// (DH's own classes by name, 0.1.63: the LODs take the game's block colours) is gated to DH 3.x in CamafyMixinPlugin.
 dependencies {
     compileOnly fg.deobf("maven.modrinth:distanthorizonsapi:${distanthorizons_api_version}") { transitive = false }
 }
 // ---- end DISTANT HORIZONS -----------------------------------------------------------------------
+
+// ---- SIMPLE VOICE CHAT (compat.voicechat: team voice, 0.1.65) -----------------------------------------
+// Simple Voice Chat's plugin API (plain Java, no Minecraft classes), compile-only, never bundled, never on the dev
+// runtime. Only compat/voicechat/impl and client/voicechat name its classes (checkIsolation): SVC loads the former's
+// @ForgeVoicechatPlugin class itself and the latter starts only with SVC, so nothing of it loads without SVC;
+// mixin/client/voicechat targets SVC's own client classes by name
+// (CamafyMixinPlugin applies it only with SVC 2.6.x). Compiled against the 2.6.20 API, the first whose sound packet builders
+// take a sequence number (what team voice needs; SVC 2.6.22, the packs', nests it); with an older SVC the plugin stands down.
+// To remove the module: this block, compat/voicechat, client/voicechat, mixin/client/voicechat with its lines in
+// camafy.mixins.json and CamafyMixinPlugin, the [voice] sections and the init lines in Camafy and CamafyClient.
+repositories {
+    maven {
+        name = 'Simple Voice Chat'
+        url = 'https://maven.maxhenkel.de/repository/public'
+        content { includeGroup 'de.maxhenkel.voicechat' }
+    }
+}
+dependencies {
+    compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.20'
+}
+// ---- end SIMPLE VOICE CHAT ----------------------------------------------------------------------
 
 // ---- VMOD SHIP SCHEMATICS (compat.vs.ShipSchematics, client.vs.ShipSchematicPreview) -----------------
 // Compile-only, never bundled, never on the dev runtime: VMod 1.9, whose ship schematic library copies ships out of the
@@ -295,6 +317,25 @@ dependencies {
     compileOnly fg.deobf("dev.engine-room.flywheel:flywheel-forge-1.20.1:${flywheel_version}") { transitive = false }
 }
 // ---- end INSTANCED SHIPS ------------------------------------------------------------------------
+
+// ---- MIXIN CANCELLERS (compat.chunksfadein: Chunks Fade In's DH support repaired for DH 3.3, or left out) ----------
+// MixinSquared's canceller and annotation-adjuster API, compiled against only: never nested (Gravity Unbound and others
+// nest mixinsquared-forge in the packs; without MixinSquared the services files META-INF/services/
+// com.bawnorton.mixinsquared.api.MixinCanceller and .MixinAnnotationAdjuster are never read and nothing of it loads).
+// The adjuster moves Chunks Fade In's avoidClear injection to DH 3.3's call; mixin/client/chunksfadein (by name, gated in
+// CamafyMixinPlugin) fixes its SSAO shader input. To remove the module: this block, compat/chunksfadein,
+// mixin/client/chunksfadein with its line in camafy.mixins.json and its gate in CamafyMixinPlugin, and both services files.
+repositories {
+    maven {
+        name = 'MixinSquared'
+        url = 'https://maven.bawnorton.com/releases'
+        content { includeGroup 'com.github.bawnorton.mixinsquared' }
+    }
+}
+dependencies {
+    compileOnly "com.github.bawnorton.mixinsquared:mixinsquared-common:0.3.3"
+}
+// ---- end MIXIN CANCELLERS -----------------------------------------------------------------------
 
 // ---- CREATE (compat.create: real flywheels; client.create: smooth speed changes) ---------------------------
 // Create 6.0.8 (the pack's build) and the catnip/Ponder it builds on are compiled against, never bundled, never a
@@ -423,8 +464,17 @@ tasks.register('checkIsolation') {
             if (!rel.startsWith('compat/thirst/impl/') && !rel.startsWith('mixin/thirst/') && text =~ /dev\.ghen\.thirst/) {
                 problems << "${rel}: references Thirst Was Taken (dev.ghen.thirst) outside compat/thirst/impl"
             }
-            if (!rel.startsWith('client/weather/dh/') && text =~ /com\.seibel\.distanthorizons/) {
-                problems << "${rel}: references Distant Horizons outside client/weather/dh"
+            if (!rel.startsWith('client/weather/dh/') && !rel.startsWith('client/season/dh/') && !rel.startsWith('mixin/client/distanthorizons/')
+                    && text =~ /com\.seibel\.distanthorizons/) {
+                problems << "${rel}: references Distant Horizons outside client/weather/dh, client/season/dh and mixin/client/distanthorizons"
+            }
+            if (!(rel.startsWith('compat/voicechat/impl/') || rel.startsWith('client/voicechat/') || rel.startsWith('mixin/client/voicechat/'))
+                    && text =~ /de\.maxhenkel\./) {
+                problems << "${rel}: references Simple Voice Chat outside compat/voicechat/impl, client/voicechat and mixin/client/voicechat"
+            }
+            // team voice runs on dedicated servers too; its client half lives in client/voicechat
+            if (rel.startsWith('compat/voicechat/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
+                problems << "${rel}: compat/voicechat/ must stay dist-neutral (client code belongs in client/voicechat)"
             }
             if (!(rel.startsWith('compat/vs/impl/') || rel.startsWith('mixin/vmod/') || rel.startsWith('client/vs/vmod/'))
                     && text =~ /net\.spaceeye\./) {

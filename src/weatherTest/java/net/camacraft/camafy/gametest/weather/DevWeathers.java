@@ -35,6 +35,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class DevWeathers {
     public static WeatherType SANDSTORM, STORM;
     public static WeatherType TEST_RAIN, TEST_DRY, TEST_SNOW, TEST_FOG, TEST_THUNDER, TEST_WIND, TEST_EFFECT;
+    /** Forced rain and forced snow with vanilla's snow line (0.1.64). */
+    public static WeatherType TEST_LINE_RAIN, TEST_LINE_SNOW;
     public static WeatherType TEST_SPAWNER, TEST_DESERT_ONLY, TEST_NETHER_ONLY, TEST_CAPPED, TEST_FAR;
     /** {@link #TEST_FAR} starts only while its test runs. */
     public static volatile boolean farOn;
@@ -71,6 +73,8 @@ public final class DevWeathers {
         TEST_RAIN = Weathers.register(test("test_rain").rain(1).build());
         TEST_DRY = Weathers.register(test("test_dry").precipitation(Precipitation.NONE).priority(5).build());
         TEST_SNOW = Weathers.register(test("test_snow").rain(1).precipitation(Precipitation.SNOW).build());
+        TEST_LINE_RAIN = Weathers.register(test("test_line_rain").rain(1).precipitation(Precipitation.RAIN).snowLine(Precipitation.VANILLA_SNOW_LINE).build());
+        TEST_LINE_SNOW = Weathers.register(test("test_line_snow").rain(1).precipitation(Precipitation.SNOW).snowLine(Precipitation.VANILLA_SNOW_LINE).build());
         TEST_FOG = Weathers.register(test("test_fog").overlay().skyDarkening(0.5F).build());
         TEST_THUNDER = Weathers.register(test("test_thunder").thunderstorm().build());
         TEST_WIND = Weathers.register(test("test_wind").overlay().wind(CellWind.uniform(4, 0)).windEffects(WindEffects.NONE.withItems(0.02F)).build());

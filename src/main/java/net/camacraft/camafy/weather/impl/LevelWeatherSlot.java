@@ -21,12 +21,6 @@ public final class LevelWeatherSlot {
     public boolean ctxHasPos;
     public double ctxX, ctxY, ctxZ;
 
-    /** Saved context while {@code isRainingAt} evaluates at its own position. */
-    boolean pushed;
-    @Nullable Entity savedEntity;
-    boolean savedHasPos;
-    double savedX, savedY, savedZ;
-
     /** While positive, the weather getters answer with sky darkening instead of rain (client sky, fog, light, sun). */
     public int darkDepth;
 
@@ -45,8 +39,6 @@ public final class LevelWeatherSlot {
     public void clearContext() {
         ctxEntity = null;
         ctxHasPos = false;
-        pushed = false;
-        savedEntity = null;
     }
 
     public void setPos(double x, double y, double z) {
@@ -55,25 +47,5 @@ public final class LevelWeatherSlot {
         ctxX = x;
         ctxY = y;
         ctxZ = z;
-    }
-
-    void push() {
-        pushed = true;
-        savedEntity = ctxEntity;
-        savedHasPos = ctxHasPos;
-        savedX = ctxX;
-        savedY = ctxY;
-        savedZ = ctxZ;
-    }
-
-    void pop() {
-        if (!pushed) return;
-        pushed = false;
-        ctxEntity = savedEntity;
-        ctxHasPos = savedHasPos;
-        ctxX = savedX;
-        ctxY = savedY;
-        ctxZ = savedZ;
-        savedEntity = null;
     }
 }

@@ -337,6 +337,7 @@ public final class ShipFire {
 
     static void onLevelTick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)) return;
+        if (!net.camacraft.camafy.tick.TickRates.of(level).runsNormally()) return; // frozen (/tick): fires stand still
         boolean smother = CamafyConfig.shipsSmotherFire(), fire = CamafyConfig.shipsCatchFire();
         long now = level.getGameTime();
         if (now % EVERY != 0) return;

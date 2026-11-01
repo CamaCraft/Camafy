@@ -125,6 +125,35 @@ public final class Weathers {
         return best;
     }
 
+    /**
+     * The strongest intensity of what falls from cells of {@code type} at the block ({@link WeatherCell#precipitationIntensityAt}:
+     * 0 under an overcast cell), 0 if none.
+     *
+     * @since 0.1.60
+     */
+    public static float precipitation(Level level, BlockPos pos, ResourceLocation type) {
+        WeatherSource src = WeatherHooks.source(level);
+        if (src == null || src.isEmpty()) return 0.0F;
+        double x = pos.getX() + 0.5, y = pos.getY(), z = pos.getZ() + 0.5;
+        float best = 0.0F;
+        for (WeatherCell cell : src.candidates(x, z)) {
+            if (cell.typeId().equals(type)) best = Math.max(best, cell.precipitationIntensityAt(x, y, z));
+        }
+        return best;
+    }
+
+    /**
+     * What falls at the block, resolved ({@link Precipitation#RAIN}, {@link Precipitation#SNOW} or
+     * {@link Precipitation#NONE}), whether or not anything falls right now: the deciding cell's rule through its type's
+     * snow line ({@link WeatherType#snowLine}), else the biome's with the season in it. Both sides. Cheaper than
+     * {@link #at}.
+     *
+     * @since 0.1.64
+     */
+    public static Precipitation precipitationAt(Level level, BlockPos pos) {
+        return WeatherHooks.precipitationAt(level, pos);
+    }
+
     /** The rain level vanilla sees at the block, 0 to 1. */
     public static float rainLevelAt(Level level, BlockPos pos) {
         return withContext(level, pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, () -> level.getRainLevel(1.0F));
@@ -239,7 +268,7 @@ public final class Weathers {
         for (WeatherCell cell : src.candidates(x, z)) {
             WeatherType type = cell.type();
             if (type == null || type.skyCover() <= 0.0F) continue;
-            float i = cell.intensityAt(x, y, z, partialTick);
+            float i = cell.ambienceIntensityAt(x, y, z, partialTick);
             if (i > 0.0F) best = Math.max(best, type.skyCover() * i);
         }
         return Math.min(1.0F, best);

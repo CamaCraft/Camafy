@@ -71,6 +71,23 @@ public final class ShipForces {
     }
 
     /**
+     * Takes all of the ship's motion (speed and spin) out at the first physics step it moves in: a ship let go of after
+     * being static starts at rest ({@code valkyrienSkies.unfrozenShipsStartAtRest}). Valkyrien Skies 2.4.11 only; false
+     * elsewhere or when the ship isn't loaded. @since 0.1.63
+     */
+    public static boolean stop(ServerLevel level, long shipId) {
+        Objects.requireNonNull(level, "level");
+        VsBackend b = VsSupport.ready(VsSupport.FORCES);
+        if (b == null) return false;
+        try {
+            return b.queueStop(level, shipId);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.FORCES, t);
+            return false;
+        }
+    }
+
+    /**
      * Removes {@code fraction} (0..1) of the ship's angular momentum at the next physics step. A
      * pull at an off-centre point with nothing bleeding off spin pumps it up until the ship
      * tumbles; damping a little each tick the pull acts turns that into a settled hang.

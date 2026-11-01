@@ -200,6 +200,11 @@ public interface VsBackend {
 
     boolean queueSpinDamping(ServerLevel level, long shipId, double fraction);
 
+    /** All the ship's motion taken out at the first physics step it moves in (0.1.63; false where unsupported). */
+    default boolean queueStop(ServerLevel level, long shipId) {
+        return false;
+    }
+
     boolean setContinuous(ServerLevel level, long shipId, ResourceLocation key, List<PointForce> forces, int ttlTicks);
 
     void clearContinuous(ServerLevel level, long shipId, ResourceLocation key);

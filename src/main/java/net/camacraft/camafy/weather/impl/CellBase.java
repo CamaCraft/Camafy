@@ -21,6 +21,8 @@ public abstract class CellBase implements WeatherCell {
     /** How the radius changes each tick (0: it doesn't), and the radius before this tick's step. */
     public double radiusRate, prevRadius;
     public float falloff, strength, fade, prevFade;
+    /** The strength the cell moves toward each tick by {@code strengthRate} (a rate of 0: it stands where it is). */
+    public float strengthTarget, strengthRate;
     public boolean ending;
     public int age;
     public long seed;
@@ -46,6 +48,10 @@ public abstract class CellBase implements WeatherCell {
             x += vx;
             z += vz;
             if (radiusRate != 0.0) radius = Math.max(1.0, radius + radiusRate);
+        }
+        // a strength on its way to a target finishes the change it was given, frozen or not (as the fade envelope does)
+        if (strengthRate > 0.0F && strength != strengthTarget) {
+            strength = strength < strengthTarget ? Math.min(strengthTarget, strength + strengthRate) : Math.max(strengthTarget, strength - strengthRate);
         }
         age++;
         fade = ending ? fade - profile.fadeOutPerTick() : fade + profile.fadeInPerTick();
@@ -85,6 +91,8 @@ public abstract class CellBase implements WeatherCell {
     @Override public double radius(float partialTick) { return partialTick >= 1.0F ? radius : Mth.lerp(partialTick, prevRadius, radius); }
     @Override public float falloff() { return falloff; }
     @Override public float strength() { return strength; }
+    @Override public float strengthTarget() { return strengthRate > 0.0F ? strengthTarget : strength; }
+    @Override public float strengthRate() { return strengthRate; }
     @Override public float fade() { return fade; }
     @Override public boolean ending() { return ending; }
     @Override public int age() { return age; }

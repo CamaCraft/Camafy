@@ -176,11 +176,15 @@ public final class ClientWeatherHooks {
                 v.cameraPos = cam;
                 v.partialTick = partialTick;
                 v.intensity = 0;
+                v.precipitation = 0;
+                v.ambience = 0;
                 v.nearestEdge = Double.POSITIVE_INFINITY;
                 v.exposed = cameraExposed;
             }
             v.cells.add(c);
             v.intensity = Math.max(v.intensity, c.intensityAt(cam.x, cam.y, cam.z, partialTick));
+            v.precipitation = Math.max(v.precipitation, c.precipitationIntensityAt(cam.x, cam.y, cam.z, partialTick));
+            v.ambience = Math.max(v.ambience, c.ambienceIntensityAt(cam.x, cam.y, cam.z, partialTick));
             v.nearestEdge = Math.min(v.nearestEdge, edge);
         }
         for (WeatherView v : ACTIVE) {
@@ -420,12 +424,18 @@ public final class ClientWeatherHooks {
     }
 
     private static void onFogColor(ViewportEvent.ComputeFogColor event) {
+        if (vanillaFogTakesOver(event.getCamera(), event.getCamera().getFluidInCamera())) return;
         List<WeatherView> views = views((float) event.getPartialTick(), event.getCamera());
         if (views.isEmpty()) return;
         each(views, true, "fogColor", (r, v) -> r.fogColor(v, event));
     }
 
     private static void onFog(ViewportEvent.RenderFog event) {
+        if (vanillaFogTakesOver(event.getCamera(), event.getType())) {
+            // no weather fog: Distant Horizons keeps its own (fully thick under water), vanilla's stays vanilla's
+            WeatherFog.afterEvent(event, false);
+            return;
+        }
         List<WeatherView> views = views((float) event.getPartialTick(), event.getCamera());
         if (views.isEmpty()) {
             WeatherFog.afterEvent(event, false);
@@ -444,6 +454,31 @@ public final class ClientWeatherHooks {
         }
         // for Distant Horizons, which sets fog after this event (render.weatherFogWithDistantHorizons)
         WeatherFog.afterEvent(event, changed, near, far);
+    }
+
+    /**
+     * Whether vanilla's own fog takes over from the sky's (render.weatherFogYieldsToVanillaFog, 0.1.64): the camera in a
+     * fluid or powder snow ({@code type}, from {@code Camera.getFluidInCamera}, which Camafy answers once a frame), a
+     * modded fluid at the camera's block, or its entity blinded or in darkness (vanilla's mob-effect fog): the states
+     * Distant Horizons 3.3 calls special and fogs fully ({@code isFogStateSpecial}, mirrored by
+     * {@code client.render.DhLodNearClip.hiddenNow}, which then draws no LOD at all). A weather's fog and tint belong to the open air: under
+     * water a storm pulling the fog in thinned Distant Horizons' underwater fog to 1 - weight and the LODs showed through
+     * the water (the owner, 2026-10-30, with a dry lightning cell overhead: "I can see distant horizon LODs through water
+     * when I go underwater. They appear transparent").
+     */
+    static boolean vanillaFogTakesOver(net.minecraft.client.Camera camera, net.minecraft.world.level.material.FogType type) {
+        if (!CamafyClientConfig.weatherFogYieldsToVanillaFog()) return false;
+        if (type != null && type != net.minecraft.world.level.material.FogType.NONE) return true;
+        if (camera == null) return false;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null) {
+            net.minecraft.world.level.material.Fluid fluid = mc.level.getFluidState(camera.getBlockPosition()).getType();
+            // as DH compares it (by id: flowing water counts as special too)
+            if (fluid != net.minecraft.world.level.material.Fluids.EMPTY && fluid != net.minecraft.world.level.material.Fluids.WATER
+                    && fluid != net.minecraft.world.level.material.Fluids.LAVA) return true;
+        }
+        return camera.getEntity() instanceof net.minecraft.world.entity.LivingEntity living
+                && (living.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS) || living.hasEffect(net.minecraft.world.effect.MobEffects.DARKNESS));
     }
 
     private static void onRenderStage(RenderLevelStageEvent event) {

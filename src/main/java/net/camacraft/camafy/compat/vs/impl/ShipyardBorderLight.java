@@ -61,6 +61,7 @@ public final class ShipyardBorderLight {
     public static void onLevelTick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)) return;
         if (FORCED_OFF || !CamafyConfig.shipyardBorderLight() || !Ships.available()) return;
+        if (!net.camacraft.camafy.tick.TickRates.of(level).runsNormally()) return; // frozen (/tick): the game time stands, no every-tick pass
         long now = level.getGameTime();
         if (now % EVERY_TICKS != 0) return;
         LongSet loaded = Ships.loadedIds(level);

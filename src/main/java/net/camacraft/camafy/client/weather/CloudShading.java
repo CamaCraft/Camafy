@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.camacraft.camafy.Camafy;
 import net.camacraft.camafy.client.CamafyClientConfig;
+import net.camacraft.camafy.compat.ModPresence;
 import net.camacraft.camafy.util.log.LogOnce;
 import net.camacraft.camafy.weather.Weathers;
 import net.minecraft.client.Camera;
@@ -16,6 +17,9 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 import java.io.IOException;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -44,6 +48,11 @@ import java.util.List;
  * back to the fog before the weather ({@code CamafyFogScale}) and leaves the weather's part to the fade above
  * (Embeddium's cloud renderer sets its clouds' fog from the cloud distance, so its shader needs no scale).
  *
+ * <p>Backported Clouds' fade toward the horizon (1.0.5, 0.1.54): the copies also carry its fade (1.21.6+'s clouds: the
+ * opacity falls with the distance from the camera, gone at the fog end the renderer set, no tint toward the fog
+ * colour) and draw with it whenever Backported Clouds says the cloud pass has it ({@code CloudFade.style()}, read by
+ * reflection), so a storm's shade and the weather's fog sit on the same clouds the renderer would have drawn.
+ *
  * <p>Render thread only.
  *
  * @since 0.1.36
@@ -58,8 +67,14 @@ public final class CloudShading {
     static final int MAX_CELLS = 16;
     /** Cells further than this past their edge don't shade (beyond any cloud distance). */
     private static final double MAX_RANGE = 4096.0;
-    /** The shade is gone at this share of the radius (a little past the cell's edge). */
-    private static final float OUTER = 1.12F;
+    /**
+     * The shade is full inside this share of the cell's radius and gone at {@link #OUTER} times it: a wide, soft
+     * transition from a storm's clouds to the plain clouds round it (until 0.1.54 full to about 0.6 to 0.9 of the
+     * radius and gone at 1.12: the storm's edge showed as a seam in the sky, the owner's judgement 2026-10-26).
+     */
+    private static final float INNER = 0.5F;
+    /** The shade is gone at this share of the radius (well past the cell's edge: storm clouds overhang their rain). */
+    private static final float OUTER = 1.6F;
     /** Clouds are gone in weather fog at this many times the fog's reach (the terrain fog's end). */
     static final float CLOUD_FOG_REACH = 1.5F;
 
@@ -77,8 +92,86 @@ public final class CloudShading {
     private static final float[] CLOUD_FOG = new float[4];
     /** This pass's scale back to the fog before the weather pulled it in (1: none), for the cloud renderer's own fog. */
     private static float cloudFogScale = 1.0F;
+    /**
+     * The fade the cloud renderer draws this pass with (0.1.54): Backported Clouds' {@code CloudFade.style()}, 1 for its
+     * fade toward the horizon (1.21.6+'s clouds: the opacity falls with the distance from the camera, gone at the fog end,
+     * no tint), 0 for the renderer's own fog. The storm shaders are copies of the renderers' shaders, so they fade the
+     * same way the renderer would have ({@code CamafyCloudFade}).
+     */
+    private static int cloudFade;
+    private static @Nullable MethodHandle fadeStyle;
+    private static boolean fadeLookedUp;
+    /**
+     * Backported Clouds' planet below (1.0.6, Camafy 0.1.61): VS Genesis' planet under the camera as its cloud shaders see it
+     * ({@code PlanetBelow.current()}: the cube's centre from the camera in world axes, half extent, fade-in; all 0 without one),
+     * read by reflection once a pass. The storm shaders carry its fade ({@code CamafyPlanetBelowAlpha}; since 0.1.62 the clouds
+     * fade out with the planet's fade-in by distance, as in Backported Clouds 1.0.7's own shaders, where 0.1.61 cut them to its outline).
+     */
+    private static final float[] NO_PLANET = new float[5];
+    private static float[] planetBelow = NO_PLANET;
+    private static @Nullable MethodHandle planetBelowCurrent;
+    private static boolean planetLookedUp;
 
     private CloudShading() {}
+
+    /** Backported Clouds' fade style for the cloud pass, by reflection (it is optional); 0 without it. */
+    private static int fadeStyle() {
+        if (!fadeLookedUp) {
+            fadeLookedUp = true;
+            if (ModPresence.isLoaded("backportedclouds")) {
+                try {
+                    Class<?> fade = Class.forName("net.camacraft.backportedclouds.CloudFade");
+                    fadeStyle = MethodHandles.publicLookup().findStatic(fade, "style", MethodType.methodType(int.class));
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                    Camafy.LOGGER.warn("Weather: Backported Clouds' cloud fade couldn't be read ({}); storm clouds keep the renderer's fog", e.toString());
+                }
+            }
+        }
+        if (fadeStyle == null) return 0;
+        try {
+            return (int) fadeStyle.invokeExact();
+        } catch (Throwable t) {
+            fadeStyle = null;
+            Camafy.LOGGER.warn("Weather: Backported Clouds' cloud fade failed; storm clouds keep the renderer's fog from now on", t);
+            return 0;
+        }
+    }
+
+    /** The fade the last cloud pass was drawn with (the harness reads it): 1 Backported Clouds' horizon fade, 0 the renderer's own. */
+    public static int cloudFade() {
+        return cloudFade;
+    }
+
+    /** Backported Clouds' planet below for the cloud pass, by reflection (it is optional); none without it. */
+    private static float[] planetBelow() {
+        if (!planetLookedUp) {
+            planetLookedUp = true;
+            if (ModPresence.isLoaded("backportedclouds")) {
+                try {
+                    Class<?> planet = Class.forName("net.camacraft.backportedclouds.PlanetBelow");
+                    planetBelowCurrent = MethodHandles.publicLookup().findStatic(planet, "current", MethodType.methodType(float[].class));
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                    // Backported Clouds before 1.0.6: no planet below to end the clouds at
+                    planetBelowCurrent = null;
+                }
+            }
+        }
+        if (planetBelowCurrent == null) return NO_PLANET;
+        try {
+            float[] p = (float[]) planetBelowCurrent.invokeExact();
+            return p != null && p.length >= 5 ? p : NO_PLANET;
+        } catch (Throwable t) {
+            planetBelowCurrent = null;
+            Camafy.LOGGER.warn("Weather: Backported Clouds' planet below failed; storm clouds no longer end at it from now on", t);
+            return NO_PLANET;
+        }
+    }
+
+    /** The planet below the last cloud pass's storm clouds ended at (the harness reads it): centre, half extent, alpha; "none" without one. */
+    public static String describePlanetBelow() {
+        float[] p = planetBelow;
+        return p[4] <= 0f ? "none" : String.format(java.util.Locale.ROOT, "centre %.1f %.1f %.1f half %.1f alpha %.2f", p[0], p[1], p[2], p[3], p[4]);
+    }
 
     static void registerShaders(RegisterShadersEvent event) {
         try {
@@ -108,6 +201,8 @@ public final class CloudShading {
         CLOUD_FOG[2] = fog ? fogAmount : 0.0F;
         CLOUD_FOG[3] = 0.0F;
         cloudFogScale = fog ? fogScale : 1.0F;
+        cloudFade = fadeStyle();
+        planetBelow = planetBelow();
         if ((!storms && !fog) || ShaderPacks.inUse()) return;
         ClientWeatherState state = ClientWeatherHooks.state();
         if (state == null) return;
@@ -207,8 +302,8 @@ public final class CloudShading {
             double radius = c.radius(partialTick);
             double edge = Math.sqrt(dx * dx + dz * dz) - radius * OUTER;
             if (edge > MAX_RANGE) continue;
-            // full shade over the cell's core and most of its falloff, gone a little past its edge
-            float inner = (float) (radius * (1.0F - Math.max(0.1F, c.falloff() * 0.6F)));
+            // full shade over the cell's core, fading from half its radius to well past its edge
+            float inner = (float) (radius * INNER);
             found.add(new double[]{-priority(edge, radius * OUTER, amount), dx, dz, inner, radius * OUTER, shade.r(), shade.g(), shade.b(), amount});
         }
         found.sort((a, b) -> Double.compare(a[0], b[0]));
@@ -258,6 +353,9 @@ public final class CloudShading {
         storm.safeGetUniform("CamafyInvView").set(INVERSE_VIEW);
         storm.safeGetUniform("CamafyCloudFog").set(CLOUD_FOG[0], CLOUD_FOG[1], CLOUD_FOG[2], CLOUD_FOG[3]);
         storm.safeGetUniform("CamafyFogScale").set(cloudFogScale);
+        storm.safeGetUniform("CamafyCloudFade").set((float) cloudFade, 0.0F, 0.0F, 0.0F);
+        storm.safeGetUniform("CamafyPlanetBelow").set(planetBelow[0], planetBelow[1], planetBelow[2], planetBelow[3]);
+        storm.safeGetUniform("CamafyPlanetBelowAlpha").set(planetBelow[4]);
         for (int i = 0; i < MAX_CELLS; i++) {
             storm.safeGetUniform("CamafyStormCell" + i).set(CELLS[i * 4], CELLS[i * 4 + 1], CELLS[i * 4 + 2], CELLS[i * 4 + 3]);
             storm.safeGetUniform("CamafyStormShade" + i).set(SHADES[i * 4], SHADES[i * 4 + 1], SHADES[i * 4 + 2], SHADES[i * 4 + 3]);

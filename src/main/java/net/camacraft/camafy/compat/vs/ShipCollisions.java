@@ -256,6 +256,7 @@ public final class ShipCollisions {
     static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.START) return;
         MinecraftServer server = event.getServer();
+        if (!net.camacraft.camafy.tick.TickRates.of(server).runsNormally()) return; // frozen (/tick): ships don't move
         int tick = server.getTickCount();
         Source src = choose(server, tick);
         Map<ServerLevel, List<ShipCollision>> next = Map.of();

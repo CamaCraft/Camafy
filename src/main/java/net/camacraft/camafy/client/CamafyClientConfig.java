@@ -31,7 +31,14 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue STORM_CLOUDS;
     private static final ForgeConfigSpec.BooleanValue CLOUDS_IN_WEATHER_FOG;
     private static final ForgeConfigSpec.BooleanValue WEATHER_FOG_WITH_DISTANT_HORIZONS;
+    private static final ForgeConfigSpec.BooleanValue WEATHER_FOG_YIELDS_TO_VANILLA_FOG;
     private static final ForgeConfigSpec.BooleanValue WEATHER_EFFECTS_BEHIND_DISTANT_HORIZONS;
+    private static final ForgeConfigSpec.BooleanValue DISTANT_HORIZONS_LODS_FOLLOW_THE_SEASON;
+    private static final ForgeConfigSpec.BooleanValue DISTANT_HORIZONS_LODS_TAKE_BLOCK_COLORS;
+    private static final ForgeConfigSpec.BooleanValue DISTANT_HORIZONS_LODS_START_AT_VANILLA_FADE;
+    private static final ForgeConfigSpec.BooleanValue DISTANT_HORIZONS_LODS_HIDDEN_IN_FLUIDS;
+    private static final ForgeConfigSpec.BooleanValue CHUNKS_FADE_IN_LOD_UNIFORMS_ON_DH_PROGRAM_ONLY;
+    private static final ForgeConfigSpec.BooleanValue FLUID_IN_CAMERA_ONCE_PER_FRAME;
     private static final ForgeConfigSpec.BooleanValue PARTICLES_DRIFT_WITH_WIND;
     private static final ForgeConfigSpec.DoubleValue PARTICLE_DRIFT_STRENGTH;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> PARTICLE_DRIFT_EXCLUDED;
@@ -116,6 +123,12 @@ public final class CamafyClientConfig {
                         "fade), and vanilla's fog within the render distance gets the same blend, so entering a raining cell no",
                         "longer fogs every LOD out at once.")
                 .define("weatherFogWithDistantHorizons", true);
+        WEATHER_FOG_YIELDS_TO_VANILLA_FOG = b.comment(
+                        "Where vanilla's own fog takes over (the camera in water, lava or powder snow, or blinded or in darkness),",
+                        "the local weather leaves the fog and its colour alone: no weather pulls the fog in or tints it, and Distant",
+                        "Horizons keeps its own fog (fully thick under water, which hides the LODs). Off: weathers fog and tint there",
+                        "too, as before 0.1.64 (a storm over a lake thinned DH's underwater fog and its LODs showed through the water).")
+                .define("weatherFogYieldsToVanillaFog", true);
         WEATHER_EFFECTS_BEHIND_DISTANT_HORIZONS = b.comment(
                         "Weather drawn in the world past the render distance (More Weathers' distant lightning and the glow it",
                         "lights the cloud with) is hidden behind Distant Horizons' LOD terrain that is nearer. DH keeps its LODs'",
@@ -123,6 +136,49 @@ public final class CamafyClientConfig {
                         "buffer round those draws and taken out again after (the same pass Backported Clouds makes round the",
                         "clouds). Not under a shader pack; without DH nothing changes.")
                 .define("weatherEffectsBehindDistantHorizons", true);
+        DISTANT_HORIZONS_LODS_FOLLOW_THE_SEASON = b.comment(
+                        "With Serene Seasons and Distant Horizons both installed, DH's LOD terrain is rebuilt two seconds after the",
+                        "sub-season changes (and once after a join), so its grass and leaves take the season's colours. DH keeps each",
+                        "block's tint and its built meshes until something rebuilds them, so the LODs stayed in the season they were",
+                        "built in. Client only; nothing is sent or needed on the server.")
+                .define("distantHorizonsLodsFollowTheSeason", true);
+        DISTANT_HORIZONS_LODS_TAKE_BLOCK_COLORS = b.comment(
+                        "Distant Horizons 3.3 asks the game's block colours for a tinted block only once per block and biome and",
+                        "then keeps the biome's raw colour, so anything a mod wraps round a block's colour (Quark's Greener Grass,",
+                        "on grass, ferns and leaves) reached the chunks near you and not the LODs: a duller, redder green beyond",
+                        "the render distance in every season. On: every LOD point asks the block colours as the chunks do. Only",
+                        "with DH 3.x; -Dcamafy.dhLodsTakeBlockColors=false leaves DH as it is.")
+                .define("distantHorizonsLodsTakeBlockColors", true);
+        DISTANT_HORIZONS_LODS_START_AT_VANILLA_FADE = b.comment(
+                        "Distant Horizons draws its LODs under the vanilla terrain from its near clip on, about half the render",
+                        "distance (65 blocks at 8 chunks on a 21:9 window), and an LOD is always a whole block, so through the air",
+                        "of a carpet, a slab, a fence or iron bars out there the LOD's full cube showed. On: the LODs start where DH",
+                        "starts fading the vanilla terrain into them ((near clip + 16) x 1.5, 98 blocks there), clipped rather than",
+                        "dithered (with Chunks Fade In: only where it has drawn the vanilla section). Only with DH 3.3;",
+                        "-Dcamafy.dhLodsStartAtVanillaFade=false leaves DH as it is.")
+                .define("distantHorizonsLodsStartAtVanillaFade", true);
+        DISTANT_HORIZONS_LODS_HIDDEN_IN_FLUIDS = b.comment(
+                        "While the camera is in water, lava or powder snow (or blind), Distant Horizons paints every LOD in the fog",
+                        "colour, but the sky behind them is not that colour (in this pack the sky is drawn without the water's fog),",
+                        "so far LOD land showed through the water as pale shapes. On: no LOD is drawn then, as vanilla has no terrain",
+                        "past its fog either. Only with DH 3.3; -Dcamafy.dhLodsHiddenInFluids=false leaves DH as it is.")
+                .define("distantHorizonsLodsHiddenInFluids", true);
+        CHUNKS_FADE_IN_LOD_UNIFORMS_ON_DH_PROGRAM_ONLY = b.comment(
+                        "Chunks Fade In fades every Distant Horizons LOD section in with a uniform it sets for each LOD buffer at a",
+                        "place in DH's own LOD program, but DH draws with another program whenever one replaces DH's (Colorful",
+                        "Lighting's colored LODs, on by default; a shader pack's), and there every LOD buffer raised an OpenGL error",
+                        "that DH then parsed and ignored: thousands a frame, about 3 ms of every frame at a 256-chunk LOD distance.",
+                        "On: Chunks Fade In's uniform is held back while another program draws the LODs (its fade only ever existed",
+                        "in DH's own program). Read live; only while Camafy repairs Chunks Fade In for DH 3.3;",
+                        "-Dcamafy.chunksFadeInLodUniformsOnDhProgramOnly=false leaves it as shipped.")
+                .define("chunksFadeInLodUniformsOnDhProgramOnly", true);
+        FLUID_IN_CAMERA_ONCE_PER_FRAME = b.comment(
+                        "Which fluid the camera is in (water, lava, powder snow) is asked about fifteen times a frame by the fog",
+                        "code of vanilla and of many mods, and each answer reads up to eleven blocks round the camera (through",
+                        "Valkyrien Skies' ship lookups in this pack). On: it is worked out once for each camera state while the",
+                        "world is drawn and kept until the camera moves or a block changes; the answer is exactly the same.",
+                        "-Dcamafy.fluidInCameraOncePerFrame=false leaves it out.")
+                .define("fluidInCameraOncePerFrame", true);
         SMOOTH_KINETIC_SPEED_CHANGES = b.comment(
                         "Create draws its shafts, gears and cogs at an angle that is the time since the client started times their",
                         "speed, so every speed change (a motor scrolled, a real flywheel slowing its network) turned all of them to",
@@ -216,6 +272,8 @@ public final class CamafyClientConfig {
                         "view center for it wins.")
                 .define("viewCenterByKind", true);
         b.pop();
+        net.camacraft.camafy.client.voicechat.VoiceClientConfig.define(b); // [voice] the team voice key (0.1.65)
+        net.camacraft.camafy.client.gui.TabListRule.define(b); // [playerList] vanilla's tab-list rule in single player (0.1.66)
         SPEC = b.build();
     }
 
@@ -343,6 +401,11 @@ public final class CamafyClientConfig {
         return ConfigUtil.getOr(WEATHER_FOG_WITH_DISTANT_HORIZONS, true);
     }
 
+    /** {@code render.weatherFogYieldsToVanillaFog} (default true). @since 0.1.64 */
+    public static boolean weatherFogYieldsToVanillaFog() {
+        return ConfigUtil.getOr(WEATHER_FOG_YIELDS_TO_VANILLA_FOG, true);
+    }
+
     /**
      * Whether weather drawn past the render distance is hidden behind Distant Horizons' nearer LODs
      * ({@code render.weatherEffectsBehindDistantHorizons}).
@@ -351,6 +414,65 @@ public final class CamafyClientConfig {
      */
     public static boolean weatherEffectsBehindDistantHorizons() {
         return ConfigUtil.getOr(WEATHER_EFFECTS_BEHIND_DISTANT_HORIZONS, true);
+    }
+
+    /**
+     * Whether Distant Horizons' LODs are rebuilt after a sub-season change so they take Serene Seasons' colours
+     * ({@code render.distantHorizonsLodsFollowTheSeason}).
+     *
+     * @since 0.1.59
+     */
+    public static boolean distantHorizonsLodsFollowTheSeason() {
+        return ConfigUtil.getOr(DISTANT_HORIZONS_LODS_FOLLOW_THE_SEASON, true);
+    }
+
+    /**
+     * Whether Distant Horizons' LODs take the game's block colours for every point ({@code render.distantHorizonsLodsTakeBlockColors}).
+     *
+     * @since 0.1.63
+     */
+    public static boolean distantHorizonsLodsTakeBlockColors() {
+        return ConfigUtil.getOr(DISTANT_HORIZONS_LODS_TAKE_BLOCK_COLORS, true);
+    }
+
+    /**
+     * Whether Distant Horizons' LODs start at its vanilla fade rather than its near clip
+     * ({@code render.distantHorizonsLodsStartAtVanillaFade}; {@code client.render.DhLodNearClip}).
+     *
+     * @since 0.1.63
+     */
+    public static boolean distantHorizonsLodsStartAtVanillaFade() {
+        return ConfigUtil.getOr(DISTANT_HORIZONS_LODS_START_AT_VANILLA_FADE, true);
+    }
+
+    /**
+     * Whether no Distant Horizons LOD is drawn while the camera is in a fluid or blind
+     * ({@code render.distantHorizonsLodsHiddenInFluids}; {@code client.render.DhLodNearClip}).
+     *
+     * @since 0.1.64
+     */
+    public static boolean distantHorizonsLodsHiddenInFluids() {
+        return ConfigUtil.getOr(DISTANT_HORIZONS_LODS_HIDDEN_IN_FLUIDS, true);
+    }
+
+    /**
+     * Whether Chunks Fade In's per-LOD uniform is held back while a program other than Distant Horizons' own draws the
+     * LODs ({@code render.chunksFadeInLodUniformsOnDhProgramOnly}; {@code compat.chunksfadein.ChunksFadeInDhUniforms}).
+     *
+     * @since 0.1.67
+     */
+    public static boolean chunksFadeInLodUniformsOnDhProgramOnly() {
+        return ConfigUtil.getOr(CHUNKS_FADE_IN_LOD_UNIFORMS_ON_DH_PROGRAM_ONLY, true);
+    }
+
+    /**
+     * Whether the camera's fluid is worked out once per camera state while the world is drawn
+     * ({@code render.fluidInCameraOncePerFrame}; {@code client.camera.FluidInCamera}).
+     *
+     * @since 0.1.64
+     */
+    public static boolean fluidInCameraOncePerFrame() {
+        return ConfigUtil.getOr(FLUID_IN_CAMERA_ONCE_PER_FRAME, true);
     }
 
     /** Whether particles drift with the wind ({@code weather.particlesDriftWithWind}). @since 0.1.42 */

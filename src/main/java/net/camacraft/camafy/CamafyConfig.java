@@ -51,6 +51,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue CARRIED_STEPS_TURN_WITH_THE_DECK;
     private static final ForgeConfigSpec.BooleanValue JUKEBOXES_FOLLOW_SHIPS;
     private static final ForgeConfigSpec.BooleanValue WAKE_UNFROZEN_SHIPS;
+    private static final ForgeConfigSpec.BooleanValue UNFROZEN_SHIPS_START_AT_REST;
     private static final ForgeConfigSpec.BooleanValue SHIPS_DRIFT_IN_CURRENTS;
     private static final ForgeConfigSpec.DoubleValue CURRENT_DRAG;
     private static final ForgeConfigSpec.DoubleValue CURRENT_SPEED;
@@ -66,11 +67,13 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue HAND_DRINKING_FOLLOWS_THIRST;
     private static final ForgeConfigSpec.BooleanValue FLUID_LOGGING;
     private static final ForgeConfigSpec.IntValue WEATHER_CLOUD_SYNC_RANGE;
+    private static final ForgeConfigSpec.BooleanValue WEATHER_SNOW_LINES;
     private static final ForgeConfigSpec.BooleanValue GENESIS_PRECISE_SKY_CLOCK;
     private static final ForgeConfigSpec.BooleanValue GENESIS_TIME_COMMAND_SHOWS_TIME_OF_DAY;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> GENESIS_RUNTIME_WORLD_PLANETS;
     private static final ForgeConfigSpec.BooleanValue GENESIS_LOCAL_TIME_ON_PLANETS;
     private static final ForgeConfigSpec.BooleanValue GENESIS_TRAVEL_KEEPS_MOTION;
+    private static final ForgeConfigSpec.BooleanValue GENESIS_TRAVEL_CARRIES_PHYSGUN_HOLDS;
     private static final ForgeConfigSpec.DoubleValue GENESIS_RUNTIME_PLANET_SPACING;
     private static final ForgeConfigSpec.BooleanValue GENESIS_STAR_HEAT;
     private static final ForgeConfigSpec.BooleanValue FANTASY_WORLD_EVENTS;
@@ -94,6 +97,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> AIRLESS_DIMENSIONS;
     private static final ForgeConfigSpec.BooleanValue SUMMON_MULTIPLES;
     private static final ForgeConfigSpec.IntValue SUMMON_LIMIT;
+    private static final ForgeConfigSpec.BooleanValue TICK_COMMAND;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -266,6 +270,12 @@ public final class CamafyConfig {
                         "woken in the physics engine with the smallest push, taken back the next tick. Valkyrien Skies 2.4.11 left",
                         "such a ship asleep, hanging where it was until something hit it. Off: Valkyrien Skies' own behaviour.")
                 .define("wakeUnfrozenShips", true);
+        UNFROZEN_SHIPS_START_AT_REST = b.comment(
+                        "A ship let go of after being held static for half a second or more (VMod's physgun freeze, /vs commands,",
+                        "any mod that freezes ships) starts at rest. Valkyrien Skies 2.4.11 keeps a static ship's last speed and spin",
+                        "and gives them back the moment it moves again, so a ship frozen while it tumbled went on tumbling as soon as",
+                        "it was let go (in VS Genesis' space, where nothing slows it, for good). Off: Valkyrien Skies' own behaviour.")
+                .define("unfrozenShipsStartAtRest", true);
         SHIPS_DRIFT_IN_CURRENTS = b.comment(
                         "Ships drift with the water they float in: a hull in flowing water (a Streams Reflowing or Dynamic Waters",
                         "river, a vanilla stream: whatever the water's own flow says) is dragged toward the current's velocity.",
@@ -351,6 +361,12 @@ public final class CamafyConfig {
                         "server's view distance plus 64 blocks, as before. 0: as before. (0.1.36-0.1.38: cloudSyncRange, 1024; renamed in",
                         "0.1.39 so existing files take the new reach: the old key is dropped.)")
                 .defineInRange("cloudShadeSyncRange", 2304, 0, 8192);
+        WEATHER_SNOW_LINES = b.comment(
+                        "A weather that forces rain or snow and has a snow line (More Weathers' acid rain, hail, blizzard and ice",
+                        "storm) falls as snow where the season's temperature is below its line and as rain above it: rain in a Serene",
+                        "Seasons winter becomes snow, a blizzard in summer becomes rain, on both sides (the sheet, splashes, sounds,",
+                        "isRainingAt, snow layers). Off: a forced kind falls at every temperature, as before 0.1.64.")
+                .define("forcedPrecipitationFollowsTheSnowLine", true);
         b.pop();
         b.comment("C2ME (Concurrent Chunk Management Engine)").push("c2me");
         C2ME_STORAGE_THREADS_ALWAYS_WAKE = b.comment(
@@ -401,6 +417,14 @@ public final class CamafyConfig {
                         "Genesis carries keeps its motion as the ship's is carried (turned, and scaled as Genesis scales the ship's).",
                         "Off: Genesis' own. Only with Genesis 0.7.")
                 .define("travelKeepsMotion", true);
+        GENESIS_TRAVEL_CARRIES_PHYSGUN_HOLDS = b.comment(
+                        "A ship held by VMod's physgun while VS Genesis 0.7 moves it to space (or down to a planet) kept the hold's",
+                        "target as it was in the old world: the orientation from before Genesis turned the ship, and the distance at",
+                        "the old world's scale. A moment after arriving the physgun whirled the ship round (14 rad/s, nearly two",
+                        "turns, 2026-10-30) to the old orientation, and held it 16 times too far from the now 1/16-size player. On:",
+                        "the hold is carried as the ship is (its orientation turned by Genesis' rotation, its distance scaled by the",
+                        "travel's scale, the player's look taken afresh). Off: VMod's own. Only with Genesis 0.7 and VMod 1.9.")
+                .define("travelCarriesPhysgunHolds", true);
         GENESIS_RUNTIME_PLANET_SPACING = b.comment(
                         "How far beyond the outermost planet a new runtime planet's orbit is (genesis.runtimeWorldPlanets and /planet",
                         "create without a distance), in space blocks. Earth orbits Genesis' sun at 15,000. Before 0.1.50: 6,000.")
@@ -549,8 +573,21 @@ public final class CamafyConfig {
                 .define("summonMultiples", true);
         SUMMON_LIMIT = b.comment("The most entities one /summon may make (the stack times its counts).")
                 .defineInRange("summonLimit", 1000, 1, 100000);
+        TICK_COMMAND = b.comment(
+                        "1.20.3's /tick command (command.TickCommand, tick.TickRates): /tick query, rate <1-10000>, freeze, unfreeze,",
+                        "step [<time>|stop], sprint <time>|stop, with vanilla's messages, permission level 3 and vanilla's rules: a",
+                        "frozen game ticks no entity but players and what they ride, no block entity, no scheduled, random or chunk",
+                        "tick, no raid, weather, daylight or block event; a rate sets the server's tick length and every Camafy",
+                        "client's; a sprint runs ticks as fast as they go. Valkyrien Skies' physics follows (synchronized, three",
+                        "physics ticks a game tick, none while frozen) and Create's trains stand still frozen. Read when commands are",
+                        "registered (a server start, /reload). Off: no /tick (the game runs at 20 a second as before).")
+                .define("tickCommand", true);
         b.pop();
         net.camacraft.camafy.combat.CombatConfig.define(b); // [combat] (0.1.51)
+        net.camacraft.camafy.season.SeasonConfig.define(b); // [seasons] (0.1.59)
+        net.camacraft.camafy.compat.voicechat.VoiceConfig.define(b); // [voice] team voice over Simple Voice Chat (0.1.65)
+        net.camacraft.camafy.chat.ChatConfig.define(b); // [chat] local text chat (0.1.65)
+        net.camacraft.camafy.npc.NpcLooksConfig.define(b); // [npcLooks] shown entities out of the player list (0.1.66)
         SPEC = b.build();
     }
 
@@ -675,6 +712,11 @@ public final class CamafyConfig {
         return ConfigUtil.getOr(GENESIS_TRAVEL_KEEPS_MOTION, true);
     }
 
+    /** {@code genesis.travelCarriesPhysgunHolds} (default true). @since 0.1.64 */
+    public static boolean genesisTravelCarriesPhysgunHolds() {
+        return ConfigUtil.getOr(GENESIS_TRAVEL_CARRIES_PHYSGUN_HOLDS, true);
+    }
+
     /** {@code genesis.runtimePlanetSpacing} (default 24,000). @since 0.1.50 */
     public static double genesisRuntimePlanetSpacing() {
         return ConfigUtil.getOr(GENESIS_RUNTIME_PLANET_SPACING, 24000.0);
@@ -756,6 +798,11 @@ public final class CamafyConfig {
         return ConfigUtil.getOr(WEATHER_CLOUD_SYNC_RANGE, 2304);
     }
 
+    /** {@code weather.forcedPrecipitationFollowsTheSnowLine} (default true). @since 0.1.64 */
+    public static boolean weatherSnowLines() {
+        return ConfigUtil.getOr(WEATHER_SNOW_LINES, true);
+    }
+
     /** {@code liquids.coatings} (default true). @since 0.1.33 */
     public static boolean liquidCoatings() {
         return ConfigUtil.getOr(LIQUID_COATINGS, true);
@@ -811,6 +858,11 @@ public final class CamafyConfig {
     /** {@code valkyrienSkies.wakeUnfrozenShips} (default true). @since 0.1.36 */
     public static boolean wakeUnfrozenShips() {
         return ConfigUtil.getOr(WAKE_UNFROZEN_SHIPS, true);
+    }
+
+    /** {@code valkyrienSkies.unfrozenShipsStartAtRest} (default true). @since 0.1.63 */
+    public static boolean unfrozenShipsStartAtRest() {
+        return ConfigUtil.getOr(UNFROZEN_SHIPS_START_AT_REST, true);
     }
 
     /** {@code valkyrienSkies.shipsDriftInCurrents} (default true). @since 0.1.36 */
@@ -916,6 +968,11 @@ public final class CamafyConfig {
     /** {@code commands.summonLimit} (default 1000): the most entities one {@code /summon} may make. @since 0.1.53 */
     public static int summonLimit() {
         return ConfigUtil.getOr(SUMMON_LIMIT, 1000);
+    }
+
+    /** {@code commands.tickCommand} (default true); {@code -Dcamafy.tickCommand=false} forces it off for a run. @since 0.1.57 */
+    public static boolean tickCommand() {
+        return ConfigUtil.getOr(TICK_COMMAND, true) && !"false".equals(System.getProperty("camafy.tickCommand"));
     }
 
     private static final List<String> DEFAULT_AIRLESS_DIMENSIONS = List.of("ad_astra:moon", "ad_astra:mercury");

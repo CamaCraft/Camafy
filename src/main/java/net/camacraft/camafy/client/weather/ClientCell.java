@@ -35,6 +35,8 @@ final class ClientCell extends CellBase {
         prevRadius = fresh || Math.abs(dr) > 4.0 ? radius : radius - radiusRate;
         falloff = s.falloff();
         strength = s.strength();
+        strengthTarget = s.strengthTarget();
+        strengthRate = s.strengthRate();
         fade = s.fade();
         if (fresh) prevFade = fade;
         ending = s.ending();

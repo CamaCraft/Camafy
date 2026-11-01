@@ -90,6 +90,20 @@ public final class CellImpl extends CellBase implements ServerWeatherCell {
     @Override
     public void setStrength(float strength) {
         this.strength = Mth.clamp(strength, 0, 1);
+        this.strengthRate = 0.0F;
+        markChanged();
+    }
+
+    @Override
+    public void setStrengthTarget(float target, float perTick) {
+        target = Mth.clamp(target, 0, 1);
+        if (perTick <= 0.0F || Math.abs(target - strength) < 1.0E-5F) {
+            setStrength(target);
+            return;
+        }
+        if (strengthRate == perTick && strengthTarget == target) return;
+        this.strengthTarget = target;
+        this.strengthRate = perTick;
         markChanged();
     }
 
@@ -123,6 +137,10 @@ public final class CellImpl extends CellBase implements ServerWeatherCell {
         if (driftLocked) tag.putBoolean("DriftLocked", true);
         tag.putFloat("Falloff", falloff);
         tag.putFloat("Strength", strength);
+        if (strengthRate > 0.0F) {
+            tag.putFloat("StrengthTarget", strengthTarget);
+            tag.putFloat("StrengthRate", strengthRate);
+        }
         tag.putFloat("Fade", fade);
         tag.putBoolean("Ending", ending);
         tag.putInt("Age", age);
@@ -143,6 +161,8 @@ public final class CellImpl extends CellBase implements ServerWeatherCell {
         c.driftLocked = tag.getBoolean("DriftLocked");
         c.falloff = tag.getFloat("Falloff");
         c.strength = tag.getFloat("Strength");
+        c.strengthTarget = tag.getFloat("StrengthTarget");
+        c.strengthRate = tag.getFloat("StrengthRate");
         c.fade = c.prevFade = tag.getFloat("Fade");
         c.ending = tag.getBoolean("Ending");
         c.age = tag.getInt("Age");

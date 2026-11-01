@@ -103,6 +103,8 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
         static final int IMPULSE = 0;
         static final int ANGULAR_IMPULSE = 1;
         static final int DAMP_SPIN = 2;
+        /** All motion out, at the first step the body isn't static (kept queued while it still is). @since 0.1.63 */
+        static final int STOP = 3;
     }
 
     /** One key's continuous forces; immutable once published. */
@@ -254,6 +256,8 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
      */
     private void drain(PhysShip ship, PhysLevel level, double dt, long now) {
         double keepSpin = 1.0;
+        boolean stop = false;
+        java.util.List<OneShot> later = null;
         OneShot shot;
         while ((shot = pending.poll()) != null) {
             pendingCount.decrementAndGet();
@@ -277,8 +281,34 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
                     }
                 }
                 case OneShot.DAMP_SPIN -> keepSpin *= 1.0 - Math.max(0.0, Math.min(1.0, shot.x()));
+                case OneShot.STOP -> {
+                    // VS gives a static ship its old motion back on the step it moves again: wait for that step
+                    if (ship.isStatic()) {
+                        if (later == null) later = new java.util.ArrayList<>(1);
+                        later.add(shot);
+                    } else {
+                        stop = true;
+                        keepSpin = 0.0;
+                        // once more on the next step, for whatever VS hands back after this one
+                        if (shot.x() > 1.0) {
+                            if (later == null) later = new java.util.ArrayList<>(1);
+                            later.add(new OneShot(OneShot.STOP, shot.x() - 1.0, 0.0, 0.0, false, 0.0, 0.0, 0.0, shot.tick()));
+                        }
+                    }
+                }
                 default -> {
                 }
+            }
+        }
+        if (later != null) {
+            for (OneShot again : later) offer(again);
+        }
+        if (stop) {
+            double mass = ship.getMass();
+            org.joml.Vector3dc v = ship.getVelocity();
+            if (mass > 0.0 && Double.isFinite(mass) && v.lengthSquared() > 1.0e-12) {
+                Vector3d force = new Vector3d(v).mul(-mass / dt);
+                if (PhysBodyImpl.finite(force, "stop")) ship.applyWorldForceToBodyPos(force, new Vector3d());
             }
         }
         if (keepSpin < 1.0) {

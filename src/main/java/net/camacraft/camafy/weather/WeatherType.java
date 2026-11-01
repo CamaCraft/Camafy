@@ -58,12 +58,13 @@ public final class WeatherType {
     private final List<CellTicker> tickers;
     private final float skyCover;
     private final @Nullable RainDrink rainDrink;
+    private final float snowLine;
 
     private WeatherType(Builder b) {
         this.id = b.id;
         float dark = Float.isNaN(b.skyDarkening) ? b.rain + b.thunder : b.skyDarkening;
         this.profile = new CellProfile(b.rain, b.thunder, dark, b.precipitation, b.replacesBackground, b.priority,
-                b.minY, b.maxY, 1.0F / Math.max(1, b.fadeIn), 1.0F / Math.max(1, b.fadeOut));
+                b.minY, b.maxY, 1.0F / Math.max(1, b.fadeIn), 1.0F / Math.max(1, b.fadeOut), b.precipitationFloor, b.ambienceFloor);
         this.clearedBySleep = b.clearedBySleep != null ? b.clearedBySleep : (b.rain > 0 || b.thunder > 0);
         this.minRadius = b.minRadius;
         this.maxRadius = b.maxRadius;
@@ -82,6 +83,7 @@ public final class WeatherType {
         this.tickers = List.copyOf(b.tickers);
         this.skyCover = b.skyCover;
         this.rainDrink = b.rainDrink;
+        this.snowLine = b.snowLine;
     }
 
     public static Builder builder(ResourceLocation id) {
@@ -116,6 +118,24 @@ public final class WeatherType {
      */
     public @Nullable RainDrink rainDrink() { return rainDrink; }
 
+    /**
+     * The temperature that decides rain or snow for this type's forced precipitation ({@link Builder#snowLine}), or NaN:
+     * the forced kind falls at every temperature. @since 0.1.64
+     */
+    public float snowLine() { return snowLine; }
+
+    /**
+     * What a cell of this type drops at {@code pos}, resolved ({@link Precipitation#RAIN}, {@link Precipitation#SNOW} or
+     * {@link Precipitation#NONE}): its rule, through its {@link #snowLine} for a forced kind and the season's
+     * precipitation for {@link Precipitation#BIOME}. For a type's own visuals and effects (a blizzard's snow sheet and
+     * freezing only where it snows); what falls at a place whatever the weather is {@link Weathers#precipitationAt}.
+     *
+     * @since 0.1.64
+     */
+    public Precipitation precipitationAt(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+        return profile.precipitation().resolve(level, level.getBiome(pos), pos, snowLine);
+    }
+
     public double sampleRadius(RandomSource random) { return sample(random, minRadius, maxRadius); }
     public int sampleDuration(RandomSource random) { return minDuration >= maxDuration ? minDuration : Mth.nextInt(random, minDuration, maxDuration); }
     public float sampleStrength(RandomSource random) { return (float) sample(random, minStrength, maxStrength); }
@@ -134,6 +154,7 @@ public final class WeatherType {
     public static final class Builder {
         private final ResourceLocation id;
         private float rain, thunder, skyDarkening = Float.NaN;
+        private float precipitationFloor, ambienceFloor;
         private Precipitation precipitation = Precipitation.BIOME;
         private boolean replacesBackground = true;
         private int priority;
@@ -153,6 +174,7 @@ public final class WeatherType {
         private final List<CellTicker> tickers = new ArrayList<>();
         private float skyCover;
         private @Nullable RainDrink rainDrink;
+        private float snowLine = Float.NaN;
 
         private Builder(ResourceLocation id) {
             this.id = Objects.requireNonNull(id, "id");
@@ -181,6 +203,22 @@ public final class WeatherType {
         /** What falls where it rains (default {@link Precipitation#BIOME}, vanilla's rule). */
         public Builder precipitation(Precipitation precipitation) {
             this.precipitation = Objects.requireNonNull(precipitation);
+            return this;
+        }
+
+        /**
+         * An overcast phase: below {@code precipitationFloor} of strength nothing falls and no thunder counts (the
+         * rain and thunder rise from there to their full levels at 1), while the darkening and the cover already give
+         * {@code ambienceFloor} of themselves at the faintest strength. So a cell held at a strength under the floor
+         * is grey, foggy and dry, and the weather begins when its strength climbs past it. Defaults 0 and 0: the
+         * strength scales everything, as before. Wind, sounds and a type's own particles still follow the plain
+         * intensity ({@link WeatherCell#intensityAt}); what falls follows {@link WeatherCell#precipitationIntensityAt}.
+         *
+         * @since 0.1.60
+         */
+        public Builder overcast(float precipitationFloor, float ambienceFloor) {
+            this.precipitationFloor = Mth.clamp(precipitationFloor, 0.0F, 0.95F);
+            this.ambienceFloor = Mth.clamp(ambienceFloor, 0.0F, 1.0F);
             return this;
         }
 
@@ -308,6 +346,22 @@ public final class WeatherType {
          */
         public Builder rainDrink(RainDrink drink) {
             this.rainDrink = Objects.requireNonNull(drink);
+            return this;
+        }
+
+        /**
+         * For a forced {@link Precipitation#RAIN} or {@link Precipitation#SNOW}: what falls is snow where the season's
+         * temperature at the column ({@code season.Seasons.temperature}: Serene Seasons' where it runs, vanilla's
+         * height-adjusted biome temperature elsewhere) is below {@code temperature}, rain at or above it, on both sides
+         * (the sheet, splashes and sounds, {@code isRainingAt}, snow layers). {@link Precipitation#VANILLA_SNOW_LINE}
+         * agrees with vanilla's own rain or snow (a blizzard rains in summer, acid rain snows in a Serene Seasons
+         * winter); a lower line keeps rain liquid below freezing (freezing rain). Unset (NaN): the forced kind at every
+         * temperature, as before 0.1.64. Switch: {@code weather.forcedPrecipitationFollowsTheSnowLine}.
+         *
+         * @since 0.1.64
+         */
+        public Builder snowLine(float temperature) {
+            this.snowLine = temperature;
             return this;
         }
 

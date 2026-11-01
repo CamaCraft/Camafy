@@ -1,0 +1,21 @@
+package net.camacraft.camafy.mixin.client.tick;
+
+import net.camacraft.camafy.client.tick.ClientTickRates;
+import net.minecraft.client.renderer.GameRenderer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+
+/**
+ * 1.20.3's {@code GameRenderer.render}: the HUD draws at partial tick 1 while the game doesn't run normally. (The
+ * camera on a frozen entity is {@link CameraTickRateMixin}.)
+ *
+ * @since 0.1.57
+ */
+@Mixin(GameRenderer.class)
+public abstract class GameRendererTickRateMixin {
+    @ModifyArg(method = "render(FJZ)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;render(Lnet/minecraft/client/gui/GuiGraphics;F)V"), index = 1, require = 0)
+    private float camafy$frozenHudPartialTick(float partialTick) {
+        return ClientTickRates.runsNormally() ? partialTick : 1.0F;
+    }
+}

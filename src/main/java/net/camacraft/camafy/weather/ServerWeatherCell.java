@@ -53,6 +53,16 @@ public interface ServerWeatherCell extends WeatherCell {
 
     void setStrength(float strength);
 
+    /**
+     * Moves the strength to {@code target} by {@code perTick} a tick, on the server and every client alike (one update,
+     * as a radius rate): a stage change that takes seconds costs no more traffic than one that happens at once. A
+     * {@code perTick} of 0 sets it now; {@link #setStrength} cancels a ramp under way. A ramp finishes while
+     * {@code doWeatherCycle} is off, as the fade envelope does.
+     *
+     * @since 0.1.60
+     */
+    void setStrengthTarget(float target, float perTick);
+
     /** Sets the fade envelope directly (1: at full intensity now). */
     void setFade(float fade);
 

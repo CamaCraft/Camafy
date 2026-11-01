@@ -70,6 +70,11 @@ public final class GenesisTravelMotion {
      */
     public static void turnSpins(@Nullable Map<Long, ?> ships, long rootShipId, Quaterniondc rotation) {
         ROOT_VELOCITY.remove();
+        // the travel's ships and rotation, for VMod's physgun holds on them at the travel's end (genesis.travelCarriesPhysgunHolds)
+        if (ships != null && !ships.isEmpty()) {
+            TRAVEL_SHIPS.set(new java.util.ArrayList<>(ships.keySet()));
+            TRAVEL_ROTATION.set(new org.joml.Quaterniond(rotation));
+        }
         if (ships == null || ships.isEmpty() || broken || !enabled()) return;
         try {
             scaleShipOffsets(ships, rootShipId);
@@ -160,8 +165,26 @@ public final class GenesisTravelMotion {
     }
 
     static void travelEnds() {
+        java.util.List<Long> ships = TRAVEL_SHIPS.get();
+        org.joml.Quaterniond rotation = TRAVEL_ROTATION.get();
+        if (ships != null && rotation != null && carriesPhysgunHolds()) {
+            double scale = SCALE.get();
+            net.camacraft.camafy.compat.vs.impl.VmodHolds.carry(ships, rotation, Double.isNaN(scale) ? 1.0 : scale);
+        }
+        TRAVEL_SHIPS.remove();
+        TRAVEL_ROTATION.remove();
         MOTIONS.get().clear();
         ROOT_VELOCITY.remove();
         SCALE.remove();
+    }
+
+    /** The ships and rotation of the travel under way (Genesis' collected ships), for VMod's holds at its end. */
+    private static final ThreadLocal<java.util.List<Long>> TRAVEL_SHIPS = new ThreadLocal<>();
+    private static final ThreadLocal<org.joml.Quaterniond> TRAVEL_ROTATION = new ThreadLocal<>();
+
+    /** {@code -Dcamafy.genesisTravelCarriesPhysgunHolds=false} forces it off for a run (read live, the harness's A/B). */
+    static boolean carriesPhysgunHolds() {
+        return !"false".equalsIgnoreCase(System.getProperty("camafy.genesisTravelCarriesPhysgunHolds"))
+                && CamafyConfig.genesisTravelCarriesPhysgunHolds();
     }
 }

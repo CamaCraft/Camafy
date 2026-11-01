@@ -47,7 +47,7 @@ public final class ServerWeatherEvents {
             WeatherHooks.slot(level).clearContext();
         } else {
             WeatherHooks.slot(level).clearContext();
-            LevelWeather.of(level).tick();
+            if (net.camacraft.camafy.tick.TickRates.of(level).runsNormally()) LevelWeather.of(level).tick(); // frozen (/tick): the weather stands still
         }
     }
 

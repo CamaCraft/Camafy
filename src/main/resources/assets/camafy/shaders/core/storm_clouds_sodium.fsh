@@ -43,6 +43,10 @@ uniform vec4 CamafyStormShade14;
 uniform vec4 CamafyStormCell15;
 uniform vec4 CamafyStormShade15;
 uniform vec4 CamafyCloudFog;
+// Backported Clouds' planet below (its PlanetBelow.current()): the planet's fade-in.
+uniform float CamafyPlanetBelowAlpha;
+// x: the fade the cloud renderer draws with (Backported Clouds' CloudFade.style()): 1 its fade toward the horizon, 0 Embeddium's own fog.
+uniform vec4 CamafyCloudFade;
 
 in vec4 vertexColor;
 in float vertexDistance;
@@ -78,6 +82,14 @@ float camafy_weather_fog(vec3 rel, vec4 fog) {
     return fog.z * mix(across, through, clamp(fog.w, 0.0, 1.0));
 }
 
+
+// Backported Clouds' clouds on VS Genesis' planet below (1.0.7; Camafy 0.1.62 carries it in its copies): the cloud's
+// opacity goes with the planet's own fade-in (alpha) from 32 blocks off on, all of it from 96, as the far world fades
+// into the planet (Space Events); the planet's painted clouds take their place.
+float planet_below_fade(float distance, float alpha) {
+    return 1.0 - clamp(alpha, 0.0, 1.0) * smoothstep(32.0, 96.0, distance);
+}
+
 vec4 camafy_storms(vec4 c, vec2 p) {
     c = camafy_storm(c, p, CamafyStormCell0, CamafyStormShade0);
     c = camafy_storm(c, p, CamafyStormCell1, CamafyStormShade1);
@@ -111,10 +123,25 @@ void main() {
     vec4 storms = camafy_storms(vec4(color.rgb, 0.0), camafyRel.xz);
     color.rgb = mix(storms.rgb, FogColor.rgb, weatherFog);
     color.a = mix(color.a, 1.0, storms.a) * (1.0 - weatherFog);
+    // the clouds fade into VS Genesis' planet below (Backported Clouds 1.0.7)
+    float planetClip = planet_below_fade(length(camafyRel), CamafyPlanetBelowAlpha);
+
+    if (CamafyCloudFade.x > 0.5) {
+        // Backported Clouds' fade toward the horizon (1.21.6+'s clouds): the opacity falls in a straight line with the
+        // distance from the camera, gone at FogEnd (its cloud fog distance), no tint. A storm's clouds stay solid at
+        // any distance (a storm shows from as far as its clouds are drawn), thinning only over the last quarter of the
+        // range, and take the haze of the air between (toward the fog colour, by the distance): a far storm front is
+        // dark grey, never black.
+        float fade = 1.0 - clamp(length(camafyRel) / max(FogEnd, 1.0), 0.0, 1.0);
+        float solid = min(1.0, fade * 4.0) * (1.0 - weatherFog);
+        vec3 hazed = mix(color.rgb, FogColor.rgb, (1.0 - fade) * 0.6);
+        fragColor = vec4(mix(color.rgb, hazed, storms.a), mix(color.a * fade, solid, storms.a) * planetClip);
+        return;
+    }
 
     // Embeddium sets the clouds' own fog from the cloud distance, not from the terrain fog the weather pulled in
     float width = FogEnd - FogStart;
     float newWidth = width * 4.0;
     float fade = linear_fog_fade(vertexDistance, FogStart, FogStart + newWidth) * FogColor.a;
-    fragColor = vec4(mix(FogColor.rgb, color.rgb, 0.7), clamp(color.a * fade, 0.0, 1.0));
+    fragColor = vec4(mix(FogColor.rgb, color.rgb, 0.7), clamp(color.a * fade, 0.0, 1.0) * planetClip);
 }

@@ -54,12 +54,17 @@ public final class CamafyClient {
         net.camacraft.camafy.client.render.ShipFireRender.bootstrap(forgeBus);
         net.camacraft.camafy.client.vs.instancing.InstancedShips.bootstrap(forgeBus);
         net.camacraft.camafy.client.vs.ShipJukeboxClient.bootstrap(forgeBus);
+        net.camacraft.camafy.client.season.ClientSeasons.init(); // camafy:seasons (0.1.59)
+        net.camacraft.camafy.client.season.dh.DistantHorizonsSeasonColors.init(forgeBus); // DH's LODs in the season's colours (0.1.59)
+        net.camacraft.camafy.client.season.dh.DhLodBlockColors.init(forgeBus); // DH's LODs take the game's block colours (0.1.63)
         net.camacraft.camafy.client.vs.ShipBiomes.bootstrap(forgeBus);
         net.camacraft.camafy.client.genesis.PlanetTextures.init(forgeBus);
         net.camacraft.camafy.client.genesis.RuntimePlanetsClient.init();
         LiquidDrinkingClient.bootstrap(forgeBus);
         net.camacraft.camafy.client.liquid.FluidLogClient.init();
         net.camacraft.camafy.client.liquid.CoatDrips.init(forgeBus);
+        net.camacraft.camafy.client.voicechat.TeamVoiceClient.init(forgeBus, modBus); // the team voice key and its HUD mark (0.1.65; nothing without SVC)
+        net.camacraft.camafy.client.chat.ChatChannelKey.init(forgeBus, modBus); // local chat's channel key, sends /ch cycle (0.1.65)
         forgeBus.addListener((TickEvent.RenderTickEvent event) -> {
             if (event.phase == TickEvent.Phase.START) GuiEntityRender.resetFrame();
         });

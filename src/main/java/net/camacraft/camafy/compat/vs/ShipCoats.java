@@ -40,6 +40,7 @@ public final class ShipCoats {
 
     static void onLevelTick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)) return;
+        if (!net.camacraft.camafy.tick.TickRates.of(level).runsNormally()) return; // frozen (/tick): coats keep
         if ((level.getGameTime() + 7) % EVERY != 0) return;
         LongOpenHashSet seen = new LongOpenHashSet();
         Ships.forEachLoaded(level, ref -> {

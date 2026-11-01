@@ -73,7 +73,8 @@ public final class StarHeat {
 
     public static void init(IEventBus forge) {
         forge.addListener((TickEvent.LevelTickEvent e) -> {
-            if (e.phase == TickEvent.Phase.END && e.level instanceof ServerLevel level && level.getGameTime() % PERIOD == 0) tick(level);
+            if (e.phase == TickEvent.Phase.END && e.level instanceof ServerLevel level && level.getGameTime() % PERIOD == 0
+                    && net.camacraft.camafy.tick.TickRates.of(level).runsNormally()) tick(level); // not while frozen (/tick)
         });
     }
 

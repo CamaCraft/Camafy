@@ -97,6 +97,64 @@ public interface WeatherCell {
         return strength() * fade();
     }
 
+    /**
+     * The strength the cell is moving toward, and how much it moves a tick (0: it stands at its strength). Both sides
+     * move it, so a stage's ramp costs one update.
+     *
+     * @since 0.1.60
+     */
+    default float strengthTarget() {
+        return strength();
+    }
+
+    /** @since 0.1.60 */
+    default float strengthRate() {
+        return 0.0F;
+    }
+
+    /**
+     * The intensity of what falls at the centre, 0 to 1: the plain intensity with the strength taken through the
+     * profile's precipitation floor ({@link CellProfile#precipitationScale}). Nothing below the floor: an overcast cell.
+     *
+     * @since 0.1.60
+     */
+    default float peakPrecipitationIntensity() {
+        return profile().precipitationScale(strength()) * fade();
+    }
+
+    /**
+     * The intensity of what falls at a point (see {@link #peakPrecipitationIntensity}): what the rain level, the
+     * precipitation drawn and the effects of the precipitation itself read. Equal to {@link #intensityAt} for a type
+     * with no floor.
+     *
+     * @since 0.1.60
+     */
+    default float precipitationIntensityAt(double x, double y, double z, float partialTick) {
+        float s = strength();
+        if (s <= 0.0F) return 0.0F;
+        float i = intensityAt(x, y, z, partialTick);
+        return i <= 0.0F ? 0.0F : i * (profile().precipitationScale(s) / s);
+    }
+
+    /** @since 0.1.60 */
+    default float precipitationIntensityAt(double x, double y, double z) {
+        return precipitationIntensityAt(x, y, z, 1.0F);
+    }
+
+    /**
+     * The intensity of the cell's ambience at a point (its darkening, its cover), 0 to 1: the plain intensity with the
+     * strength taken through the profile's ambience floor ({@link CellProfile#ambienceScale}), so an overcast cell is
+     * already grey. Equal to {@link #intensityAt} for a type with no floor.
+     *
+     * @since 0.1.60
+     */
+    default float ambienceIntensityAt(double x, double y, double z, float partialTick) {
+        float s = strength();
+        if (s <= 0.0F) return 0.0F;
+        float i = intensityAt(x, y, z, partialTick);
+        return i <= 0.0F ? 0.0F : i * (profile().ambienceScale(s) / s);
+    }
+
     /** Intensity at a point, 0 to 1: fade × strength × edge falloff, 0 outside the cell. */
     default float intensityAt(double x, double y, double z) {
         return intensityAt(x, y, z, 1.0F);

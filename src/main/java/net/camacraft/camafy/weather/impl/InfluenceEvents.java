@@ -24,6 +24,7 @@ public final class InfluenceEvents {
 
     private static void onLevelTick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)) return;
+        if (!net.camacraft.camafy.tick.TickRates.of(level).runsNormally()) return; // frozen (/tick)
         LevelInfluences.of(level).tick(level);
     }
 

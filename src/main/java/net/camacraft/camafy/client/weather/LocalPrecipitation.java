@@ -20,7 +20,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -58,9 +57,16 @@ final class LocalPrecipitation {
     static float level(ClientWeatherState state, double x, double y, double z, float partialTick, float background) {
         float v = background;
         for (WeatherCell cell : state.candidates(x, z)) {
-            float i = cell.intensityAt(x, y, z, partialTick);
-            if (i <= 0.0F) continue;
+            float i = cell.precipitationIntensityAt(x, y, z, partialTick);
             CellProfile p = cell.profile();
+            if (i <= 0.0F) {
+                // a replacing cell at its overcast takes the background's rain away where it stands
+                if (p.replacesBackground()) {
+                    float a = cell.ambienceIntensityAt(x, y, z, partialTick);
+                    if (a > 0.0F) v = v + (0.0F - v) * a;
+                }
+                continue;
+            }
             boolean hides = cell instanceof ClientCell cc && cc.hidesVanilla;
             float target = hides ? 0.0F : p.rain();
             v = hides || p.replacesBackground() ? v + (target - v) * i : Math.max(v, target * i);
@@ -72,10 +78,9 @@ final class LocalPrecipitation {
     static Precipitation kind(ClientWeatherState state, ClientLevel level, BlockPos pos, float partialTick) {
         double x = pos.getX() + 0.5, z = pos.getZ() + 0.5;
         WeatherCell[] cells = state.candidates(x, z);
-        Precipitation kind = cells.length == 0 ? Precipitation.BIOME : WeatherMath.kind(cells, x, pos.getY(), z, partialTick);
-        if (kind != Precipitation.BIOME) return kind;
-        Biome biome = level.getBiome(pos).value();
-        return biome.hasPrecipitation() ? kind.resolve(biome, pos) : Precipitation.NONE;
+        // the cell's rule through its type's snow line (0.1.64), else the season's (Serene Seasons: a temperate biome
+        // snowing in winter, a tropical one dry or wet at its peaks): the same answer as the server's
+        return WeatherMath.resolvedKind(level, cells, pos, x, pos.getY(), z, partialTick);
     }
 
     void render(ClientWeatherState state, LightTexture light, float partialTick, double camX, double camY, double camZ, int ticks) {
@@ -100,7 +105,7 @@ final class LocalPrecipitation {
         float peak = background;
         for (ClientCell c : state.cells) {
             if (c.hidesVanilla || -c.insideBy(cam.getX(), cam.getZ()) > REACH) continue;
-            peak = Math.max(peak, c.profile().rain() * c.peakIntensity());
+            peak = Math.max(peak, c.profile().rain() * c.peakPrecipitationIntensity());
         }
         float f = peak / (Minecraft.useFancyGraphics() ? 1.0F : 2.0F);
         if (f <= 0.0F) return;

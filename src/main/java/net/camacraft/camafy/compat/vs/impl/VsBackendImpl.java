@@ -542,6 +542,15 @@ public final class VsBackendImpl implements VsBackend {
     }
 
     @Override
+    public boolean queueStop(ServerLevel level, long shipId) {
+        if (!ScaledShipPhysics.VS_BUILD_MATCHES) return false; // measured on VS 2.4.11 only
+        LoadedServerShip ship = VsTyped.loadedServer(level, shipId);
+        CamafyForceQueue queue = ship == null ? null : ForceAttachments.of(ship);
+        return queue != null && queue.offer(new CamafyForceQueue.OneShot(CamafyForceQueue.OneShot.STOP,
+                2.0, 0.0, 0.0, false, 0.0, 0.0, 0.0, CamafyForceQueue.gameTick()));
+    }
+
+    @Override
     public boolean queueSpinDamping(ServerLevel level, long shipId, double fraction) {
         LoadedServerShip ship = VsTyped.loadedServer(level, shipId);
         CamafyForceQueue queue = ship == null ? null : ForceAttachments.of(ship);

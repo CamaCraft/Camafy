@@ -190,6 +190,25 @@ public final class ShipShadows {
         if (ShipEntities.drawnWithShipTransform(entity, partialTick)) return null;
         ShipRef ship = ShipEntities.standingOn(entity, COYOTE_TICKS);
         if (ship == null) ship = ShipEntities.shipUnderfoot(entity);
+        if (ship == null || !ship.isLoaded()) {
+            // a body a gravity mod holds to a wall or a ceiling stands on the ship along its own down, not the world's
+            // (the plated deck face of a ship upside down, 2026-10-27): the ship whose blocks lie just past its feet that way
+            net.minecraft.world.phys.Vec3 pull = net.camacraft.camafy.compat.gravity.Gravity.pullDirection(entity);
+            if (pull != null && pull.y > -0.999) {
+                double x = net.minecraft.util.Mth.lerp(partialTick, entity.xOld, entity.getX());
+                double y = net.minecraft.util.Mth.lerp(partialTick, entity.yOld, entity.getY());
+                double z = net.minecraft.util.Mth.lerp(partialTick, entity.zOld, entity.getZ());
+                double reach = Math.max(0.5, entity.getBbWidth() * 0.5);
+                net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(x - reach, y - reach, z - reach, x + reach, y + reach, z + reach)
+                        .expandTowards(pull.x, pull.y, pull.z);
+                for (ShipRef near : Ships.intersecting(entity.level(), box)) {
+                    if (near.isLoaded()) {
+                        ship = near;
+                        break;
+                    }
+                }
+            }
+        }
         if ((ship == null || !ship.isLoaded()) && CamafyClientConfig.entityShadowsAcrossShips()) {
             // not on one, but a ship under the shadow all the same (beside one-block ships, over a ship's edge): the
             // blob then falls on the ground and on every ship there (BlobShadow.renderAcross)

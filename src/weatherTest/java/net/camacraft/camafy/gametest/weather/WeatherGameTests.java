@@ -229,6 +229,21 @@ public class WeatherGameTests {
             spawn(h, DevWeathers.TEST_SNOW, cx, cz);
             check(h, !level.isRainingAt(open) && Weathers.isSnowingAt(level, open), "SNOW cell over plains: snowing");
             check(h, Weathers.at(level, open).precipitation() == Precipitation.SNOW, "precipitation reported as snow");
+            weather(h).clearNow();
+
+            // Snow lines (0.1.64): a forced kind with vanilla's line follows the temperature, as vanilla's rain or snow does
+            spawn(h, DevWeathers.TEST_LINE_SNOW, cx, cz);
+            check(h, level.isRainingAt(open) && !Weathers.isSnowingAt(level, open), "forced snow with a snow line over plains: rain");
+            check(h, Weathers.precipitationAt(level, open) == Precipitation.RAIN, "precipitationAt says rain");
+            weather(h).clearNow();
+            spawn(h, DevWeathers.TEST_LINE_RAIN, cx, cz);
+            check(h, level.isRainingAt(open), "forced rain with a snow line over plains: rain");
+            command(level, open, "fillbiome " + box + " minecraft:snowy_plains");
+            check(h, !level.isRainingAt(open) && Weathers.isSnowingAt(level, open), "forced rain with a snow line in a snowy biome: snow");
+            command(level, open, "fillbiome " + box + " minecraft:desert");
+            check(h, level.isRainingAt(open), "forced rain with a snow line still falls in a desert (too warm to snow)");
+            command(level, open, "fillbiome " + box + " minecraft:plains");
+            weather(h).clearNow();
         });
     }
 
@@ -431,11 +446,11 @@ public class WeatherGameTests {
         run(helper, h -> {
             CompoundTag data = new CompoundTag();
             data.putInt("seedOffset", 42);
-            // (a growing cell: its radius rate, 0.1.16, travels too)
+            // (a growing cell: its radius rate, 0.1.16, travels too; a ramping one: its strength target and rate, 0.1.60)
             CellState a = new CellState(7L, 3, DevWeathers.STORM.id(), DevWeathers.STORM.profile(), 120.5, -33.25, 0.05, -0.02,
-                    150.0, 0.125, 0.3F, 0.9F, 0.4F, false, 1234, 987654321L, data);
+                    150.0, 0.125, 0.3F, 0.9F, 0.6F, 0.002F, 0.4F, false, 1234, 987654321L, data);
             CellState b = new CellState(9L, 0, ResourceLocation.fromNamespaceAndPath("othermod", "unknown"), DevWeathers.TEST_DRY.profile(), -5, 6, 0, 0,
-                    8.0, 0.0, 0.5F, 1.0F, 1.0F, true, 5, -1L, null);
+                    8.0, 0.0, 0.5F, 1.0F, 1.0F, 0.0F, 1.0F, true, 5, -1L, null);
             CellSyncPacket out = new CellSyncPacket(ResourceLocation.fromNamespaceAndPath("minecraft", "overworld"), true, false, List.of(a, b), new long[]{1, 2, 99});
             FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
             out.encode(buf);

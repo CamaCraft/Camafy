@@ -36,6 +36,12 @@ public abstract class ServerEntityNpcMixin {
         if (NpcLooks.broadcast(entity, packet, broadcast)) ci.cancel();
     }
 
+    /** After the pairing bundle: the list entry is taken out of the client's list once it has the player (0.1.66). */
+    @Inject(method = "addPairing", at = @At("TAIL"))
+    private void camafy$npcPaired(ServerPlayer player, CallbackInfo ci) {
+        NpcLooks.paired(entity, player);
+    }
+
     @Inject(method = "removePairing", at = @At("TAIL"))
     private void camafy$npcUnpaired(ServerPlayer player, CallbackInfo ci) {
         NpcLooks.unpaired(entity, player);
