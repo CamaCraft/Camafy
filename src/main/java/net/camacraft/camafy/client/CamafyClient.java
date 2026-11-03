@@ -65,6 +65,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.liquid.CoatDrips.init(forgeBus);
         net.camacraft.camafy.client.voicechat.TeamVoiceClient.init(forgeBus, modBus); // the team voice key and its HUD mark (0.1.65; nothing without SVC)
         net.camacraft.camafy.client.chat.ChatChannelKey.init(forgeBus, modBus); // local chat's channel key, sends /ch cycle (0.1.65)
+        net.camacraft.camafy.client.skin.SkinLookupRetries.init(forgeBus); // a skin lookup that failed is asked for again (0.1.68)
         forgeBus.addListener((TickEvent.RenderTickEvent event) -> {
             if (event.phase == TickEvent.Phase.START) GuiEntityRender.resetFrame();
         });

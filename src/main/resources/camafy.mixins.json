@@ -151,7 +151,9 @@
     "client.voicechat.MicThreadTeamVoiceMixin",
     "client.npc.AbstractClientPlayerInfoAccessor",
     "client.npc.ClientPacketListenerNpcEntryMixin",
-    "client.npc.ForgeGuiTabListMixin"
+    "client.npc.ForgeGuiTabListMixin",
+    "client.skin.PlayerInfoTexturesAccessor",
+    "client.skin.MinecraftProfilePropertiesAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -39,6 +39,7 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue DISTANT_HORIZONS_LODS_HIDDEN_IN_FLUIDS;
     private static final ForgeConfigSpec.BooleanValue CHUNKS_FADE_IN_LOD_UNIFORMS_ON_DH_PROGRAM_ONLY;
     private static final ForgeConfigSpec.BooleanValue FLUID_IN_CAMERA_ONCE_PER_FRAME;
+    private static final ForgeConfigSpec.BooleanValue RETRY_SKIN_LOOKUPS;
     private static final ForgeConfigSpec.BooleanValue PARTICLES_DRIFT_WITH_WIND;
     private static final ForgeConfigSpec.DoubleValue PARTICLE_DRIFT_STRENGTH;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> PARTICLE_DRIFT_EXCLUDED;
@@ -179,6 +180,14 @@ public final class CamafyClientConfig {
                         "world is drawn and kept until the camera moves or a block changes; the answer is exactly the same.",
                         "-Dcamafy.fluidInCameraOncePerFrame=false leaves it out.")
                 .define("fluidInCameraOncePerFrame", true);
+        RETRY_SKIN_LOOKUPS = b.comment(
+                        "Vanilla asks Mojang for a player's skin once; when that one lookup fails (the session server not answering",
+                        "within 15 s at world load, as happened to the owner on 2026-10-31) the player wears the default skin for the",
+                        "whole session. On: a skin whose lookup brought nothing is asked for again 20 s later, then 60 s, then 180 s",
+                        "later (three tries; Mojang allows one lookup of a profile a minute), for this client's own skin and other",
+                        "players' alike. A profile Mojang does not know gets the same three tries and then stays as it is.",
+                        "Read live; -Dcamafy.retrySkinLookups=false overrides it.")
+                .define("retrySkinLookups", true);
         SMOOTH_KINETIC_SPEED_CHANGES = b.comment(
                         "Create draws its shafts, gears and cogs at an angle that is the time since the client started times their",
                         "speed, so every speed change (a motor scrolled, a real flywheel slowing its network) turned all of them to",
@@ -473,6 +482,18 @@ public final class CamafyClientConfig {
      */
     public static boolean fluidInCameraOncePerFrame() {
         return ConfigUtil.getOr(FLUID_IN_CAMERA_ONCE_PER_FRAME, true);
+    }
+
+    /**
+     * Whether a skin lookup that brought nothing is asked for again ({@code render.retrySkinLookups};
+     * {@code -Dcamafy.retrySkinLookups} overrides it, read live; {@code client.skin.SkinLookupRetries}).
+     *
+     * @since 0.1.68
+     */
+    public static boolean retrySkinLookups() {
+        String forced = System.getProperty("camafy.retrySkinLookups");
+        if (forced != null) return Boolean.parseBoolean(forced);
+        return ConfigUtil.getOr(RETRY_SKIN_LOOKUPS, true);
     }
 
     /** Whether particles drift with the wind ({@code weather.particlesDriftWithWind}). @since 0.1.42 */
