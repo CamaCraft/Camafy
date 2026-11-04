@@ -84,9 +84,10 @@ public final class ClientSeasons {
         return ticks == null ? -1 : (int) Math.min(11L, Math.floorMod((long) ticks, (long) cycle) * 12L / cycle);
     }
 
+    /** Serene Seasons' client counters by dimension ({@code SeasonHandlerClient.clientSeasonCycleTicks}, live), or null without the mod. */
     @Nullable
     @SuppressWarnings("unchecked")
-    private static Map<Object, Integer> sereneCounters() {
+    public static Map<Object, Integer> sereneCounters() {
         if (!sereneLooked) {
             sereneLooked = true;
             if (SereneSeasons.available()) {

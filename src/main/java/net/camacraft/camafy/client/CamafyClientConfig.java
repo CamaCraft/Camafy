@@ -35,6 +35,7 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue WEATHER_EFFECTS_BEHIND_DISTANT_HORIZONS;
     private static final ForgeConfigSpec.BooleanValue DISTANT_HORIZONS_LODS_FOLLOW_THE_SEASON;
     private static final ForgeConfigSpec.BooleanValue DISTANT_HORIZONS_LODS_TAKE_BLOCK_COLORS;
+    private static final ForgeConfigSpec.BooleanValue SERENE_SEASONS_COLOR_CACHE;
     private static final ForgeConfigSpec.BooleanValue DISTANT_HORIZONS_LODS_START_AT_VANILLA_FADE;
     private static final ForgeConfigSpec.BooleanValue DISTANT_HORIZONS_LODS_HIDDEN_IN_FLUIDS;
     private static final ForgeConfigSpec.BooleanValue CHUNKS_FADE_IN_LOD_UNIFORMS_ON_DH_PROGRAM_ONLY;
@@ -150,6 +151,15 @@ public final class CamafyClientConfig {
                         "the render distance in every season. On: every LOD point asks the block colours as the chunks do. Only",
                         "with DH 3.x; -Dcamafy.dhLodsTakeBlockColors=false leaves DH as it is.")
                 .define("distantHorizonsLodsTakeBlockColors", true);
+        SERENE_SEASONS_COLOR_CACHE = b.comment(
+                        "Serene Seasons works a grass or leaf colour out afresh for every call (the biome's registry entry looked up,",
+                        "its tags checked, the season's overlay and saturation applied), and the game's biome blend asks for it 25",
+                        "times per block, Xaero's World Map for every map pixel it writes, the chunk builders for every tinted face:",
+                        "7% of the owner's render thread in one profile (2026-11-03), half of it tag checks. On: the answer is cached",
+                        "per biome, original colour and season (cleared the moment the season changes, when the world changes, and",
+                        "once a minute), and Serene Seasons is asked only for colours not seen yet. Only with Serene Seasons 9.x;",
+                        "-Dcamafy.sereneSeasonsColorCache=false leaves it as it is.")
+                .define("sereneSeasonsColorCache", true);
         DISTANT_HORIZONS_LODS_START_AT_VANILLA_FADE = b.comment(
                         "Distant Horizons draws its LODs under the vanilla terrain from its near clip on, about half the render",
                         "distance (65 blocks at 8 chunks on a 21:9 window), and an LOD is always a whole block, so through the air",
@@ -442,6 +452,16 @@ public final class CamafyClientConfig {
      */
     public static boolean distantHorizonsLodsTakeBlockColors() {
         return ConfigUtil.getOr(DISTANT_HORIZONS_LODS_TAKE_BLOCK_COLORS, true);
+    }
+
+    /**
+     * Whether Serene Seasons' grass and foliage colours are cached per biome, colour and season
+     * ({@code render.sereneSeasonsColorCache}; {@code client.sereneseasons.SeasonColorCache}).
+     *
+     * @since 0.1.72
+     */
+    public static boolean sereneSeasonsColorCache() {
+        return ConfigUtil.getOr(SERENE_SEASONS_COLOR_CACHE, true);
     }
 
     /**

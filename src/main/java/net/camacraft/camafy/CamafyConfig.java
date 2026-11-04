@@ -70,6 +70,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.IntValue WEATHER_CLOUD_SYNC_RANGE;
     private static final ForgeConfigSpec.BooleanValue WEATHER_SNOW_LINES;
     private static final ForgeConfigSpec.BooleanValue GENESIS_PRECISE_SKY_CLOCK;
+    private static final ForgeConfigSpec.BooleanValue GENESIS_NEAREST_STAR_CACHE;
     private static final ForgeConfigSpec.BooleanValue GENESIS_TIME_COMMAND_SHOWS_TIME_OF_DAY;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> GENESIS_RUNTIME_WORLD_PLANETS;
     private static final ForgeConfigSpec.BooleanValue GENESIS_LOCAL_TIME_ON_PLANETS;
@@ -397,6 +398,15 @@ public final class CamafyConfig {
                         "stood still for seconds and then jumped. On: the same turn worked out exactly. Off: Genesis' own.",
                         "Only with Genesis 0.7.")
                 .define("preciseSkyClock", true);
+        GENESIS_NEAREST_STAR_CACHE = b.comment(
+                        "VS Genesis 0.7 works every getTimeOfDay out from the nearest star, searched through the whole celestial",
+                        "registry on each call (a position, a pair and a boxed distance per body, a stream and an Optional): the sky,",
+                        "the lightmap, the fog and the renderers ask dozens of times a frame, about 5% of everything the game",
+                        "allocated in the owner's recording of 2026-11-04. On: the star found is kept per planet and tick and the",
+                        "search runs once a tick; a new tick, another world or a body added to the registry searches again, so",
+                        "nothing is approximated. Off: Genesis' own. Only with Genesis 0.7; -Dcamafy.genesisNearestStarCache=false",
+                        "leaves the mixin out for a run.")
+                .define("cacheNearestStar", true);
         GENESIS_TIME_COMMAND_SHOWS_TIME_OF_DAY = b.comment(
                         "VS Genesis 0.7 makes /time add, /time set and /time query daytime answer its whole clock, cut to the",
                         "largest int: past it every /time add said \"Set the time to 2147483647\". On: they answer the time",
@@ -656,6 +666,11 @@ public final class CamafyConfig {
     /** {@code genesis.preciseSkyClock} (default true). @since 0.1.36 */
     public static boolean genesisPreciseSkyClock() {
         return ConfigUtil.getOr(GENESIS_PRECISE_SKY_CLOCK, true);
+    }
+
+    /** {@code genesis.cacheNearestStar} (default true): Genesis' nearest star kept per planet and tick ({@code compat.genesis.NearestStarCache}). @since 0.1.73 */
+    public static boolean genesisNearestStarCache() {
+        return ConfigUtil.getOr(GENESIS_NEAREST_STAR_CACHE, true);
     }
 
     /** {@code create.flywheelsStoreEnergy} (default true). @since 0.1.36 */
