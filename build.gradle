@@ -381,6 +381,28 @@ if (project.hasProperty('create')) {
     }
 }
 // ---- end CREATE ------------------------------------------------------------------------------------------
+// ---- JEI (client.compat.jei: item bans hidden from JEI's item list, 0.1.70) -------------------------------------------
+// JEI 15.56.0.205 (the pack's build) is compiled against, never bundled, never a runtime dependency: only client/compat/jei
+// names its classes (checkIsolation), the @JeiPlugin there is found and made by JEI alone, and client.bans.BansClient calls
+// into the package only with JEI loaded (ModPresence). -PjeiCompat=false builds without it (the package is left out of
+// the sources). To remove the module: this block and that package.
+def jeiCompat = !'false'.equals(project.findProperty('jeiCompat'))
+if (jeiCompat) {
+    repositories {
+        maven {
+            name = 'BlameJared (JEI)'
+            url = 'https://maven.blamejared.com'
+            content { includeGroup 'mezz.jei' }
+        }
+    }
+    dependencies {
+        compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}") { transitive = false }
+        compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}") { transitive = false }
+    }
+} else {
+    sourceSets.main.java.exclude 'net/camacraft/camafy/client/compat/jei/**'
+}
+// ---- end JEI ---------------------------------------------------------------------------------------------
 
 tasks.named('processResources', ProcessResources).configure {
     var replaceProperties = [
@@ -460,6 +482,9 @@ tasks.register('checkIsolation') {
             }
             if (rel.startsWith('compat/create/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
                 problems << "${rel}: compat/create/ must stay dist-neutral (client code belongs in client/create)"
+            }
+            if (!rel.startsWith('client/compat/jei/') && text =~ /mezz\.jei/) {
+                problems << "${rel}: references JEI outside client/compat/jei"
             }
             if (!rel.startsWith('compat/thirst/impl/') && !rel.startsWith('mixin/thirst/') && text =~ /dev\.ghen\.thirst/) {
                 problems << "${rel}: references Thirst Was Taken (dev.ghen.thirst) outside compat/thirst/impl"

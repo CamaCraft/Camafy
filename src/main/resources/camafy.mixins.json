@@ -28,6 +28,7 @@
     "vs.EntityShipCollisionUtilsHoldMixin",
     "vs.EntityShipStandMixin",
     "vs.EntityShipStandWallMixin",
+    "vs.EntityWallContactMoveTailMixin",
     "vs.EntityDraggerCarryMixin",
     "vs.MoveControlShipJumpMixin",
     "vs.FireBlockShipSpreadMixin",
@@ -87,7 +88,9 @@
     "vs.VsPhysicsLoopTickRateMixin",
     "chat.PlayerListChatMixin",
     "chat.PlayerAdvancementsChatMixin",
-    "npc.ServerGamePacketListenerNpcPongMixin"
+    "npc.ServerGamePacketListenerNpcPongMixin",
+    "bans.RecipeManagerBansMixin",
+    "bans.ClientboundUpdateRecipesPacketBansMixin"
   ],
   "client": [
     "client.genesis.PlanetTextureFallbackMixin",
@@ -153,7 +156,8 @@
     "client.npc.ClientPacketListenerNpcEntryMixin",
     "client.npc.ForgeGuiTabListMixin",
     "client.skin.PlayerInfoTexturesAccessor",
-    "client.skin.MinecraftProfilePropertiesAccessor"
+    "client.skin.MinecraftProfilePropertiesAccessor",
+    "client.bans.CreativeModeTabBansMixin"
   ],
   "injectors": {
     "defaultRequire": 1

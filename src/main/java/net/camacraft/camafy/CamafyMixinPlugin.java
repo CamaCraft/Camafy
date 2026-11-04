@@ -33,6 +33,7 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.vs.EntityShipCollisionUtilsHoldMixin",
             "net.camacraft.camafy.mixin.vs.EntityShipStandMixin",
             "net.camacraft.camafy.mixin.vs.EntityShipStandWallMixin",
+            "net.camacraft.camafy.mixin.vs.EntityWallContactMoveTailMixin",
             "net.camacraft.camafy.mixin.vs.EntityDraggerCarryMixin",
             "net.camacraft.camafy.mixin.vs.MoveControlShipJumpMixin",
             "net.camacraft.camafy.mixin.vs.FireBlockShipSpreadMixin",

@@ -52,6 +52,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue JUKEBOXES_FOLLOW_SHIPS;
     private static final ForgeConfigSpec.BooleanValue WAKE_UNFROZEN_SHIPS;
     private static final ForgeConfigSpec.BooleanValue UNFROZEN_SHIPS_START_AT_REST;
+    private static final ForgeConfigSpec.BooleanValue WALL_CONTACT_FINISHES_THE_MOVE;
     private static final ForgeConfigSpec.BooleanValue SHIPS_DRIFT_IN_CURRENTS;
     private static final ForgeConfigSpec.DoubleValue CURRENT_DRAG;
     private static final ForgeConfigSpec.DoubleValue CURRENT_SPEED;
@@ -317,6 +318,15 @@ public final class CamafyConfig {
                         "beside a ship as standing on it and dragged it along (and turned it with the ship).",
                         "Off: Valkyrien Skies' own behaviour.")
                 .define("shipsIgnoreSpectators", true);
+        WALL_CONTACT_FINISHES_THE_MOVE = b.comment(
+                        "A move that ends against a wall still finishes. Valkyrien Skies 2.4.11 handles the horizontal collision",
+                        "in Entity.move itself and then cancels the rest of the move, so a body touching a wall never reaches",
+                        "the floor's zeroing of its vertical velocity (nor stepOn, the step sounds, the block speed factor or the",
+                        "fire checks): standing against a wall, gravity piled up in its velocity every tick, and walking off an",
+                        "edge it fell at that speed (a player 4 s against a wall left a hole at 64 m/s, Full Stop billed 13 to 20",
+                        "damage; the owner's report of 2026-11-02). On: the rest of vanilla's move runs before VS's handler.",
+                        "Off: Valkyrien Skies' own behaviour. -Dcamafy.wallContactFinishesTheMove=false also turns it off.")
+                .define("wallContactFinishesTheMove", true);
         b.pop();
         b.comment("Thirst Was Taken").push("thirst");
         HAND_DRINKING = b.comment(
@@ -588,6 +598,7 @@ public final class CamafyConfig {
         net.camacraft.camafy.compat.voicechat.VoiceConfig.define(b); // [voice] team voice over Simple Voice Chat (0.1.65)
         net.camacraft.camafy.chat.ChatConfig.define(b); // [chat] local text chat (0.1.65)
         net.camacraft.camafy.npc.NpcLooksConfig.define(b); // [npcLooks] shown entities out of the player list (0.1.66)
+        net.camacraft.camafy.bans.BansConfig.define(b); // [bans] item bans, /itemban (0.1.70)
         SPEC = b.build();
     }
 
@@ -863,6 +874,11 @@ public final class CamafyConfig {
     /** {@code valkyrienSkies.unfrozenShipsStartAtRest} (default true). @since 0.1.63 */
     public static boolean unfrozenShipsStartAtRest() {
         return ConfigUtil.getOr(UNFROZEN_SHIPS_START_AT_REST, true);
+    }
+
+    /** {@code valkyrienSkies.wallContactFinishesTheMove} (default true). @since 0.1.69 */
+    public static boolean wallContactFinishesTheMove() {
+        return ConfigUtil.getOr(WALL_CONTACT_FINISHES_THE_MOVE, true);
     }
 
     /** {@code valkyrienSkies.shipsDriftInCurrents} (default true). @since 0.1.36 */
