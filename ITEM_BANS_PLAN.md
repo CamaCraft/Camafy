@@ -1,13 +1,10 @@
 # Item bans: plan (2026-11-02)
 
-The owner (2026-11-02): "Wondering if it's possible to write a KubeJS script to disable certain crafting recipes and
-remove items from JEI with just one entry? I had a crafttweaker script that could do that. ... If it isn't possible in
-KubeJS, then maybe we should make a custom mod for the Camacraft server that allows admins/op to blacklist an item,
-which removes it from people's inventories, removes the crafting recipe, and removes it from JEI. i did plan on using
-this mod (Item Banning) ... maybe instead of making a new mod for this, we could just build it as another Camafy module
-that uses the Item Banning mod but builds onto its features ... An OP/Admin should be able to specify the type of item
-banning (all by default but could be recipe, inventory, jei, etc). It would be cool if the ban lists were easily
-transferable to other servers via the ban list file."
+Asked for (2026-11-02): a way to disable certain crafting recipes and remove the items from JEI with one entry each
+(a CraftTweaker script used to do that); failing KubeJS, a custom mod for the CamaCraft server that lets admins and
+operators blacklist an item, removing it from players' inventories, its crafting recipe and its JEI entry, possibly
+as a Camafy module building on the Item Banning mod; the type of ban selectable (all by default, or recipe,
+inventory, jei, ...); and ban lists easily transferable to other servers via the ban list file.
 
 ## 1. What KubeJS can do today (one list, three scripts)
 
@@ -38,7 +35,7 @@ JEIEvents.hideItems(event => {
 })
 ```
 
-What it cannot do, and why it is not the answer to the owner's ask:
+What it cannot do, and why it is not the answer:
 - No command. An admin edits a pack file and reloads; clients only see the JEI change after they get the new pack
   file and reload their client scripts, so a ban made on a running server reaches no one's JEI until the next pack
   update.
@@ -50,7 +47,7 @@ What it cannot do, and why it is not the answer to the owner's ask:
   pack author wrote.
 
 So the KubeJS route answers the CraftTweaker question (yes, one entry per item) and stays useful for pack-level
-removals the owner decides once. Server-side banning by admins needs a mod.
+removals decided once for the pack. Server-side banning by admins needs a mod.
 
 ## 2. Item Banning (pitbox46's ItemBlacklist), and why not to build on it
 
@@ -63,9 +60,9 @@ older file format than the guide describes, and the guide says the item predicat
 1.20.1".
 
 Building on it would mean reading its undocumented, version-dependent per-world file to learn the bans, and then
-writing recipe removal, JEI hiding, pickup, use and placement ourselves anyway: everything except the one part (the
+writing recipe removal, JEI hiding, pickup, use and placement anyway: everything except the one part (the
 inventory sweep) that is a few Forge events. Where Camafy builds on a mod (Stellar View, VS Genesis, Serene Seasons,
-Distant Horizons) it is because that mod does something big we cannot or should not redo. Item Banning does not.
+Distant Horizons) it is because that mod does something big that should not be redone. Item Banning does not.
 Recommendation: a Camafy module of its own, no Item Banning in the pack. If a server already has an
 `itemblacklist.json`, `/itemban import itemblacklist` can read its plain item ids once (cheap, optional).
 
@@ -76,13 +73,13 @@ One switch, `[bans] enabled` in `camafy-common.toml` (on), and `-Dcamafy.itemBan
 ### The list
 `config/camafy-itembans.json` in the instance (server) folder: the whole state, hand-editable, the thing an admin
 copies to another server. Not in the world folder: a server's bans are the server's, whatever world is loaded
-(Multiworld), and a copy of the file is the transfer the owner asked for. Re-read on `/itemban reload`, on `/reload`,
-and when the file's modification time changes (checked once a second on the server thread, as the harness lock is).
+(Multiworld), and a copy of the file is the transfer between servers. Re-read on `/itemban reload`, on `/reload`,
+and when the file's modification time changes (checked once a second on the server thread).
 ```json
 {
   "version": 1,
   "bans": [
-    { "item": "minecraft:tnt", "kinds": ["all"], "by": "Camawama", "when": "2026-11-02T18:40Z", "reason": "griefing" },
+    { "item": "minecraft:tnt", "kinds": ["all"], "by": "Admin", "when": "2026-11-02T18:40Z", "reason": "griefing" },
     { "item": "#forge:dusts/redstone", "kinds": ["recipe", "jei"] },
     { "item": "securitycraft:*", "kinds": ["inventory", "pickup", "place"], "except": ["securitycraft:keycard_reader"] },
     { "item": "minecraft:potion", "nbt": { "Potion": "minecraft:strong_harming" }, "kinds": ["all"] }
@@ -108,9 +105,9 @@ An entry's `item` is one id, a tag (`#namespace:path`) or a mod wildcard (`names
 | `creative` | - | the client's creative tabs leave the item out: a mixin on `CreativeModeTab.buildContents` output (`displayItems` / `displayItemsSearchTab`, filtered after the build; plain `@Inject` at TAIL, no redirect), rebuilt when the list changes (`CreativeModeTabs.tryRebuildTabContents`). |
 
 Every server part reads `ItemBans.isBanned(stack, kind, player)` (one place, one cache keyed by item then kind, NBT
-checked only for entries that have it). Exemptions: `exempt.ops` and `exempt.creative` (both off by default: the
-owner asked for bans that apply) and a per-ban `groups` list is left for later, if the owner wants Item Banning's
-op-level/team groups; teams would come through `team.Teams`.
+checked only for entries that have it). Exemptions: `exempt.ops` and `exempt.creative` (both off by default: bans
+apply to everyone) and a per-ban `groups` list is left for later, if Item Banning's op-level/team groups are
+wanted; teams would come through `team.Teams`.
 
 ### Sync
 Channel `camafy:bans` (clientbound, `CamafyChannel`): the whole list on login and after every change (it is small).
@@ -128,25 +125,25 @@ kinds complete from the enum. Messages have English fallbacks in the lang file.
 ### Rules of the house that bind here
 - No new ArgumentType (clients without the serializer couldn't join) and no `@Redirect`/`@ModifyConstant`: the
   recipe hook is a reload listener, the creative-tab hook a TAIL inject. Run the new mixin in the main pack
-  (`--source main`) and grep the log for "Mixin apply failed" before it ships.
+  and grep the log for "Mixin apply failed" before it ships.
 - KubeJS coexists: its recipe removals happen in `RecipeManager.apply`; Camafy's listener runs after and sees the
   result. A ban list entry made by KubeJS script is also possible (`Java.loadClass('net.camacraft.camafy.bans.ItemBans').ban(...)`), not needed.
 - Minigames: a banned item is banned in matches too; `MatchPolicies` is not consulted (bans are the server's law).
 - CamaCraft Networking later: `/network bans push` sending the file to the other servers of the network is one
-  message on the staged-login channel; not part of this round.
+  message on the staged-login channel; later.
 
 ### Tests
 - Gametests (`-PweatherTests` style flag, say `-PbanTests`): recipe gone after a ban and back after unban; a banned
   stack put into a fake player's inventory is gone within 20 ticks; a dropped banned item never exists; a banned
   block can't be placed; NBT ban hits only the matching potion; a tag ban, a wildcard with `except`.
-- Harness `item_bans` (laneless, not in `all`): the real player with JEI (the main pack, `--source main`: uhhh clean
+- Harness `item_bans`: the real player with JEI (the main pack: uhhh clean
   has no JEI), `/itemban add hand` by the player, the JEI item list read by reflection (`IIngredientManager`), the
   creative tab's contents, the chat notice, a `/itemban export` and an `import` of the file; `problems` must be
   empty.
 
 ### Size
 About 600 lines in Camafy (the list and matcher, six event handlers, the reload listener, the JEI plugin, the mixin,
-the command, the channel), the config, the lang entries, tests. One round of an agent; nothing in any other mod.
+the command, the channel), the config, the lang entries, tests. Nothing in any other mod.
 
 ## 4. As built (Camafy 0.1.70, 2026-11-02)
 
@@ -162,7 +159,7 @@ Built as planned, with these differences, each for a reason:
   set without touching the manager's fields.
 - **The item argument is vanilla's `ItemPredicateArgument`** (`/clear`'s grammar: an id, a `#tag`, and `{nbt}` on
   either), re-parsed with `ItemParser.parseForTesting` for the id and the tag; mod wildcards and other patterns are the
-  literals `add mod <modid>` and `add pattern <glob>`, so no two argument nodes sit under `add` (the `/summon` lesson).
+  literals `add mod <modid>` and `add pattern <glob>`, so no two argument nodes sit under `add` (as `/summon` does).
   `add hand nbt` bans only stacks with the held item's tag. Kinds are one word, plus signs between (`recipe+jei`: Brigadier's words take no commas), reason
   free text after it; `add pattern` reads its glob, kinds and reason from one greedy string (a glob holds `:` and `*`).
 - **`import` takes export names or `itemblacklist`**; the Item Banning reader takes every string in that file that
@@ -182,10 +179,10 @@ Built as planned, with these differences, each for a reason:
 
 ## 5. 0.1.71 (2026-11-02): no client freeze on a ban
 
-The owner, the same day, in the main pack: "everytime I ban or unban an item on the server, the clients lag extremely
-bad (freezes for like 20 seconds)". Measured in the harness: 0.1.70's `recipe` kind rewrote the server's
+Reported the same day, in the main pack: every ban or unban froze the clients for about 20 seconds.
+Measured in the harness: 0.1.70's `recipe` kind rewrote the server's
 `RecipeManager` and resent `ClientboundUpdateRecipesPacket`, and JEI starts over on every recipes update, nine seconds
-on the client thread in the harness's main pack (twenty on the owner's machine).
+on the client thread in the harness's main pack (twenty in play).
 
 - **The recipe set is never changed or resent.** The `recipe` kind is a lookup filter (`BanRecipes`, mixin
   `bans.RecipeManagerBansMixin`, plain RETURN injections, both sides): `byType` (behind `getRecipeFor`,
@@ -201,7 +198,7 @@ on the client thread in the harness's main pack (twenty on the owner's machine).
 - **Coalescing:** a change takes effect on the server at once; the clients' copies, the ground and the sweeps wait for
   the batch that closes 20 ticks after the last change (`ItemBans.flush`): one packet, one JEI update, one tab
   refiltering and recipe-book rebuild per client. The command answers at once with "(clients follow within a second)".
-- **Staging** (`stage`/`commit`): not added. Measured in the main pack with JEI (owner's JVM, the client's longest frame
+- **Staging** (`stage`/`commit`): not added. Measured in the main pack with JEI (Java 21 + ZGC, the client's longest frame
   round the command): one ban 9,821 ms (0.1.70) -> 73 ms (0.1.71), one unban 9,380 -> 28, twenty bans in a row
   196,525 -> 74, twenty unbans 202,197 -> 47; longest client tick 102 ms. uhhh clean without JEI: 31/16/240/167 -> 32/14/27/15.
   A ban costs a frame of 30 to 75 ms whatever its size, so there is nothing for a confirm step to save.

@@ -1,8 +1,8 @@
-# Team voice (agent `voice`, round 11, 2026-10-30)
+# Team voice (2026-10-30)
 
-Owner's decisions: `F:\GITHUB\CURRENT\COMMS_PLAN.md`. The owner: "free-for-all chat so you can talk to people not on your
-team, but ... factions to automatically have groups ... they can toggle between a global and faction/team chat ... a
-keybind to make that toggle quicker ... The toggle should also work on Minigames from gamestart".
+Design: `COMMS_PLAN.md`. Free-for-all proximity voice so players can talk to people not on their
+team, factions as automatic groups, a toggle between global and faction/team voice with a key to make it quick, and
+the toggle working in Game Start's minigames too.
 
 ## Done
 - `compat/voicechat/VoiceRouting` (plain routing: who hears a packet and how), `TeamVoice` (server snapshot per tick,
@@ -15,8 +15,8 @@ keybind to make that toggle quicker ... The toggle should also work on Minigames
 - build.gradle block SIMPLE VOICE CHAT (compileOnly `voicechat-api:2.6.20`), isolation rules.
 - Gametests `src/weatherTest/.../gametest/voice/TeamVoiceRoutingGameTests` (`-PweatherTests`, batches `camafy_voice`,
   `camafy_voice_ship`): 5/5 pass.
-- Harness `voice_team` (`VoiceTeamScenario`, `VoiceWatchPlugin`), main pack: every case as decided (README numbers).
-- README bullet under "New in 0.1.65", CLAUDE.md bullet and a "Team voice" regression line.
+- Harness `voice_team` (`VoiceTeamScenario`, `VoiceWatchPlugin`), main pack: every case as designed (README numbers).
+- README bullet under "New in 0.1.65".
 
 ## Findings (SVC 2.6.22, Simple Radio 4.5.7.9, VibrativeVoice 1.2.0, decompiled)
 - SVC hands a microphone packet to plugins on its own packet thread (`Server.onMicPacket` -> `PluginManager.onMicPacket`);
@@ -38,4 +38,4 @@ keybind to make that toggle quicker ... The toggle should also work on Minigames
 ## Open
 - No "who on my team is talking" list on the HUD (SVC's own talking icons over heads still work for players in view).
 - Simple Radio carrying faction voice further: players talk into a radio in proximity mode as before; team voice itself
-  never goes through radios (the owner's "fully private").
+  never goes through radios (fully private by design).

@@ -68,6 +68,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.chat.ChatChannelKey.init(forgeBus, modBus); // local chat's channel key, sends /ch cycle (0.1.65)
         net.camacraft.camafy.client.skin.SkinLookupRetries.init(forgeBus); // a skin lookup that failed is asked for again (0.1.68)
         net.camacraft.camafy.client.bans.BansClient.init(forgeBus, modBus); // item bans: the synced list, the creative tabs, JEI (0.1.70)
+        net.camacraft.camafy.client.darkness.DarknessPin.init(forgeBus); // True Darkness's settings held to the server's while connected (0.1.74)
         forgeBus.addListener((TickEvent.RenderTickEvent event) -> {
             if (event.phase == TickEvent.Phase.START) GuiEntityRender.resetFrame();
         });

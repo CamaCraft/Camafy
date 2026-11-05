@@ -60,6 +60,7 @@ public final class Camafy {
         net.camacraft.camafy.compat.voicechat.TeamVoice.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // team voice over Simple Voice Chat, /teamvoice (0.1.65; nothing without SVC)
         net.camacraft.camafy.npc.NpcLooks.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // shown entities' list entries leave the player list (0.1.66)
         net.camacraft.camafy.bans.ItemBans.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // item bans: /itemban, recipes, inventories, pickups, use, placing (0.1.70)
+        net.camacraft.camafy.clientmods.ClientMods.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // mods every client must have, True Darkness's settings to clients (0.1.74)
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();
     }

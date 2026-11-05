@@ -609,6 +609,7 @@ public final class CamafyConfig {
         net.camacraft.camafy.chat.ChatConfig.define(b); // [chat] local text chat (0.1.65)
         net.camacraft.camafy.npc.NpcLooksConfig.define(b); // [npcLooks] shown entities out of the player list (0.1.66)
         net.camacraft.camafy.bans.BansConfig.define(b); // [bans] item bans, /itemban (0.1.70)
+        net.camacraft.camafy.clientmods.ClientModsConfig.define(b); // [clientMods] [darkness] mods every client must have, True Darkness held the same (0.1.74)
         SPEC = b.build();
     }
 

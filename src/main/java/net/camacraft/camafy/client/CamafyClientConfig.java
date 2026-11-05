@@ -23,6 +23,7 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> FOREIGN_MUFFLED_DIMENSIONS;
     private static final ForgeConfigSpec.DoubleValue WEATHER_LOOP_BUDGET;
     private static final ForgeConfigSpec.BooleanValue SHIP_SHADOWS;
+    private static final ForgeConfigSpec.BooleanValue STREAMS_SPLASHES_END_IN_SOLID_BLOCKS;
     private static final ForgeConfigSpec.DoubleValue SHIP_SHADOW_STRENGTH;
     private static final ForgeConfigSpec.BooleanValue ENTITY_SHADOWS_ON_SHIPS;
     private static final ForgeConfigSpec.BooleanValue ENTITY_SHADOWS_ACROSS_SHIPS;
@@ -205,6 +206,13 @@ public final class CamafyClientConfig {
                         "meshing. To and from rest and without Flywheel's backend Create's own drawing. Create 6.0.x only.")
                 .define("smoothKineticSpeedChanges", true);
         b.pop();
+        b.comment("Other mods' particles.").push("compat");
+        STREAMS_SPLASHES_END_IN_SOLID_BLOCKS = b.comment(
+                        "Streams Reflowing's splash particles end when they have fallen into a solid block. The splash has gravity and",
+                        "no collision, so after a dozen ticks it sits inside the ground or the riverbed, where any particle is lit black",
+                        "(the black squares at a cascade). Off: Streams Reflowing's own behaviour.")
+                .define("streamsSplashesEndInSolidBlocks", true);
+        b.pop();
         b.comment("The local weather on this client.").push("weather");
         PARTICLES_DRIFT_WITH_WIND = b.comment(
                         "Particles drift with the wind (More Weathers' breeze and every storm's wind): smoke, campfire smoke, dust,",
@@ -316,6 +324,11 @@ public final class CamafyClientConfig {
     /** {@code genesis.planetTextureFallback} (default true). @since 0.1.46 */
     public static boolean genesisPlanetTextureFallback() {
         return ConfigUtil.getOr(GENESIS_PLANET_TEXTURE_FALLBACK, true);
+    }
+
+    /** {@code compat.streamsSplashesEndInSolidBlocks} (default on). @since 0.1.75 */
+    public static boolean streamsSplashesEndInSolidBlocks() {
+        return net.camacraft.camafy.config.ConfigUtil.getOr(STREAMS_SPLASHES_END_IN_SOLID_BLOCKS, true);
     }
 
     /** Registers the file. Called once from {@code CamafyClient.init}. */

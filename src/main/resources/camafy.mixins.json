@@ -103,6 +103,7 @@
     "client.camera.CameraFluidOncePerFrameMixin",
     "client.camera.GameRendererFluidFrameMixin",
     "client.camera.ClientLevelFluidFrameMixin",
+    "client.streamsreflowing.StreamSplashParticleMixin",
     "vmod.VModSchematicPreviewAtlasMixin",
     "client.ClientLevelShipShadowMixin",
     "client.ClientLevelWeatherMixin",
