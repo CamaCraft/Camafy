@@ -24,6 +24,7 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.DoubleValue WEATHER_LOOP_BUDGET;
     private static final ForgeConfigSpec.BooleanValue SHIP_SHADOWS;
     private static final ForgeConfigSpec.BooleanValue STREAMS_SPLASHES_END_IN_SOLID_BLOCKS;
+    private static final ForgeConfigSpec.BooleanValue JEI_LEFT_CLICK_DELETES_CARRIED_ITEM;
     private static final ForgeConfigSpec.DoubleValue SHIP_SHADOW_STRENGTH;
     private static final ForgeConfigSpec.BooleanValue ENTITY_SHADOWS_ON_SHIPS;
     private static final ForgeConfigSpec.BooleanValue ENTITY_SHADOWS_ACROSS_SHIPS;
@@ -48,6 +49,7 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue SMOOTH_KINETIC_SPEED_CHANGES;
     private static final ForgeConfigSpec.BooleanValue FAST_SHIP_CHUNK_LOOKUPS;
     private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS;
+    private static final ForgeConfigSpec.BooleanValue BLOCK_ENTITY_VISUALS_USE_THE_RENDER_ORIGIN;
     private static final ForgeConfigSpec.IntValue INSTANCED_SHIPS_MIN_FAMILY;
     private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS_BIOME_TINT;
     private static final ForgeConfigSpec.BooleanValue INSTANCED_SHIPS_OWN_LIGHT_ONLY;
@@ -206,12 +208,19 @@ public final class CamafyClientConfig {
                         "meshing. To and from rest and without Flywheel's backend Create's own drawing. Create 6.0.x only.")
                 .define("smoothKineticSpeedChanges", true);
         b.pop();
-        b.comment("Other mods' particles.").push("compat");
+        b.comment("Other mods.").push("compat");
         STREAMS_SPLASHES_END_IN_SOLID_BLOCKS = b.comment(
                         "Streams Reflowing's splash particles end when they have fallen into a solid block. The splash has gravity and",
                         "no collision, so after a dozen ticks it sits inside the ground or the riverbed, where any particle is lit black",
                         "(the black squares at a cascade). Off: Streams Reflowing's own behaviour.")
                 .define("streamsSplashesEndInSolidBlocks", true);
+        JEI_LEFT_CLICK_DELETES_CARRIED_ITEM = b.comment(
+                        "JEI 15 up to 15.62 asks its cheat handler before the item list's delete handler: with",
+                        "cheat mode on and an item on the cursor the list says \"Click to delete item\" but a left click gives the",
+                        "clicked item instead (under the Mouse Pickup give mode it replaces what the cursor held). On: the cheat",
+                        "handler stands down when JEI's own delete would act, so the click deletes as the tooltip says. Read live;",
+                        "only on such JEI builds; -Dcamafy.jeiDeleteClick=false leaves the mixin out.")
+                .define("jeiLeftClickDeletesCarriedItem", true);
         b.pop();
         b.comment("The local weather on this client.").push("weather");
         PARTICLES_DRIFT_WITH_WIND = b.comment(
@@ -230,6 +239,13 @@ public final class CamafyClientConfig {
                 .defineListAllowEmpty(List.of("particleDriftExcluded"), List::of, o -> o instanceof String);
         b.pop();
         b.comment("Valkyrien Skies.").push("valkyrienSkies");
+        BLOCK_ENTITY_VISUALS_USE_THE_RENDER_ORIGIN = b.comment(
+                        "Valkyrien Skies tests Flywheel's block entity visuals against the view in world coordinates, but that view is",
+                        "relative to Flywheel's render origin, so away from the world's origin every such visual counted as out of",
+                        "view and stopped moving: chests stayed shut when opened with a Flywheel backend on. On: the test is made from",
+                        "the render origin, ships included. Off: Valkyrien Skies' own test. Read live; only with VS 2.4.11;",
+                        "-Dcamafy.blockEntityVisualRenderOrigin=false leaves the mixin out.")
+                .define("blockEntityVisualsUseTheRenderOrigin", true);
         FAST_SHIP_CHUNK_LOOKUPS = b.comment(
                         "Valkyrien Skies 2.4.11 looks every chunk the client reads up in its table of ship chunks first, a",
                         "table that hashes chunk positions so badly that with a few ships loaded each lookup walks dozens of",
@@ -329,6 +345,11 @@ public final class CamafyClientConfig {
     /** {@code compat.streamsSplashesEndInSolidBlocks} (default on). @since 0.1.75 */
     public static boolean streamsSplashesEndInSolidBlocks() {
         return net.camacraft.camafy.config.ConfigUtil.getOr(STREAMS_SPLASHES_END_IN_SOLID_BLOCKS, true);
+    }
+
+    /** JEI 15's cheat handler stands down for a left click that JEI's own delete handler would take (0.1.76). */
+    public static boolean jeiLeftClickDeletesCarriedItem() {
+        return net.camacraft.camafy.config.ConfigUtil.getOr(JEI_LEFT_CLICK_DELETES_CARRIED_ITEM, true);
     }
 
     /** Registers the file. Called once from {@code CamafyClient.init}. */
@@ -559,6 +580,11 @@ public final class CamafyClientConfig {
      *
      * @since 0.1.31
      */
+    /** Flywheel's block entity visuals are tested from its render origin (0.1.77). */
+    public static boolean blockEntityVisualsUseTheRenderOrigin() {
+        return ConfigUtil.getOr(BLOCK_ENTITY_VISUALS_USE_THE_RENDER_ORIGIN, true);
+    }
+
     public static boolean instancedShips() {
         return ConfigUtil.getOr(INSTANCED_SHIPS, true);
     }

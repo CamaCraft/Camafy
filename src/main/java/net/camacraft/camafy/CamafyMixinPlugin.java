@@ -82,6 +82,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
      */
     private static final String CHUNKSFADEIN_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.chunksfadein.";
     /**
+     * JEI 15's cheat-mode click gives before the item list's delete handler is reached (client.compat.jei.JeiDeleteClick,
+     * 0.1.76): only JEI 15 builds up to 15.62 (15.63 changed the handler's interfaces, 15.70 removed it), and not with
+     * {@code -Dcamafy.jeiDeleteClick=false}.
+     */
+    private static final String JEI_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.jei.";
+    /** Block entity visuals tested from Flywheel's render origin (0.1.77): only with VS 2.4.11, whose wrap it replaces, and Flywheel 1.0.x. */
+    private static final String BLOCK_ENTITY_VISUAL_MIXIN = "net.camacraft.camafy.mixin.client.vs.BlockEntityVisualRenderOriginMixin";
+    /**
      * Distant Horizons' LODs take the game's block colours (client.season.dh.DhLodBlockColors): only with DH 3.x, and
      * not with {@code -Dcamafy.dhLodsTakeBlockColors=false}.
      */
@@ -127,6 +135,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.equals(BLOCK_ENTITY_VISUAL_MIXIN)) {
+            String vs = vsVersion();
+            return vs != null && vs.startsWith("2.4.11") && hasFlywheel10() && !"false".equals(System.getProperty("camafy.blockEntityVisualRenderOrigin"));
+        }
         if (INSTANCED_SHIPS.contains(mixinClassName)) {
             String vs = vsVersion();
             return vs != null && vs.startsWith("2.4.11") && hasMod("embeddium") && hasFlywheel10();
@@ -153,6 +165,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         }
         if (mixinClassName.equals(PRETTY_RAIN_MIXIN)) {
             return hasClassFile("com/leclowndu93150/particlerain/WeatherParticleSpawner.class") && !"false".equals(System.getProperty("camafy.particleRainFollowsLocalWeather"));
+        }
+        if (mixinClassName.startsWith(JEI_CLIENT_MIXINS)) {
+            return modVersionStartsWith("jei", "15.") && hasClassFile("mezz/jei/gui/input/handlers/CheatInputHandler.class")
+                    && !hasClassFile("mezz/jei/common/input/IInputTarget.class") && !"false".equals(System.getProperty("camafy.jeiDeleteClick"));
         }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.chat.")) {
             // local chat (0.1.65): -Dcamafy.chatRouting=false leaves player chat to vanilla (and Game Start)

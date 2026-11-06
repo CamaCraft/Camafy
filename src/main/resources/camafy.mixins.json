@@ -134,6 +134,7 @@
     "client.flywheel.FlywheelLightStorageMixin",
     "client.vs.ClientChunkCacheShipChunksMixin",
     "client.vs.ClientLevelInstancedShipsMixin",
+    "client.vs.BlockEntityVisualRenderOriginMixin",
     "vs.SodiumCompatInstancedShipsMixin",
     "client.create.KineticBlockEntitySmoothSpeedMixin",
     "client.create.RotatingInstanceSmoothSpeedMixin",
@@ -159,7 +160,8 @@
     "client.npc.ForgeGuiTabListMixin",
     "client.skin.PlayerInfoTexturesAccessor",
     "client.skin.MinecraftProfilePropertiesAccessor",
-    "client.bans.CreativeModeTabBansMixin"
+    "client.bans.CreativeModeTabBansMixin",
+    "client.jei.CheatInputHandlerDeleteFirstMixin"
   ],
   "injectors": {
     "defaultRequire": 1

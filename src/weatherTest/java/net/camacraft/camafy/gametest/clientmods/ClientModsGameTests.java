@@ -16,7 +16,8 @@ import java.util.List;
 
 /**
  * Camafy 0.1.74's required client mods and True Darkness settings: the missing-mods check, the refusal text, the
- * settings' trip over the wire, and the server's own settings from the config's defaults.
+ * settings' trip over the wire, and the server's own settings from the config's defaults; 0.1.77's forbidden mods,
+ * allow list, refusal reasons and the log line.
  */
 @GameTestHolder(Camafy.MODID)
 @PrefixGameTestTemplate(false)
@@ -30,6 +31,64 @@ public final class ClientModsGameTests {
         if (!missing.equals(List.of("darkness", "jei"))) h.fail("missing should be [darkness, jei], not " + missing);
         if (!ClientMods.missing(List.of("darkness", "camafy"), List.of("darkness")).isEmpty()) h.fail("a client with the mod lacks nothing");
         if (!ClientMods.missing(List.of(), List.of()).isEmpty()) h.fail("nothing required, nothing missing");
+        h.succeed();
+    }
+
+    @GameTest(template = FLOOR, batch = "camafy_clientmods")
+    public static void forbiddenModsMatchByGlob(GameTestHelper h) {
+        List<String> client = List.of("minecraft", "forge", "camafy", "advancedxray", "FreeCam", "xaeroworldmap");
+        List<String> has = ClientMods.matching(client, List.of("*xray*", "freecam", " Xaero? "));
+        if (!has.equals(List.of("advancedxray", "freecam"))) h.fail("forbidden should match [advancedxray, freecam], not " + has);
+        if (!ClientMods.matching(client, List.of("xray")).isEmpty()) h.fail("a bare id matches whole ids only");
+        if (!ClientMods.matching(client, List.of("xaero????????")).equals(List.of("xaeroworldmap"))) h.fail("? stands for one character");
+        if (!ClientMods.matching(client, List.of("a.b")).isEmpty()) h.fail("a dot is literal, not a regex");
+        h.succeed();
+    }
+
+    @GameTest(template = FLOOR, batch = "camafy_clientmods")
+    public static void theAllowListRefusesWhatTheServerDoesntRun(GameTestHelper h) {
+        List<String> server = List.of("minecraft", "forge", "camafy", "jei");
+        List<String> client = List.of("minecraft", "forge", "camafy", "jei", "darkness", "xaerominimap", "oculus", "wurst");
+        List<String> extra = ClientMods.notAllowed(client, List.of("darkness"), server, List.of("xaero*", "oculus"));
+        if (!extra.equals(List.of("wurst"))) h.fail("not allowed should be [wurst], not " + extra);
+        if (!ClientMods.notAllowed(server, List.of(), server, List.of()).isEmpty()) h.fail("the server's own mods are always allowed");
+        h.succeed();
+    }
+
+    @GameTest(template = FLOOR, batch = "camafy_clientmods")
+    public static void checkAnswersTheFirstBrokenRule(GameTestHelper h) {
+        List<String> server = List.of("minecraft", "forge", "camafy");
+        List<String> client = List.of("minecraft", "forge", "camafy", "advancedxray", "oculus");
+        ClientMods.Refusal r = ClientMods.check(client, List.of("darkness"), List.of("*xray*"), true, server, List.of());
+        if (r == null || r.reason() != ClientMods.Refusal.Reason.MISSING || !r.mods().equals(List.of("darkness"))) h.fail("missing first: " + r);
+        r = ClientMods.check(client, List.of(), List.of("*xray*"), true, server, List.of());
+        if (r == null || r.reason() != ClientMods.Refusal.Reason.FORBIDDEN || !r.mods().equals(List.of("advancedxray"))) h.fail("then forbidden: " + r);
+        r = ClientMods.check(client, List.of(), List.of(), true, server, List.of());
+        if (r == null || r.reason() != ClientMods.Refusal.Reason.NOT_ALLOWED || !r.mods().equals(List.of("advancedxray", "oculus"))) h.fail("then the allow list: " + r);
+        if (ClientMods.check(client, List.of(), List.of(), false, server, List.of()) != null) h.fail("allowedOnly off: extras may join");
+        if (ClientMods.check(client, List.of(), List.of(), true, server, List.of("advancedxray", "oculus")) != null) h.fail("allowed extras may join");
+        String text = ClientMods.refusal(new ClientMods.Refusal(ClientMods.Refusal.Reason.FORBIDDEN, List.of("advancedxray"))).getString();
+        if (!text.contains("advancedxray") || !text.contains("allow")) h.fail("the forbidden message names the mod: " + text);
+        text = ClientMods.refusal(new ClientMods.Refusal(ClientMods.Refusal.Reason.NOT_ALLOWED, List.of("oculus"))).getString();
+        if (!text.contains("oculus") || !text.contains("only")) h.fail("the allow-list message names the mod: " + text);
+        h.succeed();
+    }
+
+    @GameTest(template = FLOOR, batch = "camafy_clientmods")
+    public static void theLogLineHoldsEverything(GameTestHelper h) {
+        List<String> client = List.of("advancedxray", "minecraft");
+        net.camacraft.camafy.clientmods.RefusalLog.Entry e = new net.camacraft.camafy.clientmods.RefusalLog.Entry(
+                java.time.Instant.parse("2026-11-06T03:40:12.500Z"), "Steve", java.util.UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5"),
+                "/1.2.3.4:50000", new ClientMods.Refusal(ClientMods.Refusal.Reason.FORBIDDEN, List.of("advancedxray")), client);
+        String line = e.line();
+        String expected = "2026-11-06T03:40:12Z\tname=Steve\tuuid=069a79f4-44e9-4726-a5be-fca90e38aaf5\taddress=/1.2.3.4:50000"
+                + "\treason=forbidden\tmods=advancedxray\tclient=advancedxray,minecraft";
+        if (!line.equals(expected)) h.fail("line should be [" + expected + "], not [" + line + "]");
+        if (!e.summary().equals("Steve refused (forbidden): advancedxray")) h.fail("summary: " + e.summary());
+        net.camacraft.camafy.clientmods.RefusalLog.clear();
+        net.camacraft.camafy.clientmods.RefusalLog.record(null, e);
+        if (net.camacraft.camafy.clientmods.RefusalLog.recent(5).size() != 1) h.fail("one recent entry after one record");
+        net.camacraft.camafy.clientmods.RefusalLog.clear();
         h.succeed();
     }
 

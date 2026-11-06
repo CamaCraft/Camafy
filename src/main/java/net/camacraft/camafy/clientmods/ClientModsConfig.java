@@ -7,12 +7,20 @@ import java.util.List;
 
 /**
  * The {@code [clientMods]} and {@code [darkness]} sections of {@code camafy-common.toml}, read live: mods every joining
- * client must have, and True Darkness's settings held on every client. {@code -Dcamafy.clientMods=false} turns both off
- * for a run whatever the file says. Since 0.1.74.
+ * client must have, mods none may have, the allow list, the refusal log, and True Darkness's settings held on every
+ * client. {@code -Dcamafy.clientMods=false} turns both off for a run whatever the file says. Since 0.1.74 (the
+ * refusals and the log 0.1.77).
  */
 public final class ClientModsConfig {
     static ForgeConfigSpec.ConfigValue<List<? extends String>> REQUIRED;
     static ForgeConfigSpec.ConfigValue<String> REFUSED_MESSAGE;
+    static ForgeConfigSpec.ConfigValue<List<? extends String>> FORBIDDEN;
+    static ForgeConfigSpec.ConfigValue<String> REFUSED_FORBIDDEN_MESSAGE;
+    static ForgeConfigSpec.BooleanValue ALLOWED_ONLY;
+    static ForgeConfigSpec.ConfigValue<List<? extends String>> ALLOWED;
+    static ForgeConfigSpec.ConfigValue<String> REFUSED_NOT_ALLOWED_MESSAGE;
+    static ForgeConfigSpec.BooleanValue LOG_REFUSALS;
+    static ForgeConfigSpec.BooleanValue NOTIFY_OPERATORS;
     static ForgeConfigSpec.BooleanValue DARKNESS_REQUIRED;
     static ForgeConfigSpec.BooleanValue DARKNESS_ENFORCE_SETTINGS;
     static ForgeConfigSpec.BooleanValue DARK_OVERWORLD;
@@ -30,7 +38,9 @@ public final class ClientModsConfig {
 
     /** Defines both sections on Camafy's common spec. Called once while {@code CamafyConfig} builds it. */
     public static void define(ForgeConfigSpec.Builder b) {
-        b.comment("Mods every joining client must have (clientmods.ClientMods): a server's rule for client-only mods").push("clientMods");
+        b.comment("Mods every joining client must have, mods none may have, and what is logged (clientmods.ClientMods): a server's",
+                "rules for the mods on its players' clients. Forge's login handshake tells the server what each client says it",
+                "runs; a modified client can lie, so these stop mods left out or dropped openly into the pack, not a built cheat.").push("clientMods");
         REQUIRED = b.comment(
                         "Mod ids every joining client must have. Forge tells the server which mods a client runs during the login",
                         "handshake; a client missing one of these is refused with refusedMessage. The server needn't run them, so",
@@ -39,6 +49,32 @@ public final class ClientModsConfig {
                 .defineListAllowEmpty("required", List.of(), o -> o instanceof String s && !s.isBlank());
         REFUSED_MESSAGE = b.comment("What a refused player sees; {mods} is the list of the mods they lack.")
                 .define("refusedMessage", "This server needs these mods on your client: {mods}");
+        FORBIDDEN = b.comment(
+                        "Mod ids no joining client may have; * and ? are wildcards (\"*xray*\", \"freecam\"). A client that reports one",
+                        "is refused with refusedForbiddenMessage and the attempt is logged.")
+                .defineListAllowEmpty("forbidden", List.of(), o -> o instanceof String s && !s.isBlank());
+        REFUSED_FORBIDDEN_MESSAGE = b.comment("What a player refused for a forbidden mod sees; {mods} is the list of those mods.")
+                .define("refusedForbiddenMessage", "This server doesn't allow these mods: {mods}");
+        ALLOWED_ONLY = b.comment(
+                        "On: a joining client may run only the mods this server runs itself, the required ones and those in allowed;",
+                        "anything else refuses it with refusedNotAllowedMessage and the attempt is logged, so a cheat mod nobody has",
+                        "heard of is refused too. Every client-side extra players may use (minimaps, shaders, Vivecraft...) then",
+                        "has to be in allowed. Off: only required and forbidden apply.")
+                .define("allowedOnly", false);
+        ALLOWED = b.comment(
+                        "Mod ids a client may run beyond this server's own and the required ones, for allowedOnly; * and ? are",
+                        "wildcards (\"xaero*\", \"oculus\", \"vivecraft\").")
+                .defineListAllowEmpty("allowed", List.of(), o -> o instanceof String s && !s.isBlank());
+        REFUSED_NOT_ALLOWED_MESSAGE = b.comment("What a player refused under allowedOnly sees; {mods} is the list of the mods not allowed.")
+                .define("refusedNotAllowedMessage", "This server allows only its own mods; please remove: {mods}");
+        LOG_REFUSALS = b.comment(
+                        "Every refusal is appended to logs/camafy-refused-clients.log (under the server's folder): the time in UTC,",
+                        "the player's name, UUID and address, why, the mods behind it, and every mod id the client reported.",
+                        "/clientmods refused [count] shows the last ones since the server started; /clientmods mods <player> what an",
+                        "online player's client reports.")
+                .define("logRefusals", true);
+        NOTIFY_OPERATORS = b.comment("Online operators get a chat line for each refusal.")
+                .define("notifyOperators", true);
         b.pop();
         b.comment("True Darkness (mod id darkness) on a server: required on every client, its settings held the same for everyone").push("darkness");
         DARKNESS_REQUIRED = b.comment(
@@ -74,6 +110,34 @@ public final class ClientModsConfig {
 
     public static String refusedMessage() {
         return ConfigUtil.getOr(REFUSED_MESSAGE, "This server needs these mods on your client: {mods}");
+    }
+
+    public static List<? extends String> forbidden() {
+        return ConfigUtil.getOr(FORBIDDEN, List.of());
+    }
+
+    public static String refusedForbiddenMessage() {
+        return ConfigUtil.getOr(REFUSED_FORBIDDEN_MESSAGE, "This server doesn't allow these mods: {mods}");
+    }
+
+    public static boolean allowedOnly() {
+        return ConfigUtil.getOr(ALLOWED_ONLY, false);
+    }
+
+    public static List<? extends String> allowed() {
+        return ConfigUtil.getOr(ALLOWED, List.of());
+    }
+
+    public static String refusedNotAllowedMessage() {
+        return ConfigUtil.getOr(REFUSED_NOT_ALLOWED_MESSAGE, "This server allows only its own mods; please remove: {mods}");
+    }
+
+    public static boolean logRefusals() {
+        return ConfigUtil.getOr(LOG_REFUSALS, true);
+    }
+
+    public static boolean notifyOperators() {
+        return ConfigUtil.getOr(NOTIFY_OPERATORS, true);
     }
 
     public static boolean darknessRequired() {

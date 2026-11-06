@@ -386,6 +386,10 @@ if (project.hasProperty('create')) {
 // names its classes (checkIsolation), the @JeiPlugin there is found and made by JEI alone, and client.bans.BansClient calls
 // into the package only with JEI loaded (ModPresence). -PjeiCompat=false builds without it (the package is left out of
 // the sources). To remove the module: this block and that package.
+// 0.1.76: mixin/client/jei (CheatInputHandlerDeleteFirstMixin, by name) and client/compat/jei/JeiDeleteClick make JEI 15's
+// cheat-mode click delete the cursor item as its tooltip says (the cheat handler stands down for the delete handler);
+// the mixin applies only to JEI 15 builds up to 15.62 (CamafyMixinPlugin). -PjeiCompat=false leaves both
+// packages out; drop the mixin's line from camafy.mixins.json for such a build.
 def jeiCompat = !'false'.equals(project.findProperty('jeiCompat'))
 if (jeiCompat) {
     repositories {
@@ -401,6 +405,7 @@ if (jeiCompat) {
     }
 } else {
     sourceSets.main.java.exclude 'net/camacraft/camafy/client/compat/jei/**'
+    sourceSets.main.java.exclude 'net/camacraft/camafy/mixin/client/jei/**'
 }
 // ---- end JEI ---------------------------------------------------------------------------------------------
 
@@ -483,8 +488,8 @@ tasks.register('checkIsolation') {
             if (rel.startsWith('compat/create/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
                 problems << "${rel}: compat/create/ must stay dist-neutral (client code belongs in client/create)"
             }
-            if (!rel.startsWith('client/compat/jei/') && text =~ /mezz\.jei/) {
-                problems << "${rel}: references JEI outside client/compat/jei"
+            if (!rel.startsWith('client/compat/jei/') && !rel.startsWith('mixin/client/jei/') && text =~ /mezz\.jei/) {
+                problems << "${rel}: references JEI outside client/compat/jei and mixin/client/jei"
             }
             if (!rel.startsWith('compat/thirst/impl/') && !rel.startsWith('mixin/thirst/') && text =~ /dev\.ghen\.thirst/) {
                 problems << "${rel}: references Thirst Was Taken (dev.ghen.thirst) outside compat/thirst/impl"
