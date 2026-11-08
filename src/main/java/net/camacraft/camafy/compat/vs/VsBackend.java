@@ -121,6 +121,9 @@ public interface VsBackend {
     /** VS's static flag on the server; false on the client or when unresolved. */
     boolean isStatic(ShipRef ship);
 
+    /** Sets VS's static flag on a server ship; false when the ship can't be resolved. @since 0.1.82 */
+    boolean setStatic(ShipRef ship, boolean value);
+
     /** Gravity acting on this ship, m/s², world axes; null when unresolved. */
     @Nullable
     Vec3 gravity(ShipRef ship);

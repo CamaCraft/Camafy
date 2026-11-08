@@ -49,6 +49,7 @@ public final class BansClient {
         forge.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
             Minecraft mc = Minecraft.getInstance();
             if (!mc.hasSingleplayerServer()) ItemBans.setClientList(BanList.EMPTY);
+            MatchViewClient.clear(); // a match view never outlives the session
         });
     }
 

@@ -92,6 +92,17 @@ public final class JeiBans {
                 }
                 hiddenRecipes.clear();
             }
+            // a minigame's view (0.1.82): only its items stay, whatever the bans say
+            if (net.camacraft.camafy.client.bans.MatchViewClient.isActive()) {
+                List<ItemStack> outside = new ArrayList<>();
+                for (ItemStack stack : manager.getAllItemStacks()) {
+                    if (!net.camacraft.camafy.client.bans.MatchViewClient.allows(stack)) outside.add(stack);
+                }
+                if (!outside.isEmpty()) {
+                    manager.removeIngredientsAtRuntime(VanillaTypes.ITEM_STACK, outside);
+                    hidden.addAll(outside);
+                }
+            }
             if (!ItemBans.enabled()) return;
             Player player = Minecraft.getInstance().player;
             if (list.has(BanKind.JEI)) {
@@ -116,6 +127,11 @@ public final class JeiBans {
         } catch (RuntimeException e) {
             Camafy.LOGGER.warn("[Camafy] item bans: JEI's lists couldn't be changed: {}", e.toString());
         }
+    }
+
+    /** The list in force applied again (a match view set or cleared). On the client thread. @since 0.1.82 */
+    public static void reapply() {
+        apply(ItemBans.current());
     }
 
     /** JEI's runtime while it has one (the harness reads it), else null. */

@@ -59,6 +59,11 @@ public final class CamafyVs {
         // Clockwork's empty balloon and wander controllers come off scaled ships (valkyrienSkies.clockworkControllersOffSmallShips).
         MinecraftForge.EVENT_BUS.addListener(net.camacraft.camafy.compat.vs.impl.ClockworkControllers::onLevelTick);
         MinecraftForge.EVENT_BUS.addListener(net.camacraft.camafy.compat.vs.impl.ClockworkControllers::onServerStopped);
+        // Ships follow paths of nodes (valkyrienSkies.shipPaths; /shippath; Game Start's arena ships).
+        MinecraftForge.EVENT_BUS.addListener(ShipPaths::onLevelTick);
+        MinecraftForge.EVENT_BUS.addListener(ShipPaths::onServerStarted);
+        MinecraftForge.EVENT_BUS.addListener(ShipPaths::onServerStopped);
+        MinecraftForge.EVENT_BUS.addListener(ShipPathCommand::onRegister);
         // Ships drift with the current of the water they float in (valkyrienSkies.shipsDriftInCurrents).
         MinecraftForge.EVENT_BUS.addListener(ShipCurrents::onLevelTick);
         MinecraftForge.EVENT_BUS.addListener(ShipCurrents::onLevelUnload);

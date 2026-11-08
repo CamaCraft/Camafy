@@ -281,6 +281,13 @@ public final class VsBackendImpl implements VsBackend {
     }
 
     @Override
+    public boolean setStatic(ShipRef ref, boolean value) {
+        if (!(VsTyped.resolve(ref) instanceof ServerShip ship)) return false;
+        ship.setStatic(value);
+        return true;
+    }
+
+    @Override
     @Nullable
     public Vec3 gravity(ShipRef ref) {
         Ship ship = VsTyped.resolve(ref);

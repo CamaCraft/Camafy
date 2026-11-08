@@ -55,6 +55,7 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue UNFROZEN_SHIPS_START_AT_REST;
     private static final ForgeConfigSpec.BooleanValue WALL_CONTACT_FINISHES_THE_MOVE;
     private static final ForgeConfigSpec.BooleanValue SHIPS_DRIFT_IN_CURRENTS;
+    private static final ForgeConfigSpec.BooleanValue SHIP_PATHS;
     private static final ForgeConfigSpec.DoubleValue CURRENT_DRAG;
     private static final ForgeConfigSpec.DoubleValue CURRENT_SPEED;
     private static final ForgeConfigSpec.BooleanValue VMOD_PASTES_ALL_LET_GO;
@@ -292,6 +293,10 @@ public final class CamafyConfig {
                         "river, a vanilla stream: whatever the water's own flow says) is dragged toward the current's velocity.",
                         "Valkyrien Skies 2.4.11 drags a hull against the water as if it stood still. Off: Valkyrien Skies' own behaviour.")
                 .define("shipsDriftInCurrents", true);
+        SHIP_PATHS = b.comment(
+                        "Ships follow paths of nodes set with /shippath (or by a mod: Game Start's arena ships): flown by force from",
+                        "node to node at a set speed, held level and on heading, pausing where a node says. Off: no path moves a ship.")
+                .define("shipPaths", true);
         CURRENT_DRAG = b.comment("Drag of the current on each hull block in the water, newtons per m/s of the hull's speed against the water.",
                         "1500: a plank raft settles at about 70% of a 1 m/s current (400: about 45%); more also slows a ship driven through a current more.")
                 .defineInRange("currentDrag", 1500.0, 0.0, 100000.0);
@@ -931,6 +936,11 @@ public final class CamafyConfig {
     /** {@code valkyrienSkies.wallContactFinishesTheMove} (default true). @since 0.1.69 */
     public static boolean wallContactFinishesTheMove() {
         return ConfigUtil.getOr(WALL_CONTACT_FINISHES_THE_MOVE, true);
+    }
+
+    /** {@code valkyrienSkies.shipPaths} (default true). @since 0.1.82 */
+    public static boolean shipPaths() {
+        return ConfigUtil.getOr(SHIP_PATHS, true);
     }
 
     /** {@code valkyrienSkies.shipsDriftInCurrents} (default true). @since 0.1.36 */

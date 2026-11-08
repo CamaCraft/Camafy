@@ -735,6 +735,22 @@ public final class ShipRef {
     }
 
     /**
+     * Pins the ship where it is, or frees it (VS's static flag). Server only; false when unresolved.
+     *
+     * @since 0.1.82
+     */
+    public boolean setStatic(boolean value) {
+        VsBackend b = backend();
+        if (b == null) return false;
+        try {
+            return b.setStatic(this, value);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.CORE, t);
+            return false;
+        }
+    }
+
+    /**
      * The gravity acting on this ship, m/s² along world axes: VMod's own vector for the ship
      * when a player set one, else {@link Ships#shipGravity} for its dimension (VS's parameters,
      * zero in VS Genesis's space, VLib's correction). Mass times this is the ship's weight;
