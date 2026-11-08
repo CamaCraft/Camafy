@@ -23,9 +23,11 @@ import org.lwjgl.openal.EXTEfx;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -59,6 +61,12 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>Where another mod muffles everything itself ({@code camafy-client.toml},
  *       {@code audio.foreignMuffledDimensions}: VS Genesis's Great Unknown), the arbiter stands
  *       down and writes nothing, so the two don't take turns on the same sources.</li>
+ *   <li>The low-pass sits on a source's direct path only: what the source sends to the auxiliary
+ *       effect slots (Sound Physics' reverb) goes round it, and the echoes of sounds were heard through
+ *       a full blackout. While a request on all sound is in force, every slot in the context has its
+ *       gain scaled by the requests' gain times their treble gain, eased as the sources are, and gets
+ *       its own gain back when the muffle lifts ({@code audio.muffleReverb}, 0.1.81). A request on one
+ *       sound leaves the slots alone.</li>
  *   <li>Every OpenAL call runs on the sound engine's own thread: the game's AL error checks run
  *       there, and AL calls from the game thread raced them and filled the log with errors from
  *       Mojang's own code.</li>
@@ -105,6 +113,19 @@ public final class AudioEffects {
     private static volatile boolean filtering;
     /** Another mod's muffle owns the dimension the player is in. Written on the game thread. */
     private static volatile boolean standDown;
+
+    // ---- the reverb path (0.1.81) --------------------------------------------------------------
+
+    /** Auxiliary effect slot ids are probed from 1 up to this. */
+    private static final int MAX_SLOT = 64;
+    private static final boolean REVERB_FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.muffleReverb"));
+    /** The slots whose gain Camafy holds down, by id: {the gain it had, the gain Camafy wrote}. Sound thread. */
+    private static final Map<Integer, float[]> SLOTS = new ConcurrentHashMap<>();
+    private static volatile boolean slotsHeld;
+    /** The factor the slots' gains are eased to. Sound thread. */
+    private static volatile float slotFactor = 1.0F;
+    /** How often a held slot's gain was found written by someone else (another mod setting it under Camafy). */
+    private static volatile int slotOverwrites;
 
     private AudioEffects() {}
 
@@ -216,8 +237,11 @@ public final class AudioEffects {
         ClientLevel level = Minecraft.getInstance().level;
         standDown = level != null && CamafyClientConfig.foreignMuffledDimension(level.dimension().location());
         filtering = !standDown && (gain < TRANSPARENT || gainHf < TRANSPARENT);
+        // the reverb path goes down with a muffle of everything: the slots' gains scaled by gain x treble gain (0.1.81)
+        float reverb = filtering && !REVERB_FORCED_OFF && CamafyClientConfig.muffleReverb() ? gain * gainHf : 1.0F;
+        boolean slots = reverb < TRANSPARENT || slotsHeld;
 
-        if (SOURCES.isEmpty()) {
+        if (SOURCES.isEmpty() && !slots) {
             live = Collections.emptySet();
             return;
         }
@@ -228,6 +252,7 @@ public final class AudioEffects {
             channels.forEach(set::add);
             live = set;
             SOURCES.keySet().removeIf(channel -> !set.contains(channel));
+            if (slots) applySlots(reverb);
         });
     }
 
@@ -252,7 +277,112 @@ public final class AudioEffects {
         filter = -1;
         efxMissing = false;
         SOURCES.clear();
+        SLOTS.clear();
+        slotsHeld = false;
+        slotFactor = 1.0F;
         live = Collections.emptySet();
+    }
+
+    /**
+     * Sound thread, once a client tick while a muffle of everything is in force or slots are still held: every
+     * auxiliary effect slot in the context (Sound Physics' reverb) has its gain scaled by {@code target}, eased by
+     * {@link #SLEW} a tick, from the gain it had; a slot someone else wrote meanwhile takes that as its new base; at 1
+     * every slot gets its own gain back and is let go.
+     */
+    private static void applySlots(float target) {
+        if (efxMissing) return;
+        slotFactor += clamp(target - slotFactor, -SLEW, SLEW);
+        boolean on = slotFactor < TRANSPARENT;
+        if (!on && SLOTS.isEmpty()) {
+            slotsHeld = false;
+            return;
+        }
+        try {
+            if (ensureFilter() == -1) return;
+            AL10.alGetError();
+            for (int id = 1; id <= MAX_SLOT; id++) {
+                float[] slot = SLOTS.get(id);
+                if (!EXTEfx.alIsAuxiliaryEffectSlot(id)) {
+                    if (slot != null) SLOTS.remove(id);
+                    continue;
+                }
+                float current = EXTEfx.alGetAuxiliaryEffectSlotf(id, EXTEfx.AL_EFFECTSLOT_GAIN);
+                if (slot == null) {
+                    if (!on) continue;
+                    slot = new float[]{current, Float.NaN};
+                    SLOTS.put(id, slot);
+                } else if (!Float.isNaN(slot[1]) && Math.abs(current - slot[1]) > EPSILON) {
+                    slot[0] = current;
+                    slotOverwrites++;
+                }
+                float want = on ? slot[0] * slotFactor : slot[0];
+                if (Float.isNaN(slot[1]) || Math.abs(want - current) > EPSILON) {
+                    EXTEfx.alAuxiliaryEffectSlotf(id, EXTEfx.AL_EFFECTSLOT_GAIN, want);
+                    slot[1] = want;
+                }
+                if (!on) SLOTS.remove(id);
+            }
+        } catch (RuntimeException | LinkageError e) {
+            giveUp("failed to scale the reverb slots", e);
+        } finally {
+            AL10.alGetError();
+        }
+        slotsHeld = !SLOTS.isEmpty();
+    }
+
+    /**
+     * For the pack harness: what the sound thread sees of the muffle. Keys: {@code filtering}, {@code standDown},
+     * {@code efxMissing}, {@code slotFactor}, {@code slotOverwrites}, {@code playing}, {@code attached} (sources
+     * carrying Camafy's filter) and {@code slots} (by id: {@code gain}, and Camafy's {@code base} and {@code written}
+     * for a held slot, else -1).
+     *
+     * @since 0.1.81
+     */
+    @ApiStatus.Internal
+    public static CompletableFuture<Map<String, Object>> debugState() {
+        CompletableFuture<Map<String, Object>> future = new CompletableFuture<>();
+        ChannelAccess access = SoundAccess.channelAccess();
+        if (access == null) {
+            future.complete(Map.of("available", false));
+            return future;
+        }
+        access.executeOnChannels(channels -> {
+            Map<String, Object> state = new LinkedHashMap<>();
+            try {
+                state.put("available", true);
+                state.put("filtering", filtering);
+                state.put("standDown", standDown);
+                state.put("efxMissing", efxMissing);
+                state.put("slotFactor", slotFactor);
+                state.put("slotOverwrites", slotOverwrites);
+                int[] counts = new int[2];
+                channels.forEach(channel -> {
+                    counts[0]++;
+                    Source src = SOURCES.get(channel);
+                    if (src != null && src.attached) counts[1]++;
+                });
+                state.put("playing", counts[0]);
+                state.put("attached", counts[1]);
+                Map<String, Object> slots = new LinkedHashMap<>();
+                if (!efxMissing && ensureFilter() != -1) {
+                    for (int id = 1; id <= MAX_SLOT; id++) {
+                        if (!EXTEfx.alIsAuxiliaryEffectSlot(id)) continue;
+                        float[] held = SLOTS.get(id);
+                        Map<String, Object> slot = new LinkedHashMap<>();
+                        slot.put("gain", EXTEfx.alGetAuxiliaryEffectSlotf(id, EXTEfx.AL_EFFECTSLOT_GAIN));
+                        slot.put("base", held == null ? -1.0F : held[0]);
+                        slot.put("written", held == null || Float.isNaN(held[1]) ? -1.0F : held[1]);
+                        slots.put(String.valueOf(id), slot);
+                    }
+                    AL10.alGetError();
+                }
+                state.put("slots", slots);
+            } catch (RuntimeException | LinkageError e) {
+                state.put("error", e.toString());
+            }
+            future.complete(state);
+        });
+        return future;
     }
 
     // ---- the sound thread -----------------------------------------------------------------------

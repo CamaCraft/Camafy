@@ -21,6 +21,7 @@ public final class CamafyClientConfig {
 
     static final ForgeConfigSpec SPEC;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> FOREIGN_MUFFLED_DIMENSIONS;
+    private static final ForgeConfigSpec.BooleanValue MUFFLE_REVERB;
     private static final ForgeConfigSpec.DoubleValue WEATHER_LOOP_BUDGET;
     private static final ForgeConfigSpec.BooleanValue SHIP_SHADOWS;
     private static final ForgeConfigSpec.BooleanValue STREAMS_SPLASHES_END_IN_SOLID_BLOCKS;
@@ -68,6 +69,13 @@ public final class CamafyClientConfig {
                         "than fight it: two mods writing one sound's filter take turns on it, heard as clicks and bursts of",
                         "unmuffled sound. VS Genesis muffles its space (the Great Unknown).")
                 .defineListAllowEmpty(List.of("foreignMuffledDimensions"), () -> List.of(GENESIS_SPACE), o -> o instanceof String s && s.contains(":"));
+        MUFFLE_REVERB = b.comment(
+                        "While a mod's request muffles all sound (Full Stop's drowning and g-force), the reverb every sound",
+                        "sends to OpenAL's auxiliary effect slots (Sound Physics' reverb) goes down with it: each slot's gain is",
+                        "scaled by the muffle's gain times its treble gain and put back when the muffle lifts. The low-pass sits",
+                        "on a source's direct path only, so without this the echoes of sounds were heard through a full blackout.",
+                        "Off: the reverb plays on unmuffled.")
+                .define("muffleReverb", true);
         WEATHER_LOOP_BUDGET = b.comment(
                         "The weather loops (a weather mod's rain, hail, wind, blizzard...) never add up louder than this, in",
                         "units of one loop at full volume: when the weathers around you would, every loop is scaled down by",
@@ -654,5 +662,10 @@ public final class CamafyClientConfig {
         List<? extends String> list = ConfigUtil.getOr(FOREIGN_MUFFLED_DIMENSIONS, null);
         String id = dimension.toString();
         return list == null ? id.equals(GENESIS_SPACE) : list.contains(id);
+    }
+
+    /** {@code audio.muffleReverb} (default true). @since 0.1.81 */
+    public static boolean muffleReverb() {
+        return ConfigUtil.getOr(MUFFLE_REVERB, true);
     }
 }
