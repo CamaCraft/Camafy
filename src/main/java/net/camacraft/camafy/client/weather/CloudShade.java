@@ -10,7 +10,8 @@ import net.minecraft.util.Mth;
  * gone at 1.6 radii ({@link CloudShading}). Vanilla's rain is {@code (0.6, 0.6, 0.6)} at 0.95, its thunderstorm about
  * {@code (0.12, 0.12, 0.12)} at 0.95 (vanilla darkens clouds by rain, then by thunder on top: a white cloud ends at
  * 0.15 in a full storm); a local thunderstorm's default here is {@value #THUNDER_BRIGHTNESS}, dark grey, since a
- * black patch against bright clouds looked like a hole in the sky.
+ * black patch against bright clouds looked like a hole in the sky. That is a cloud seen from under it: from above, the
+ * cloud of a weather that rains or thunders loses its shade ({@link CloudShading}, {@code render.stormCloudsWhiteFromAbove}).
  *
  * @since 0.1.36
  */

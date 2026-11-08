@@ -43,6 +43,8 @@ uniform vec4 CamafyStormShade14;
 uniform vec4 CamafyStormCell15;
 uniform vec4 CamafyStormShade15;
 uniform vec4 CamafyCloudFog;
+// Blocks over a cloud at which a rain cloud has lost its shade, 0 for never.
+uniform float CamafyStormTops;
 // Backported Clouds' planet below (its PlanetBelow.current()): the planet's fade-in.
 uniform float CamafyPlanetBelowAlpha;
 // x: the fade the cloud renderer draws with (Backported Clouds' CloudFade.style()): 1 its fade toward the horizon, 0 Embeddium's own fog.
@@ -58,13 +60,21 @@ out vec4 fragColor;
 // centre) to past its edge (cell.w); cell.xy is the centre relative to the camera, shade.a how far the colour moves
 // to its own luminance times shade.rgb (vanilla's rain: 0.6 grey by 0.95).
 // The shade also thickens the clouds (.a: the strongest shade so far): a storm's clouds hide the stars behind them.
+// That grey is a storm's shaded base. Over a rain cloud (shade.a above 0; below 0 is smog, dust or ash, the colour they are
+// from anywhere) the camera sees its sunlit top: camafyTops takes the shade off and leaves the thickness.
+float camafyTops;
+
 vec4 camafy_storm(vec4 c, vec2 p, vec4 cell, vec4 shade) {
-    if (shade.a <= 0.0) {
+    if (shade.a == 0.0) {
         return c;
     }
-    float t = shade.a * (1.0 - smoothstep(cell.z, cell.w, length(p - cell.xy)));
+    float t = abs(shade.a) * (1.0 - smoothstep(cell.z, cell.w, length(p - cell.xy)));
     float lum = dot(c.rgb, vec3(0.3, 0.59, 0.11));
-    return vec4(mix(c.rgb, lum * shade.rgb, t), max(c.a, t));
+    vec3 shaded = lum * shade.rgb;
+    if (shade.a > 0.0) {
+        shaded = mix(shaded, c.rgb, camafyTops);
+    }
+    return vec4(mix(c.rgb, shaded, t), max(c.a, t));
 }
 
 // Camafy's clouds in weather fog: how far a cloud fragment (rel: from the camera) has faded into the fog a weather
@@ -120,6 +130,7 @@ void main() {
     if (weatherFog >= 0.995) {
         discard;
     }
+    camafyTops = CamafyStormTops > 0.0 ? smoothstep(0.0, CamafyStormTops, -camafyRel.y) : 0.0;
     vec4 storms = camafy_storms(vec4(color.rgb, 0.0), camafyRel.xz);
     color.rgb = mix(storms.rgb, FogColor.rgb, weatherFog);
     color.a = mix(color.a, 1.0, storms.a) * (1.0 - weatherFog);

@@ -52,6 +52,13 @@ public final class CamafyVs {
         MinecraftForge.EVENT_BUS.addListener(ShipWake::onLevelTick);
         MinecraftForge.EVENT_BUS.addListener(ShipWake::onLevelUnload);
         MinecraftForge.EVENT_BUS.addListener(ShipWake::onServerStopped);
+        // A ship that starts turning far faster than anything flown does gets a line in the log (ShipSpinWatch).
+        MinecraftForge.EVENT_BUS.addListener(ShipSpinWatch::onLevelTick);
+        MinecraftForge.EVENT_BUS.addListener(ShipSpinWatch::onLevelUnload);
+        MinecraftForge.EVENT_BUS.addListener(ShipSpinWatch::onServerStopped);
+        // Clockwork's empty balloon and wander controllers come off scaled ships (valkyrienSkies.clockworkControllersOffSmallShips).
+        MinecraftForge.EVENT_BUS.addListener(net.camacraft.camafy.compat.vs.impl.ClockworkControllers::onLevelTick);
+        MinecraftForge.EVENT_BUS.addListener(net.camacraft.camafy.compat.vs.impl.ClockworkControllers::onServerStopped);
         // Ships drift with the current of the water they float in (valkyrienSkies.shipsDriftInCurrents).
         MinecraftForge.EVENT_BUS.addListener(ShipCurrents::onLevelTick);
         MinecraftForge.EVENT_BUS.addListener(ShipCurrents::onLevelUnload);

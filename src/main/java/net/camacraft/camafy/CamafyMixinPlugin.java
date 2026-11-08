@@ -195,6 +195,9 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.equals(GENESIS_MIXINS + "CelestialNearestStarCacheMixin")) {
             return modVersionStartsWith("genesis", "1.20.1-0.7.") && !"false".equals(System.getProperty("camafy.genesisNearestStarCache"));
         }
+        if (mixinClassName.endsWith(".GenesisExitFaceMixin") || mixinClassName.endsWith(".PlanetBelowFaceMixin")) {
+            return modVersionStartsWith("genesis", "1.20.1-0.7.") && !"false".equals(System.getProperty("camafy.genesisGroundFace"));
+        }
         if (mixinClassName.startsWith(GENESIS_MIXINS)) return modVersionStartsWith("genesis", "1.20.1-0.7.");
         if (mixinClassName.startsWith(GENESIS_CLIENT_MIXINS)) return modVersionStartsWith("genesis", "1.20.1-0.7.");
         if (mixinClassName.startsWith(FANTASY_MIXINS)) return hasClassFile("xyz/nucleoid/fantasy/RuntimeWorldManager.class");

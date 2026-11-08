@@ -31,6 +31,7 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue SEATED_SHADOWS_FROM_SEAT;
     private static final ForgeConfigSpec.BooleanValue FLYWHEEL_FAST_LIGHT_SECTIONS;
     private static final ForgeConfigSpec.BooleanValue STORM_CLOUDS;
+    private static final ForgeConfigSpec.BooleanValue STORM_CLOUDS_WHITE_FROM_ABOVE;
     private static final ForgeConfigSpec.BooleanValue CLOUDS_IN_WEATHER_FOG;
     private static final ForgeConfigSpec.BooleanValue WEATHER_FOG_WITH_DISTANT_HORIZONS;
     private static final ForgeConfigSpec.BooleanValue WEATHER_FOG_YIELDS_TO_VANILLA_FOG;
@@ -111,6 +112,11 @@ public final class CamafyClientConfig {
                         "Embeddium's clouds; not under a shader pack (the pack draws its own). Off: clouds take one colour,",
                         "the weather's at the camera, as vanilla's do.")
                 .define("stormClouds", true);
+        STORM_CLOUDS_WHITE_FROM_ABOVE = b.comment(
+                        "From above, the clouds over rain or a thunderstorm are white: the dark is a storm's shaded base, seen from under",
+                        "it. A storm's clouds go white as you climb past them (within 24 blocks) and stay as thick. Smog, dust and ash",
+                        "keep their colour from anywhere. Off: a storm's clouds are dark from every side.")
+                .define("stormCloudsWhiteFromAbove", true);
         CLOUDS_IN_WEATHER_FOG = b.comment(
                         "Clouds fade into the fog a weather pulls in (fog, smog, a sandstorm, a blizzard, rain fog...), by their real",
                         "distance from you: in heavy fog the clouds overhead are gone, in a storm's downpour the sky is grey. Without it",
@@ -434,6 +440,15 @@ public final class CamafyClientConfig {
      */
     public static boolean stormClouds() {
         return ConfigUtil.getOr(STORM_CLOUDS, true);
+    }
+
+    /**
+     * Whether a rain cloud is white from above ({@code render.stormCloudsWhiteFromAbove}).
+     *
+     * @since 0.1.78
+     */
+    public static boolean stormCloudsWhiteFromAbove() {
+        return ConfigUtil.getOr(STORM_CLOUDS_WHITE_FROM_ABOVE, true);
     }
 
     /**

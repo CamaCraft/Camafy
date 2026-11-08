@@ -90,6 +90,11 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
     volatile double lastEnergy;
     /** Set by the server thread: Valkyrien Skies holds the ship with a joint (a bearing, a hinge, glue): not judged. */
     volatile boolean jointed;
+    /** The last steps of the ship, for the spin watch ({@link SpinTrace}): written by the physics thread, read by the server. */
+    volatile double[] trace;
+    volatile int traceAt;
+    /** The torque (N m, world axes, about the centre of mass) Camafy itself applied in the step so far (physics thread). */
+    final org.joml.Vector3d ownTorque = new org.joml.Vector3d();
 
     static boolean broken() {
         return broken;
@@ -119,6 +124,18 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
         }
         pending.add(shot);
         return true;
+    }
+
+    /** The keys of the continuous forces set on the ship, for the log. */
+    String continuousKeys() {
+        StringBuilder out = new StringBuilder();
+        for (Continuous c : continuous) out.append(out.length() == 0 ? "" : ", ").append(c.key());
+        return out.length() == 0 ? "none" : out.toString();
+    }
+
+    /** A force Camafy applied at a ship-space point: its torque about the centre of mass, for the trace. */
+    void countTorque(PhysShip ship, Vector3d force, Vector3d shipPos) {
+        if (SpinTrace.ON) ownTorque.add(ScaledShipPhysics.worldArm(ship, shipPos).cross(force));
     }
 
     synchronized void put(ResourceLocation key, double[] forces, long expiresAt) {
@@ -240,6 +257,7 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
                 if (f[i + 6] != 0.0) {
                     Vector3d at = new Vector3d(f[i + 3], f[i + 4], f[i + 5]);
                     ScaledShipPhysics.applyAtShipPos(ship, force, at);
+                    countTorque(ship, force, at);
                 } else {
                     ship.applyWorldForceToBodyPos(force, new Vector3d()); // body origin = centre of mass
                 }
@@ -270,6 +288,7 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
                     if (shot.hasPoint()) {
                         Vector3d at = new Vector3d(shot.px(), shot.py(), shot.pz());
                         ScaledShipPhysics.applyAtShipPos(ship, force, at);
+                        countTorque(ship, force, at);
                     } else {
                         ship.applyWorldForceToBodyPos(force, new Vector3d()); // body origin = centre of mass
                     }
@@ -278,6 +297,7 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
                     Vector3d torque = new Vector3d(shot.x() / dt, shot.y() / dt, shot.z() / dt);
                     if (PhysBodyImpl.finite(torque, "angular impulse")) {
                         ship.applyWorldTorque(torque);
+                        ownTorque.add(torque);
                     }
                 }
                 case OneShot.DAMP_SPIN -> keepSpin *= 1.0 - Math.max(0.0, Math.min(1.0, shot.x()));
@@ -315,7 +335,10 @@ public final class CamafyForceQueue implements ShipPhysicsListener {
             Vector3d momentum = body.bind(ship, level).angularMomentum(new Vector3d());
             if (momentum.lengthSquared() > 1.0e-12) {
                 Vector3d torque = momentum.mul(-(1.0 - keepSpin) / dt);
-                if (PhysBodyImpl.finite(torque, "spin damping")) ship.applyWorldTorque(torque);
+                if (PhysBodyImpl.finite(torque, "spin damping")) {
+                    ship.applyWorldTorque(torque);
+                    ownTorque.add(torque);
+                }
             }
         }
     }

@@ -25,7 +25,8 @@ import java.util.List;
  * through the planet's cube and on to its centre. With bodies pulling in space (Gravity Unbound), things fall into them.
  *
  * <p>Four times a second, in Genesis' space: a loaded entity (with what rides it) that isn't on or beside a ship (Genesis
- * lands those with the ship) and is within half a body's size of its centre (inside the cube's inscribed sphere) comes
+ * lands those with the ship) and is within half a body's size of its centre, plus the window a ship comes in at
+ * ({@link GenesisEntryWindow}), comes
  * into that body's world as Genesis brings a landing ship in: at Genesis' atmosphere entry height (its common config,
  * 1440 by default), at a place near the world's origin (within 128 blocks of 0, 0), with its own velocity turned so the
  * body's centre is down and scaled as Genesis scales a ship's coming down (by 2). The owner (2026-10-24): "It should
@@ -60,7 +61,7 @@ public final class BodyLanding {
         for (Entity e : space.getAllEntities()) {
             if (e == null || !e.isAlive() || e.isPassenger() || e.isSpectator()) continue;
             for (Celestials.Body b : bodies) {
-                double r = b.radius();
+                double r = b.radius() + GenesisEntryWindow.over(b.radius() * 2.0);
                 if (e.position().distanceToSqr(b.position()) > r * r) continue;
                 // on or beside a ship: Genesis lands it with the ship
                 if (Ships.anyIntersecting(space, e.getBoundingBox().inflate(2))) break;

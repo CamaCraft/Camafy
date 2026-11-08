@@ -111,6 +111,7 @@ final class ContactGovernor {
         // everything applied as a force in the step that just ended, by anyone (read whether or not it is judged,
         // so a record never outlives its step)
         double[] applied = ForceLedger.take(ship.getId());
+        SpinTrace.record(q, ship, dt, applied);
         resumeDrag(q, ship);
         try {
             if (!CamafyConfig.contactGovernor() || ship.isStatic() || !(dt > 0.0)) {

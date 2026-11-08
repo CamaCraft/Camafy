@@ -85,14 +85,19 @@ public final class GenesisTravelMotion {
                     m = data.getClass().getMethod("omega");
                     omega = m;
                 }
-                if (m.invoke(data) instanceof Vector3d w) rotation.transform(w);
-                if (e.getKey() == rootShipId) {
-                    Method v = velocity;
-                    if (v == null) {
-                        v = data.getClass().getMethod("velocity");
-                        velocity = v;
-                    }
-                    if (v.invoke(data) instanceof org.joml.Vector3dc vel) ROOT_VELOCITY.set(new Vector3d(vel));
+                double spin = 0.0;
+                if (m.invoke(data) instanceof Vector3d w) {
+                    rotation.transform(w);
+                    spin = w.length();
+                }
+                Method v = velocity;
+                if (v == null) {
+                    v = data.getClass().getMethod("velocity");
+                    velocity = v;
+                }
+                if (v.invoke(data) instanceof org.joml.Vector3dc vel) {
+                    if (e.getKey() == rootShipId) ROOT_VELOCITY.set(new Vector3d(vel));
+                    net.camacraft.camafy.compat.vs.ShipSpinWatch.travels(e.getKey(), vel.length(), spin);
                 }
             }
         } catch (ReflectiveOperationException | RuntimeException e) {

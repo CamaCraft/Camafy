@@ -244,6 +244,9 @@ final class PhysBodyImpl implements PhysBody {
         if (!finite(force, "force") || !finite(point, "point")) return;
         try {
             ScaledShipPhysics.applyAtWorldPos(s, force, point);
+            if (owner != null && SpinTrace.ON) {
+                owner.countTorque(s, force, s.getTransform().getWorldToShip().transformPosition(new Vector3d(point)));
+            }
         } catch (Throwable t) {
             throw new VsFailure(t);
         }
@@ -257,6 +260,7 @@ final class PhysBodyImpl implements PhysBody {
         if (!finite(force, "force") || !finite(point, "point")) return;
         try {
             ScaledShipPhysics.applyAtShipPos(s, force, point);
+            if (owner != null) owner.countTorque(s, force, point);
         } catch (Throwable t) {
             throw new VsFailure(t);
         }
@@ -269,6 +273,7 @@ final class PhysBodyImpl implements PhysBody {
         if (!finite(torque, "torque")) return;
         try {
             s.applyWorldTorque(torque);
+            if (owner != null) owner.ownTorque.add(torque);
         } catch (Throwable t) {
             throw new VsFailure(t);
         }

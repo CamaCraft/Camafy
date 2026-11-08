@@ -42,6 +42,16 @@ public final class VmodHolds {
         return carried;
     }
 
+    /** Whether a physgun holds the ship now (read without VMod's lock: for the log). Never throws. */
+    public static boolean holding(long shipId) {
+        if (broken || !ModPresence.isLoaded("the_vmod")) return false;
+        try {
+            return Impl.holding(shipId);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** Server thread, at the end of a Genesis travel of {@code shipIds}. Never throws. */
     public static void carry(Collection<Long> shipIds, Quaterniondc rotation, double scale) {
         if (broken || shipIds.isEmpty() || !ModPresence.isLoaded("the_vmod")) return;
@@ -80,6 +90,13 @@ public final class VmodHolds {
                 Camafy.LOGGER.info("[Camafy] VMod's physgun hold on ship {} carried through VS Genesis' travel (distance x{})",
                         state.getMainShipId(), scale);
             }
+        }
+
+        static boolean holding(long shipId) {
+            for (PlayerPhysgunState state : ServerPhysgunState.INSTANCE.getPlayerStates().values()) {
+                if (state.getMainShipId() == shipId) return true;
+            }
+            return false;
         }
 
         private static boolean holds(PlayerPhysgunState state, Collection<Long> shipIds) {

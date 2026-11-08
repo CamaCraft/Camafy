@@ -53,6 +53,12 @@ import java.util.List;
  * colour) and draw with it whenever Backported Clouds says the cloud pass has it ({@code CloudFade.style()}, read by
  * reflection), so a storm's shade and the weather's fog sit on the same clouds the renderer would have drawn.
  *
+ * <p>Storm tops ({@code render.stormCloudsWhiteFromAbove}, 0.1.78): a storm's grey is its shaded base, seen from under it. From
+ * above the camera sees the sunlit top, so a cloud the camera is over loses the shade of a weather that rains or thunders, over
+ * {@link #TOP_REACH} blocks, and keeps its thickness: a storm goes from dark to white as one climbs past it, and meets the white
+ * storms Backported Clouds draws on the planet from space. Smog, dust and ash are the colour they are from anywhere; their shade's
+ * amount goes to the shader negative to say so.
+ *
  * <p>Render thread only.
  *
  * @since 0.1.36
@@ -75,6 +81,8 @@ public final class CloudShading {
     private static final float INNER = 0.5F;
     /** The shade is gone at this share of the radius (well past the cell's edge: storm clouds overhang their rain). */
     private static final float OUTER = 1.6F;
+    /** Blocks over a cloud at which a rain cloud has lost its shade. */
+    private static final float TOP_REACH = 24.0F;
     /** Clouds are gone in weather fog at this many times the fog's reach (the terrain fog's end). */
     static final float CLOUD_FOG_REACH = 1.5F;
 
@@ -99,6 +107,8 @@ public final class CloudShading {
      * same way the renderer would have ({@code CamafyCloudFade}).
      */
     private static int cloudFade;
+    /** This pass's {@link #TOP_REACH}, 0 with the option off. */
+    private static float stormTops;
     private static @Nullable MethodHandle fadeStyle;
     private static boolean fadeLookedUp;
     /**
@@ -140,6 +150,11 @@ public final class CloudShading {
     /** The fade the last cloud pass was drawn with (the harness reads it): 1 Backported Clouds' horizon fade, 0 the renderer's own. */
     public static int cloudFade() {
         return cloudFade;
+    }
+
+    /** The blocks over a cloud at which a rain cloud has lost its shade in the last cloud pass, 0 for never (the harness reads it). */
+    public static float stormTopReach() {
+        return stormTops;
     }
 
     /** Backported Clouds' planet below for the cloud pass, by reflection (it is optional); none without it. */
@@ -202,6 +217,7 @@ public final class CloudShading {
         CLOUD_FOG[3] = 0.0F;
         cloudFogScale = fog ? fogScale : 1.0F;
         cloudFade = fadeStyle();
+        stormTops = CamafyClientConfig.stormCloudsWhiteFromAbove() ? TOP_REACH : 0.0F;
         planetBelow = planetBelow();
         if ((!storms && !fog) || ShaderPacks.inUse()) return;
         ClientWeatherState state = ClientWeatherHooks.state();
@@ -304,7 +320,8 @@ public final class CloudShading {
             if (edge > MAX_RANGE) continue;
             // full shade over the cell's core, fading from half its radius to well past its edge
             float inner = (float) (radius * INNER);
-            found.add(new double[]{-priority(edge, radius * OUTER, amount), dx, dz, inner, radius * OUTER, shade.r(), shade.g(), shade.b(), amount});
+            boolean rainCloud = c.profile().rain() > 0.0F || c.profile().thunder() > 0.0F;
+            found.add(new double[]{-priority(edge, radius * OUTER, amount), dx, dz, inner, radius * OUTER, shade.r(), shade.g(), shade.b(), rainCloud ? amount : -amount});
         }
         found.sort((a, b) -> Double.compare(a[0], b[0]));
         cellCount = Math.min(MAX_CELLS, found.size());
@@ -354,6 +371,7 @@ public final class CloudShading {
         storm.safeGetUniform("CamafyCloudFog").set(CLOUD_FOG[0], CLOUD_FOG[1], CLOUD_FOG[2], CLOUD_FOG[3]);
         storm.safeGetUniform("CamafyFogScale").set(cloudFogScale);
         storm.safeGetUniform("CamafyCloudFade").set((float) cloudFade, 0.0F, 0.0F, 0.0F);
+        storm.safeGetUniform("CamafyStormTops").set(stormTops);
         storm.safeGetUniform("CamafyPlanetBelow").set(planetBelow[0], planetBelow[1], planetBelow[2], planetBelow[3]);
         storm.safeGetUniform("CamafyPlanetBelowAlpha").set(planetBelow[4]);
         for (int i = 0; i < MAX_CELLS; i++) {

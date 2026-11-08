@@ -27,6 +27,7 @@ public final class CamafyConfig {
     private static final int CURRENT_VERSION = 1;
     private static final ForgeConfigSpec.BooleanValue AD_ASTRA_SHIP_GRAVITY;
     private static final ForgeConfigSpec.BooleanValue SCALED_SHIP_FIXES;
+    private static final ForgeConfigSpec.BooleanValue CLOCKWORK_CONTROLLERS_OFF_SMALL_SHIPS;
     private static final ForgeConfigSpec.BooleanValue CONTACT_GOVERNOR;
     private static final ForgeConfigSpec.DoubleValue CONTACT_GOVERNOR_MARGIN;
     private static final ForgeConfigSpec.BooleanValue MOVING_PISTONS_PASS_THROUGH;
@@ -75,6 +76,8 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> GENESIS_RUNTIME_WORLD_PLANETS;
     private static final ForgeConfigSpec.BooleanValue GENESIS_LOCAL_TIME_ON_PLANETS;
     private static final ForgeConfigSpec.BooleanValue GENESIS_TRAVEL_KEEPS_MOTION;
+    private static final ForgeConfigSpec.BooleanValue GENESIS_GROUND_FACE_AGREES;
+    private static final ForgeConfigSpec.BooleanValue GENESIS_ENTRY_MATCHES_THE_VIEW;
     private static final ForgeConfigSpec.BooleanValue GENESIS_TRAVEL_CARRIES_PHYSGUN_HOLDS;
     private static final ForgeConfigSpec.DoubleValue GENESIS_RUNTIME_PLANET_SPACING;
     private static final ForgeConfigSpec.BooleanValue GENESIS_STAR_HEAT;
@@ -120,6 +123,12 @@ public final class CamafyConfig {
                         "is replaced by the drag of the scaled hull, and pushes Camafy applies at a point on a scaled ship act at the",
                         "scaled lever arm. Off: VS's own behaviour. Other VS builds are always left alone.")
                 .define("scaledShipFixes", true);
+        CLOCKWORK_CONTROLLERS_OFF_SMALL_SHIPS = b.comment(
+                        "VS Clockwork's balloon and wander controllers come off a ship Valkyrien Skies has scaled below 1 (VS Genesis's",
+                        "space, /vs scale) while they hold no balloon or wander block: holding nothing, they still turn the ship toward",
+                        "upright with a torque sized for a full-size ship, which throws a ship at 1/16 into a tumble of hundreds of rad/s.",
+                        "Off: the controllers stay.")
+                .define("clockworkControllersOffSmallShips", true);
         CONTACT_GOVERNOR = b.comment(
                         "A physics step in which a ship touched terrain or another ship (or took a collision impulse) may not leave",
                         "it with more energy than it had, beyond the margin below: contacts only give back what met, so nothing",
@@ -429,6 +438,18 @@ public final class CamafyConfig {
                         "/time set run on such a planet sets its own time of day, and a night slept through there brings its",
                         "morning (the other planets' hours move with the one clock). Off: Genesis' own. Only with Genesis 0.7.")
                 .define("localTimeOnPlanets", true);
+        GENESIS_GROUND_FACE_AGREES = b.comment(
+                        "VS Genesis lays a world's sky on one face of its planet, and draws the planet below you and lets a ship out",
+                        "over the opposite one: a different continent under you on the way up, and at noon you came out over the night",
+                        "side. On: the planet below and a ship's way out use the sky's face. Off: Genesis' own. Only with Genesis 0.7;",
+                        "-Dcamafy.genesisGroundFace=false leaves the mixins out.")
+                .define("groundFaceAgrees", true);
+        GENESIS_ENTRY_MATCHES_THE_VIEW = b.comment(
+                        "VS Genesis brings a ship in from space when it touches a planet, and from there the planet below looks far smaller",
+                        "than it just did: arriving throws you back from it. On: ships and whatever falls alone come in further out, where",
+                        "the planet looks as it will on arrival (46 blocks over Earth at 8 chunks). Off: when they touch it.",
+                        "-Dcamafy.genesisEntryWindow=false forces it off.")
+                .define("entryMatchesTheView", true);
         GENESIS_TRAVEL_KEEPS_MOTION = b.comment(
                         "VS Genesis 0.7 turns a ship flying out to space (or down to a planet) so the planet is under it, and turns",
                         "its velocity with it, but not its spin: a ship turning about its own up came out of the transition",
@@ -624,6 +645,11 @@ public final class CamafyConfig {
         });
     }
 
+    /** {@code valkyrienSkies.clockworkControllersOffSmallShips} (default true). @since 0.1.80 */
+    public static boolean clockworkControllersOffSmallShips() {
+        return ConfigUtil.getOr(CLOCKWORK_CONTROLLERS_OFF_SMALL_SHIPS, true);
+    }
+
     /** {@code valkyrienSkies.scaledShipFixes} (default true). @since 0.1.18 */
     public static boolean scaledShipFixes() {
         return ConfigUtil.getOr(SCALED_SHIP_FIXES, true);
@@ -732,6 +758,16 @@ public final class CamafyConfig {
     /** {@code genesis.localTimeOnPlanets} (default true). @since 0.1.47 */
     public static boolean genesisLocalTimeOnPlanets() {
         return ConfigUtil.getOr(GENESIS_LOCAL_TIME_ON_PLANETS, true);
+    }
+
+    /** {@code genesis.entryMatchesTheView} (default true). @since 0.1.78 */
+    public static boolean genesisEntryMatchesTheView() {
+        return ConfigUtil.getOr(GENESIS_ENTRY_MATCHES_THE_VIEW, true);
+    }
+
+    /** {@code genesis.groundFaceAgrees} (default true). @since 0.1.78 */
+    public static boolean genesisGroundFaceAgrees() {
+        return ConfigUtil.getOr(GENESIS_GROUND_FACE_AGREES, true);
     }
 
     /** {@code genesis.travelKeepsMotion} (default true). @since 0.1.50 */

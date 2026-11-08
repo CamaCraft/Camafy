@@ -57,6 +57,8 @@
     "genesis.GenesisShipSpinMixin",
     "genesis.GenesisEntityCollectMixin",
     "genesis.CelestialNearestStarCacheMixin",
+    "genesis.GenesisExitFaceMixin",
+    "genesis.GenesisEntryWindowMixin",
     "fantasy.FantasyWorldEventsMixin",
     "fantasy.MultiworldReopenPerSaveMixin",
     "fantasy.RuntimeWorldDataMixin",
@@ -95,6 +97,7 @@
   ],
   "client": [
     "client.genesis.PlanetTextureFallbackMixin",
+    "client.genesis.PlanetBelowFaceMixin",
     "client.stellarview.ViewCentersByKindMixin",
     "client.sereneseasons.SeasonHandlerClientClockMixin",
     "client.distanthorizons.DhTintFastPathMixin",
