@@ -124,6 +124,12 @@ public interface VsBackend {
     /** Sets VS's static flag on a server ship; false when the ship can't be resolved. @since 0.1.82 */
     boolean setStatic(ShipRef ship, boolean value);
 
+    /** Scales a server ship in place (VS's own scaling, position and motion kept); false when it can't be. @since 0.1.83 */
+    boolean setScale(ShipRef ship, double scale);
+
+    /** Moves a server ship to a pose with a velocity, a spin and a scale in one step (VS's own teleport). @since 0.1.83 */
+    boolean teleport(ShipRef ship, org.joml.Vector3dc pos, org.joml.Quaterniondc rot, org.joml.Vector3dc vel, org.joml.Vector3dc omega, double scale);
+
     /** Gravity acting on this ship, m/s², world axes; null when unresolved. */
     @Nullable
     Vec3 gravity(ShipRef ship);

@@ -16,6 +16,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
 import org.joml.Quaterniond;
+import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 
 import java.lang.ref.WeakReference;
@@ -728,6 +729,40 @@ public final class ShipRef {
         if (b == null) return false;
         try {
             return b.isStatic(this);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.CORE, t);
+            return false;
+        }
+    }
+
+    /**
+     * Scales the ship in place, keeping its position, orientation and motion (VS's own scaling, as {@code /vs scale}).
+     * Server only; false when unresolved or the scale isn't positive.
+     *
+     * @since 0.1.83
+     */
+    public boolean setScale(double scale) {
+        VsBackend b = backend();
+        if (b == null) return false;
+        try {
+            return b.setScale(this, scale);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.CORE, t);
+            return false;
+        }
+    }
+
+    /**
+     * Moves the ship to a pose with a velocity, a spin (radians a second, world axes) and a scale in one step, as VS's
+     * {@code /vs teleport} does; riders go with it. Server only; false when unresolved or the scale isn't positive.
+     *
+     * @since 0.1.83
+     */
+    public boolean teleport(Vec3 pos, Quaterniondc rot, Vec3 vel, Vec3 omega, double scale) {
+        VsBackend b = backend();
+        if (b == null) return false;
+        try {
+            return b.teleport(this, new Vector3d(pos.x, pos.y, pos.z), rot, new Vector3d(vel.x, vel.y, vel.z), new Vector3d(omega.x, omega.y, omega.z), scale);
         } catch (Throwable t) {
             VsSupport.fail(VsSupport.CORE, t);
             return false;

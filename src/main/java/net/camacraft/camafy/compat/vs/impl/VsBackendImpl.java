@@ -281,6 +281,21 @@ public final class VsBackendImpl implements VsBackend {
     }
 
     @Override
+    public boolean setScale(ShipRef ref, double scale) {
+        if (!(VsTyped.resolve(ref) instanceof ServerShip ship) || !(scale > 0.0) || !Double.isFinite(scale)) return false;
+        ShipTransform t = ship.getTransform();
+        org.joml.Vector3dc vel = ship instanceof LoadedServerShip loaded ? loaded.getVelocity() : new org.joml.Vector3d();
+        org.joml.Vector3dc omega = ship instanceof LoadedServerShip loaded ? loaded.getOmega() : new org.joml.Vector3d();
+        return VsTeleport.teleport(ref.level().getServer(), ship, t.getPositionInWorld(), t.getShipToWorldRotation(), vel, omega, scale);
+    }
+
+    @Override
+    public boolean teleport(ShipRef ref, org.joml.Vector3dc pos, org.joml.Quaterniondc rot, org.joml.Vector3dc vel, org.joml.Vector3dc omega, double scale) {
+        if (!(VsTyped.resolve(ref) instanceof ServerShip ship) || !(scale > 0.0) || !Double.isFinite(scale)) return false;
+        return VsTeleport.teleport(ref.level().getServer(), ship, pos, rot, vel, omega, scale);
+    }
+
+    @Override
     public boolean setStatic(ShipRef ref, boolean value) {
         if (!(VsTyped.resolve(ref) instanceof ServerShip ship)) return false;
         ship.setStatic(value);

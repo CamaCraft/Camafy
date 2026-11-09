@@ -114,6 +114,11 @@ public final class VsTickRate {
     }
 
     /** VS's pipeline asking its config whether physics is synchronized: the user's answer, or yes while the command holds the clockwork. */
+    /** Whether VS steps its physics inside the game tick now (the user's setting, or the tick command holding it). */
+    public static boolean isSynchronized() {
+        return userSynchronized || controlled;
+    }
+
     public static boolean synchronizePhysics(Object physicsThreadSettings) {
         boolean user = Boolean.TRUE.equals(read(physicsThreadSettings, "getSynchronizePhysics", false));
         userSynchronized = user;

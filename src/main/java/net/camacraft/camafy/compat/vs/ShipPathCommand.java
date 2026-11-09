@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -25,10 +26,12 @@ import java.util.Locale;
 
 /**
  * {@code /shippath} (permission 2): paths for {@link ShipPaths}. {@code create <name>} binds a path to the ship under
- * the player, else the one they look at; {@code node add <name> [pauseSeconds] [face]} adds the player's position as a
- * node ({@code face}: the ship arrives with the heading it has now); {@code node list|remove|clear}, {@code mode <name>
- * loop|bounce|once}, {@code speed <name> <m/s>}, {@code start|stop|remove <name>}, {@code goto <name> <node>},
- * {@code bind <name>} (another ship), {@code list}, {@code info <name>}. Since 0.1.82.
+ * the player, else the one they look at; {@code node add <name> [pauseSeconds] [pose]} adds the player's position as a
+ * node ({@code pose}: the ship arrives as it stands now, orientation and scale); {@code node set <name> <index>
+ * rotation <yaw> <pitch> <roll>}, {@code ... scale <scale>}, {@code ... pause <seconds>}, {@code ... keep} (no
+ * orientation or scale asked); {@code node list|remove|clear}, {@code mode <name> loop|bounce|once}, {@code speed <name>
+ * <m/s>}, {@code start|stop|remove <name>}, {@code goto <name> <node>}, {@code bind <name>} (another ship), {@code list},
+ * {@code info <name>}; {@code spin <name> <yaw/s> [pitch/s] [roll/s]} turns the ship continuously (0 stops it). Since 0.1.82.
  */
 public final class ShipPathCommand {
     private ShipPathCommand() {}
@@ -58,7 +61,6 @@ public final class ShipPathCommand {
             if (ship == null) return fail(ctx, "Stand on the ship or look at it.");
             path.shipId = ship.id();
             path.dimension = p.serverLevel().dimension();
-            path.holdYaw = Double.NaN;
             ShipPaths.changed(path);
             return ok(ctx, "Path '" + path.name + "' now moves ship " + ship.id() + ".");
         })));
@@ -67,16 +69,23 @@ public final class ShipPathCommand {
                         .executes(ctx -> addNode(ctx, 0, false))
                         .then(Commands.argument("pauseSeconds", IntegerArgumentType.integer(0, 3600))
                                 .executes(ctx -> addNode(ctx, IntegerArgumentType.getInteger(ctx, "pauseSeconds"), false))
-                                .then(Commands.literal("face").executes(ctx -> addNode(ctx, IntegerArgumentType.getInteger(ctx, "pauseSeconds"), true))))))
+                                .then(Commands.literal("pose").executes(ctx -> addNode(ctx, IntegerArgumentType.getInteger(ctx, "pauseSeconds"), true))))))
+                .then(Commands.literal("set").then(named().then(Commands.argument("node", IntegerArgumentType.integer(0))
+                        .then(Commands.literal("rotation").then(Commands.argument("yaw", DoubleArgumentType.doubleArg(-360, 360))
+                                .then(Commands.argument("pitch", DoubleArgumentType.doubleArg(-180, 180)).then(Commands.argument("roll", DoubleArgumentType.doubleArg(-180, 180)).executes(ctx ->
+                                        setNode(ctx, n -> new ShipPaths.Node(n.x(), n.y(), n.z(), DoubleArgumentType.getDouble(ctx, "yaw"), DoubleArgumentType.getDouble(ctx, "pitch"),
+                                                DoubleArgumentType.getDouble(ctx, "roll"), n.scale(), n.pauseTicks()), "rotation set"))))))
+                        .then(Commands.literal("scale").then(Commands.argument("scale", DoubleArgumentType.doubleArg(0.01, 16.0)).executes(ctx ->
+                                setNode(ctx, n -> new ShipPaths.Node(n.x(), n.y(), n.z(), n.yaw(), n.pitch(), n.roll(), DoubleArgumentType.getDouble(ctx, "scale"), n.pauseTicks()), "scale set"))))
+                        .then(Commands.literal("pause").then(Commands.argument("seconds", IntegerArgumentType.integer(0, 3600)).executes(ctx ->
+                                setNode(ctx, n -> new ShipPaths.Node(n.x(), n.y(), n.z(), n.yaw(), n.pitch(), n.roll(), n.scale(), IntegerArgumentType.getInteger(ctx, "seconds") * 20), "wait set"))))
+                        .then(Commands.literal("keep").executes(ctx ->
+                                setNode(ctx, n -> new ShipPaths.Node(n.x(), n.y(), n.z(), Double.NaN, Double.NaN, Double.NaN, Double.NaN, n.pauseTicks()), "keeps orientation and scale"))))))
                 .then(Commands.literal("list").then(named().executes(ctx -> {
                     ShipPaths.Path path = path(ctx);
                     if (path == null) return 0;
                     StringBuilder sb = new StringBuilder("Path '" + path.name + "': " + path.nodes.size() + " node(s)");
-                    for (int i = 0; i < path.nodes.size(); i++) {
-                        ShipPaths.Node n = path.nodes.get(i);
-                        sb.append(String.format(Locale.ROOT, "\n %d%s: %.1f %.1f %.1f%s%s", i, i == path.index ? " <" : "", n.x(), n.y(), n.z(),
-                                n.pauseTicks() > 0 ? ", wait " + n.pauseTicks() / 20 + "s" : "", Double.isNaN(n.yaw()) ? "" : ", face " + Math.round(n.yaw()) + " deg"));
-                    }
+                    for (int i = 0; i < path.nodes.size(); i++) sb.append("\n ").append(describe(i, path.nodes.get(i), i == path.index));
                     return ok(ctx, sb.toString());
                 })))
                 .then(Commands.literal("remove").then(named().then(Commands.argument("node", IntegerArgumentType.integer(0)).executes(ctx -> {
@@ -115,11 +124,17 @@ public final class ShipPathCommand {
             ShipPaths.changed(path);
             return ok(ctx, String.format(Locale.ROOT, "Path '%s' at %.1f m/s.", path.name, path.speed));
         }))));
+        root.then(Commands.literal("spin").then(named().then(Commands.argument("yawPerSecond", DoubleArgumentType.doubleArg(-720, 720))
+                .executes(ctx -> spin(ctx, DoubleArgumentType.getDouble(ctx, "yawPerSecond"), 0, 0))
+                .then(Commands.argument("pitchPerSecond", DoubleArgumentType.doubleArg(-720, 720))
+                        .executes(ctx -> spin(ctx, DoubleArgumentType.getDouble(ctx, "yawPerSecond"), DoubleArgumentType.getDouble(ctx, "pitchPerSecond"), 0))
+                        .then(Commands.argument("rollPerSecond", DoubleArgumentType.doubleArg(-720, 720)).executes(ctx ->
+                                spin(ctx, DoubleArgumentType.getDouble(ctx, "yawPerSecond"), DoubleArgumentType.getDouble(ctx, "pitchPerSecond"), DoubleArgumentType.getDouble(ctx, "rollPerSecond"))))))));
         root.then(Commands.literal("start").then(named().executes(ctx -> {
             ShipPaths.Path path = path(ctx);
             if (path == null) return 0;
             if (!ShipPaths.available()) return fail(ctx, "Ship paths aren't available here (valkyrienSkies.shipPaths, Valkyrien Skies).");
-            if (!ShipPaths.start(path.name)) return fail(ctx, "Path '" + path.name + "' has no nodes.");
+            if (!ShipPaths.start(path.name)) return fail(ctx, "Path '" + path.name + "' has no nodes and no spin.");
             return ok(ctx, "Path '" + path.name + "' started toward node " + path.index + ".");
         })));
         root.then(Commands.literal("stop").then(named().executes(ctx -> {
@@ -135,6 +150,8 @@ public final class ShipPathCommand {
             if (i >= path.nodes.size()) return fail(ctx, "No node " + i + ".");
             path.index = i;
             path.pauseLeft = 0;
+            path.legFrom = null;
+            path.legRot = null;
             ShipPaths.changed(path);
             return ok(ctx, "Path '" + path.name + "' heads for node " + i + ".");
         }))));
@@ -147,22 +164,22 @@ public final class ShipPathCommand {
         root.then(Commands.literal("list").executes(ctx -> {
             StringBuilder sb = new StringBuilder("Ship paths: " + ShipPaths.all().size());
             for (ShipPaths.Path p : ShipPaths.all()) {
-                sb.append(String.format(Locale.ROOT, "\n %s: ship %d, %d node(s), %s, %.1f m/s, %s", p.name, p.shipId, p.nodes.size(),
-                        p.mode.name().toLowerCase(Locale.ROOT), p.speed, p.running ? "running (node " + p.index + ")" : "stopped"));
+                sb.append(String.format(Locale.ROOT, "\n %s: ship %d, %d node(s), %s, %.1f m/s%s, %s", p.name, p.shipId, p.nodes.size(),
+                        p.mode.name().toLowerCase(Locale.ROOT), p.speed, spinText(p), p.running ? "running (node " + p.index + ")" : "stopped"));
             }
             return ok(ctx, sb.toString());
         }));
         root.then(Commands.literal("info").then(named().executes(ctx -> {
             ShipPaths.Path p = path(ctx);
             if (p == null) return 0;
-            return ok(ctx, String.format(Locale.ROOT, "Path '%s': ship %d in %s, %d node(s), %s, %.1f m/s, %s%s", p.name, p.shipId,
-                    p.dimension.location(), p.nodes.size(), p.mode.name().toLowerCase(Locale.ROOT), p.speed,
+            return ok(ctx, String.format(Locale.ROOT, "Path '%s': ship %d in %s, %d node(s), %s, %.1f m/s%s, %s%s", p.name, p.shipId,
+                    p.dimension.location(), p.nodes.size(), p.mode.name().toLowerCase(Locale.ROOT), p.speed, spinText(p),
                     p.running ? "running toward node " + p.index : "stopped", p.pauseLeft > 0 ? ", waiting " + p.pauseLeft / 20 + "s" : ""));
         })));
         dispatcher.register(root);
     }
 
-    private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String> named() {
+    private static RequiredArgumentBuilder<CommandSourceStack, String> named() {
         return Commands.argument("name", StringArgumentType.word()).suggests((c, b) -> {
             List<String> names = new ArrayList<>();
             for (ShipPaths.Path p : ShipPaths.all()) names.add(p.name);
@@ -170,21 +187,64 @@ public final class ShipPathCommand {
         });
     }
 
-    private static int addNode(CommandContext<CommandSourceStack> ctx, int pauseSeconds, boolean face) {
+    private static String spinText(ShipPaths.Path p) {
+        return p.spins() ? String.format(Locale.ROOT, ", spin %.0f/%.0f/%.0f deg/s", p.spinYaw, p.spinPitch, p.spinRoll) : "";
+    }
+
+    private static int spin(CommandContext<CommandSourceStack> ctx, double yaw, double pitch, double roll) {
+        ShipPaths.Path path = path(ctx);
+        if (path == null) return 0;
+        path.spinYaw = yaw;
+        path.spinPitch = pitch;
+        path.spinRoll = roll;
+        path.spun = null;
+        ShipPaths.changed(path);
+        return ok(ctx, path.spins() ? String.format(Locale.ROOT, "Path '%s' spins %.0f deg/s yaw, %.0f pitch, %.0f roll.", path.name, yaw, pitch, roll)
+                : "Path '" + path.name + "' no longer spins.");
+    }
+
+    private interface NodeEdit {
+        ShipPaths.Node apply(ShipPaths.Node node);
+    }
+
+    private static int setNode(CommandContext<CommandSourceStack> ctx, NodeEdit edit, String what) {
+        ShipPaths.Path path = path(ctx);
+        if (path == null) return 0;
+        int i = IntegerArgumentType.getInteger(ctx, "node");
+        if (i >= path.nodes.size()) return fail(ctx, "No node " + i + ".");
+        path.nodes.set(i, edit.apply(path.nodes.get(i)));
+        ShipPaths.changed(path);
+        return ok(ctx, "Node " + i + ": " + what + ". " + describe(i, path.nodes.get(i), false));
+    }
+
+    static String describe(int i, ShipPaths.Node n, boolean current) {
+        StringBuilder sb = new StringBuilder(String.format(Locale.ROOT, "%d%s: %.1f %.1f %.1f", i, current ? " <" : "", n.x(), n.y(), n.z()));
+        if (n.hasRotation()) sb.append(String.format(Locale.ROOT, ", yaw %.0f pitch %.0f roll %.0f", Double.isNaN(n.yaw()) ? 0 : n.yaw(),
+                Double.isNaN(n.pitch()) ? 0 : n.pitch(), Double.isNaN(n.roll()) ? 0 : n.roll()));
+        if (n.hasScale()) sb.append(String.format(Locale.ROOT, ", scale %.2f", n.scale()));
+        if (n.pauseTicks() > 0) sb.append(", wait ").append(n.pauseTicks() / 20).append("s");
+        return sb.toString();
+    }
+
+    private static int addNode(CommandContext<CommandSourceStack> ctx, int pauseSeconds, boolean pose) {
         ServerPlayer p = ctx.getSource().getPlayer();
         ShipPaths.Path path = path(ctx);
         if (path == null) return 0;
         if (p == null) return fail(ctx, "A player must run this.");
-        double yaw = Double.NaN;
-        if (face) {
+        double yaw = Double.NaN, pitch = Double.NaN, roll = Double.NaN, scale = Double.NaN;
+        if (pose) {
             ShipRef ship = Ships.byId(p.serverLevel(), path.shipId);
-            if (ship == null || !ship.exists()) return fail(ctx, "The path's ship isn't loaded, so its heading can't be read.");
-            yaw = Math.toDegrees(ShipPaths.headingOf(ship));
+            double[] angles = ship == null || !ship.exists() ? null : ShipPaths.eulerOf(ship);
+            if (angles == null) return fail(ctx, "The path's ship isn't loaded, so its pose can't be read.");
+            yaw = angles[0];
+            pitch = angles[1];
+            roll = angles[2];
+            scale = ship.scale();
         }
-        path.nodes.add(new ShipPaths.Node(p.getX(), p.getY(), p.getZ(), yaw, pauseSeconds * 20));
+        ShipPaths.Node node = new ShipPaths.Node(p.getX(), p.getY(), p.getZ(), yaw, pitch, roll, scale, pauseSeconds * 20);
+        path.nodes.add(node);
         ShipPaths.changed(path);
-        return ok(ctx, String.format(Locale.ROOT, "Node %d at %.1f %.1f %.1f%s%s.", path.nodes.size() - 1, p.getX(), p.getY(), p.getZ(),
-                pauseSeconds > 0 ? ", wait " + pauseSeconds + "s" : "", face ? ", facing as the ship does now" : ""));
+        return ok(ctx, "Added " + describe(path.nodes.size() - 1, node, false));
     }
 
     @Nullable
