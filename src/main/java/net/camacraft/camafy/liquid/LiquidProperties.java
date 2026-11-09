@@ -80,7 +80,7 @@ public final class LiquidProperties {
     /** A status effect to apply: its registry id, amplifier (0 = level I) and duration in ticks. */
     public record EffectSpec(ResourceLocation effect, int amplifier, int durationTicks) {
         public EffectSpec(String effect, int amplifier, int durationTicks) {
-            this(new ResourceLocation(effect), amplifier, durationTicks);
+            this(ResourceLocation.parse(effect), amplifier, durationTicks);
         }
     }
 

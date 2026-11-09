@@ -57,7 +57,7 @@ import org.joml.Vector3f;
  */
 public final class BlobShadow {
     private static final RenderType SHADOW_RENDER_TYPE =
-            RenderType.entityShadow(new ResourceLocation("textures/misc/shadow.png"));
+            RenderType.entityShadow(ResourceLocation.parse("textures/misc/shadow.png"));
     /** Ship-space blobs never sample further than this from their centre (a huge entity on a tiny ship). */
     private static final float MAX_SHIP_REACH = 32.0F;
     /** A face whose outward normal points this far up (its world Y, of 1) is one a shadow falls on. */
