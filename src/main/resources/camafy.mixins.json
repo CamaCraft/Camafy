@@ -135,6 +135,7 @@
     "vs.ClockworkDebugDepthMixin",
     "client.flywheel.FlywheelLightDataCollectorMixin",
     "client.flywheel.FlywheelLightStorageMixin",
+    "client.flywheel.FlywheelSourcesFarPlaneMixin",
     "client.vs.ClientChunkCacheShipChunksMixin",
     "client.vs.ClientLevelInstancedShipsMixin",
     "client.vs.BlockEntityVisualRenderOriginMixin",
