@@ -15,7 +15,7 @@ import java.util.Set;
  * @since 0.1.70
  */
 public enum BanKind {
-    RECIPE("recipe", "every recipe that makes the item is removed (the clients' recipe books and JEI follow)"),
+    RECIPE("recipe", "every recipe that makes the item is removed (the clients' recipe books and JEI follow), and villagers and wandering traders no longer offer it"),
     INVENTORY("inventory", "the item is taken out of players' inventories, ender chests, open containers and item-held containers"),
     PICKUP("pickup", "the item can't be picked up, and one dropped or spawned on the ground vanishes"),
     USE("use", "the item can't be used: right and left clicks with it do nothing"),

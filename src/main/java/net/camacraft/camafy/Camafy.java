@@ -72,9 +72,12 @@ public final class Camafy {
         net.camacraft.camafy.compat.matchswitches.MatchSwitches.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Carry On, Vein Mining, Multimine, Waystones refused by a host (0.1.95)
         net.camacraft.camafy.screen.ServerScreens.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:screen: screens the server defines and opens on clients, /screen (0.1.95)
         net.camacraft.camafy.economy.Economy.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // the economy hook, its stand-in and /camafy money (0.1.96)
+        net.camacraft.camafy.economy.travel.TravelQuotes.init(); // camafy:travel: the price of each trip of an open travel menu, for its list (0.1.107)
+        net.camacraft.camafy.announce.Announcements.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // server announcements, /announce, camafy-announcements.json (0.1.108)
         net.camacraft.camafy.network.Disconnects.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:session: why each player left, quit, lost or kicked (0.1.97)
         net.camacraft.camafy.storage.Storage.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // shared storage: local, network (the hub) or database, /camafy storage (0.1.98)
         net.camacraft.camafy.clientmods.ClientMods.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // mods every client must have, True Darkness's settings to clients (0.1.74)
+        net.camacraft.camafy.compat.enigmaticgraves.Graves.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Enigmatic Graves: a host's graves rule, Warzone graves robbed after a day (0.1.107)
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();
     }

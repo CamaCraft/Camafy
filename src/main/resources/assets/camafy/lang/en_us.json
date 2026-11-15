@@ -75,6 +75,6 @@
   "camafy.itemban.disabled": "Item bans are off (bans.enabled in camafy-common.toml)",
   "camafy.itemban.reason": " for: %s",
   "camafy.itemban.deferred": " (clients follow within a second)",
-  "planet.genesis.moon": "Moon (Genesis)",
+  "planet.genesis.moon": "Moon",
   "planet.genesis.malachite": "Malachite"
 }

@@ -1260,7 +1260,7 @@ public final class ServerScreenView extends Screen {
             String k = "element." + e.id;
             out.put(k, e.type);
             JsonObject o = e.json();
-            for (String f : new String[] {"text", "label"}) if (o.has(f)) out.put(k + "." + f, text(o, f).getString());
+            for (String f : new String[] {"text", "label", "tooltip"}) if (o.has(f)) out.put(k + "." + f, text(o, f).getString());
             if (o.has("value") && !e.isInput()) out.put(k + ".value", str(o, "value", ""));
             if (o.has("max")) out.put(k + ".max", str(o, "max", ""));
             ItemStack item = o.has("item") ? stack(o.get("item")) : null;

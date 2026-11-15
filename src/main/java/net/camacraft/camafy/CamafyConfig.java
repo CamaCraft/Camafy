@@ -86,6 +86,19 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue FANTASY_WORLDS_TICK;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> CLOSED_DIMENSIONS;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> REDIRECTED_DIMENSIONS;
+    /**
+     * {@code worlds.redirectedDimensions}' default: Ad Astra's orbits into Genesis' space beside their bodies, Ad Astra's moon
+     * folded into Genesis' (0.1.107; until then Earth orbit alone).
+     */
+    private static final List<String> DEFAULT_REDIRECTS = List.of(
+            "ad_astra:earth_orbit -> genesis:great_unknown near minecraft:overworld if genesis",
+            "ad_astra:moon -> genesis:moon if genesis_ad_astra",
+            "ad_astra:moon_orbit -> genesis:great_unknown near genesis:moon if genesis",
+            "ad_astra:mars_orbit -> genesis:great_unknown near ad_astra:mars if genesis_ad_astra",
+            "ad_astra:venus_orbit -> genesis:great_unknown near ad_astra:venus if genesis_ad_astra",
+            "ad_astra:mercury_orbit -> genesis:great_unknown near ad_astra:mercury if genesis_ad_astra",
+            "ad_astra:glacio_orbit -> genesis:great_unknown near ad_astra:glacio if genesis_ad_astra");
+
     private static final ForgeConfigSpec.BooleanValue MULTIWORLD_LIST_PER_SAVE;
     private static final ForgeConfigSpec.BooleanValue FANTASY_WORLDS_KEEP_THEIR_DATA;
     private static final ForgeConfigSpec.BooleanValue GENESIS_ENTITIES_LAND_ON_BODIES;
@@ -541,8 +554,12 @@ public final class CamafyConfig {
                         "arrive where Genesis puts a ship leaving that body, and its pull leaves them be a while) and 'if <mod id>'",
                         "(only while that mod is loaded). <from> as Camafy's Dimensions reads it (ids, * wildcards, type:...), <to> a",
                         "world's id. Rockets, portals and /execute in ... tp into <from> go to <to> instead, with what rides them; a",
-                        "player who logs in in <from> is sent on. The default sends Ad Astra's Earth orbit to Genesis' space round Earth.")
-                .defineListAllowEmpty("redirectedDimensions", List.of("ad_astra:earth_orbit -> genesis:great_unknown near minecraft:overworld if genesis"),
+                        "player who logs in in <from> is sent on. A planet of Ad Astra's data redirected to a VS Genesis body's world gives",
+                        "that body its place on Ad Astra's rocket screen (its tier, temperature and orbit; the body's world is where the",
+                        "rocket lands) and is gone from the screen itself (since 0.1.107). The default makes one solar system of Ad Astra",
+                        "and Genesis: every Ad Astra orbit leads into Genesis' space beside its body, and Ad Astra's moon is Genesis' moon",
+                        "(Genesis-Ad Astra puts desh and cheese ore on it).")
+                .defineListAllowEmpty("redirectedDimensions", DEFAULT_REDIRECTS,
                         o -> o instanceof String s && net.camacraft.camafy.world.DimensionRedirects.invalidEntries(List.of(s)).isEmpty());
         b.pop();
         b.comment("Create").push("create");
@@ -655,6 +672,9 @@ public final class CamafyConfig {
         net.camacraft.camafy.economy.EconomyConfig.define(b); // [economy] the economy hook and its stand-in (0.1.96)
         net.camacraft.camafy.storage.StorageConfig.define(b); // [storage] shared storage: its mode, folder and database (0.1.98)
         net.camacraft.camafy.field.FieldConfig.define(b); // [fields] areas shown as an animated wall (0.1.100)
+        net.camacraft.camafy.compat.enigmaticgraves.GraveConfig.define(b); // [graves] Warzone graves, a host's graves rule (0.1.107)
+        net.camacraft.camafy.schedule.ScheduleConfig.define(b); // [schedules] the time zone of every schedule (0.1.108)
+        net.camacraft.camafy.announce.AnnounceConfig.define(b); // [announce] server announcements (0.1.108)
         SPEC = b.build();
     }
 
@@ -834,9 +854,9 @@ public final class CamafyConfig {
         return ConfigUtil.getOr(CLOSED_DIMENSIONS, List.of());
     }
 
-    /** {@code worlds.redirectedDimensions} (default Ad Astra's Earth orbit to Genesis' space round Earth). @since 0.1.50 */
+    /** {@code worlds.redirectedDimensions} (default: {@link #DEFAULT_REDIRECTS}). @since 0.1.50 */
     public static List<? extends String> redirectedDimensions() {
-        return ConfigUtil.getOr(REDIRECTED_DIMENSIONS, List.of("ad_astra:earth_orbit -> genesis:great_unknown near minecraft:overworld if genesis"));
+        return ConfigUtil.getOr(REDIRECTED_DIMENSIONS, DEFAULT_REDIRECTS);
     }
 
     /** {@code genesis.rocketsReachGenesisBodies} (default true). @since 0.1.106 */

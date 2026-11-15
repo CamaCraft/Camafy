@@ -4,6 +4,7 @@ import net.camacraft.camafy.Camafy;
 import net.camacraft.camafy.CamafyConfig;
 import net.camacraft.camafy.compat.ModPresence;
 import net.camacraft.camafy.world.ClosedDimensions;
+import net.camacraft.camafy.world.DimensionRedirects;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -53,6 +54,14 @@ import java.util.Optional;
  * <p>The list is worked out when the server has started, every five seconds after (a world made or deleted), and before
  * Ad Astra sends its planets to a joining player or after {@code /reload} (which reloads Ad Astra's data without them);
  * when it changes, every player is sent Ad Astra's planets again. Only with Genesis 0.7 and Ad Astra 1.15.</p>
+ *
+ * <p><b>Folded planets</b> (0.1.107). A planet of Ad Astra's own data whose world is redirected to a Genesis body's world
+ * ({@code worlds.redirectedDimensions}: by default {@code ad_astra:moon -> genesis:moon}) is one body, not two: its entry
+ * is taken off Ad Astra's screen and given to the body (Ad Astra's tier, temperature, gravity, solar power, solar system
+ * and orbit; oxygen as Ad Astra answers it for the body's world), so the screen shows one Moon and its rocket lands on
+ * Genesis' moon in its lander. A redirect alone would not do: Ad Astra spawns its lander in the world it set out for
+ * and the redirect would send the player on without it. Taking the redirect out of the list gives the planet back;
+ * {@code -Dcamafy.genesisFoldRedirectedPlanets=false} leaves the fold out for a run.</p>
  */
 public final class RocketDestinations {
     private static final int PERIOD = 100;
@@ -64,11 +73,17 @@ public final class RocketDestinations {
     /** A body's tier once worked out (positions move with the orbits; the tier should not). */
     private static final Map<ResourceLocation, Integer> TIERS = new HashMap<>();
 
+    /** Ad Astra's own planets folded into a Genesis body: the planet's world, its entry as Ad Astra read it. */
+    private static final Map<ResourceKey<Level>, Object> FOLDED = new LinkedHashMap<>();
+    /** The bodies folded planets went to, with the planet each stands for. */
+    private static final Map<ResourceKey<Level>, ResourceKey<Level>> FOLD_TARGETS = new LinkedHashMap<>();
+    private static final boolean FOLD = !"false".equals(System.getProperty("camafy.genesisFoldRedirectedPlanets"));
+
     private static boolean looked, works;
     private static Map<ResourceKey<Level>, Object> planets;
     private static Map<ResourceKey<Level>, ResourceKey<Level>> launchDimensions;
     private static Constructor<?> planet;
-    private static Method sync, hasOxygen;
+    private static Method sync, hasOxygen, pTemperature, pGravity, pSolarPower, pSolarSystem, pOrbit, pTier;
     private static Object oxygenApi;
 
     private RocketDestinations() {}
@@ -81,12 +96,18 @@ public final class RocketDestinations {
         });
         // before Ad Astra's own listener sends its planets (a join, or after /reload, which cleared them)
         forge.addListener(EventPriority.HIGHEST, (OnDatapackSyncEvent e) -> {
-            if (e.getPlayer() == null) ADDED.clear(); // a reload: Ad Astra's data was read anew
+            if (e.getPlayer() == null) { // a reload: Ad Astra's data was read anew
+                ADDED.clear();
+                FOLDED.clear();
+                FOLD_TARGETS.clear();
+            }
             refresh(e.getPlayerList().getServer(), false);
         });
         forge.addListener((ServerStoppedEvent e) -> {
             ADDED.clear();
             TIERS.clear();
+            FOLDED.clear();
+            FOLD_TARGETS.clear();
         });
     }
 
@@ -97,7 +118,8 @@ public final class RocketDestinations {
 
     private static void refresh(MinecraftServer server, boolean resync) {
         if (!CamafyConfig.genesisRocketsReachBodies()) {
-            if (!ADDED.isEmpty() && look()) {
+            if ((!ADDED.isEmpty() || !FOLDED.isEmpty()) && look()) {
+                unfoldAll();
                 ADDED.keySet().forEach(k -> {
                     planets.remove(k);
                     launchDimensions.remove(k);
@@ -108,6 +130,7 @@ public final class RocketDestinations {
             return;
         }
         if (!look()) return;
+        boolean folded = fold(server);
         ServerLevel overworld = server.overworld();
         List<Celestials.Body> bodies = Celestials.bodies(overworld);
         if (bodies.isEmpty()) return;
@@ -119,13 +142,19 @@ public final class RocketDestinations {
             ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, b.id());
             ServerLevel world = server.getLevel(key);
             if (world == null || ClosedDimensions.isClosed(world) || Celestials.isSpace(world)) continue;
+            if (FOLD_TARGETS.containsKey(key)) continue; // stands for a folded planet of Ad Astra's
             if (planets.containsKey(key) && !ADDED.containsKey(key)) continue; // Ad Astra's own entry
             wanted.put(key, tier(b, byId));
         }
-        if (wanted.equals(ADDED) && wanted.keySet().stream().allMatch(planets::containsKey)) return;
-        boolean changed = false;
+        Map<ResourceKey<Level>, Integer> mine = new LinkedHashMap<>(ADDED);
+        mine.keySet().removeAll(FOLD_TARGETS.keySet());
+        if (wanted.equals(mine) && wanted.keySet().stream().allMatch(planets::containsKey)) {
+            if (folded && resync) resyncAll(server);
+            return;
+        }
+        boolean changed = folded;
         for (ResourceKey<Level> gone : new ArrayList<>(ADDED.keySet())) {
-            if (!wanted.containsKey(gone)) {
+            if (!wanted.containsKey(gone) && !FOLD_TARGETS.containsKey(gone)) {
                 planets.remove(gone);
                 launchDimensions.remove(gone);
                 ADDED.remove(gone);
@@ -148,6 +177,102 @@ public final class RocketDestinations {
             Camafy.LOGGER.info("Ad Astra's rockets reach VS Genesis' bodies: {} added to its planets (genesis.rocketsReachGenesisBodies)", String.join(", ", named));
         }
         if (changed && resync) resyncAll(server);
+    }
+
+    /**
+     * Folds Ad Astra's planets redirected to a Genesis body's world into that body, and gives back the ones whose
+     * redirect is gone (see the class notes). True when Ad Astra's data changed.
+     */
+    private static boolean fold(MinecraftServer server) {
+        if (!FOLD) return false;
+        boolean changed = false;
+        // given back: a folded planet whose redirect no longer leads to the same body
+        for (ResourceKey<Level> from : new ArrayList<>(FOLDED.keySet())) {
+            ResourceKey<Level> to = foldTarget(server, from);
+            if (to == null || !from.equals(FOLD_TARGETS.get(to))) {
+                unfold(from);
+                changed = true;
+            }
+        }
+        for (ResourceKey<Level> from : new ArrayList<>(planets.keySet())) {
+            if (FOLDED.containsKey(from) || ADDED.containsKey(from)) continue;
+            ResourceKey<Level> to = foldTarget(server, from);
+            if (to == null || FOLD_TARGETS.containsKey(to)) continue;
+            Object original = planets.get(from);
+            Object entry = foldedEntry(to, original);
+            if (entry == null) return changed;
+            int tier;
+            try {
+                tier = (int) pTier.invoke(original);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                fail(e);
+                return changed;
+            }
+            // the body's own entry, if it was added as a Genesis body before, gives way to the folded one
+            planets.remove(from);
+            launchDimensions.values().removeIf(from::equals);
+            planets.put(to, entry);
+            launchDimensions.put(to, to);
+            FOLDED.put(from, original);
+            FOLD_TARGETS.put(to, from);
+            ADDED.put(to, tier);
+            Camafy.LOGGER.info("Ad Astra's {} is VS Genesis' {} on the rocket screen (tier {}; worlds.redirectedDimensions)",
+                    from.location(), to.location(), tier);
+            changed = true;
+        }
+        return changed;
+    }
+
+    /** The Genesis body world Ad Astra's planet {@code from} is redirected to, or null when it isn't (or isn't there). */
+    private static @Nullable ResourceKey<Level> foldTarget(MinecraftServer server, ResourceKey<Level> from) {
+        ServerLevel fromLevel = server.getLevel(from);
+        DimensionRedirects.Route r = DimensionRedirects.routeFor(from, fromLevel == null ? null : fromLevel.dimensionTypeId());
+        if (r == null || r.near() != null) return null; // into space beside a body: an orbit, not a planet
+        ResourceKey<Level> to = ResourceKey.create(Registries.DIMENSION, r.to());
+        ServerLevel world = server.getLevel(to);
+        if (world == null || ClosedDimensions.isClosed(world) || Celestials.isSpace(world)) return null;
+        return Celestials.bodyOf(world) != null ? to : null;
+    }
+
+    /** The entry Ad Astra's planet gives the body it was folded into: its own values, the body's world and oxygen. */
+    private static @Nullable Object foldedEntry(ResourceKey<Level> to, Object original) {
+        try {
+            boolean oxygen = (boolean) hasOxygen.invoke(oxygenApi, to);
+            return planet.newInstance(to, oxygen, pTemperature.invoke(original), pGravity.invoke(original), pSolarPower.invoke(original),
+                    pSolarSystem.invoke(original), pOrbit.invoke(original), pTier.invoke(original), List.of());
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            fail(e);
+            return null;
+        }
+    }
+
+    private static void unfold(ResourceKey<Level> from) {
+        Object original = FOLDED.remove(from);
+        ResourceKey<Level> to = null;
+        for (Map.Entry<ResourceKey<Level>, ResourceKey<Level>> e : FOLD_TARGETS.entrySet()) {
+            if (e.getValue().equals(from)) to = e.getKey();
+        }
+        if (to != null) {
+            FOLD_TARGETS.remove(to);
+            ADDED.remove(to);
+            planets.remove(to);
+            launchDimensions.remove(to);
+        }
+        if (original != null) {
+            planets.put(from, original);
+            launchDimensions.put(from, from);
+        }
+    }
+
+    private static void unfoldAll() {
+        for (ResourceKey<Level> from : new ArrayList<>(FOLDED.keySet())) unfold(from);
+    }
+
+    /** Ad Astra's planets folded into Genesis bodies: planet world -> body world. Server thread. */
+    public static Map<ResourceKey<Level>, ResourceKey<Level>> folded() {
+        Map<ResourceKey<Level>, ResourceKey<Level>> out = new LinkedHashMap<>();
+        FOLD_TARGETS.forEach((to, from) -> out.put(from, to));
+        return out;
     }
 
     /** The tier a rocket needs for this body (see the class notes). */
@@ -242,6 +367,12 @@ public final class RocketDestinations {
             Class<?> record = Class.forName("earth.terrarium.adastra.api.planets.Planet");
             planet = record.getConstructor(ResourceKey.class, boolean.class, short.class, float.class, int.class,
                     ResourceLocation.class, Optional.class, int.class, List.class);
+            pTemperature = record.getMethod("temperature");
+            pGravity = record.getMethod("gravity");
+            pSolarPower = record.getMethod("solarPower");
+            pSolarSystem = record.getMethod("solarSystem");
+            pOrbit = record.getMethod("orbit");
+            pTier = record.getMethod("tier");
             sync = Class.forName("earth.terrarium.adastra.AdAstra").getMethod("onDatapackSync", ServerPlayer.class);
             Class<?> oxygen = Class.forName("earth.terrarium.adastra.api.systems.OxygenApi");
             oxygenApi = oxygen.getField("API").get(null);
@@ -262,6 +393,7 @@ public final class RocketDestinations {
     /** For a log line or a command: the added worlds and tiers. */
     public static String describe() {
         if (ADDED.isEmpty()) return "none";
+        // folded planets are in ADDED under their body, with the planet's tier
         List<String> out = new ArrayList<>();
         ADDED.forEach((k, t) -> out.add(String.format(Locale.ROOT, "%s tier %d", k.location(), t)));
         return String.join(", ", out);

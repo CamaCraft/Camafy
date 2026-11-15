@@ -82,7 +82,9 @@ final class ScreenWidgets {
 
         @Override
         protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            DashboardTheme.button(g, this, alpha, "primary".equals(style) || isSelected());
+            // a primary button that can't be used is drawn as any button that can't be: dark, greyed text, no accent
+            // (0.1.108; before, its accent fill made it look usable)
+            DashboardTheme.button(g, this, alpha, active && "primary".equals(style) || isSelected());
             if ("danger".equals(style)) {
                 int x = getX(), y = getY(), w = getWidth(), h = getHeight(), c = active ? DashboardTheme.BAD : 0xFF6A3A38;
                 g.fill(x, y, x + w, y + 1, c);

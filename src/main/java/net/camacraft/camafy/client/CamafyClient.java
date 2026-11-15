@@ -62,6 +62,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.genesis.PlanetTextures.init(forgeBus);
         net.camacraft.camafy.client.genesis.RuntimePlanetsClient.init();
         net.camacraft.camafy.client.genesis.WillowPlanksPack.init(modBus); // Genesis' Withering Willow planks get a texture, so Every Compat's and Supplementaries' blocks of that wood do (0.1.106)
+        net.camacraft.camafy.client.texture.Recolours.init(modBus); // textures made from other mods' own art in another material's colours (0.1.107; nothing without config/camafy-recolours.json)
         LiquidDrinkingClient.bootstrap(forgeBus);
         net.camacraft.camafy.client.liquid.FluidLogClient.init();
         net.camacraft.camafy.client.liquid.CoatDrips.init(forgeBus);

@@ -1,5 +1,6 @@
 package net.camacraft.camafy.mixin.redstone;
 
+import net.camacraft.camafy.compat.locks.LocksRedstone;
 import net.camacraft.camafy.compat.vs.ShipRedstone;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -59,10 +60,12 @@ public abstract class LevelShipRedstoneMixin implements SignalGetter {
     /**
      * Vanilla's six neighbours, then a ship block sharing the cell itself ({@link ShipRedstone#sameCellSignal}:
      * a ship's redstone block resting on a world rail powers it). The same-cell test is one volatile read while
-     * no loaded ship carries redstone.
+     * no loaded ship carries redstone. A block Locks Reforged has locked hears nothing ({@link LocksRedstone}):
+     * Locks adds this same method to {@code Level} for that, and Mixin keeps only this one.
      */
     @Override
     public boolean hasNeighborSignal(BlockPos pos) {
+        if (LocksRedstone.locked((Level) (Object) this, pos)) return false;
         if (this.getSignal(pos.below(), Direction.DOWN) > 0) return true;
         if (this.getSignal(pos.above(), Direction.UP) > 0) return true;
         if (this.getSignal(pos.north(), Direction.NORTH) > 0) return true;

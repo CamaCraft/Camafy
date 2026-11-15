@@ -171,7 +171,11 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             // 0.1.106: no backpack inside a backpack by way of a shulker box or a bundle (compat.usefulbackpacks.BackpackNesting)
             {"net.camacraft.camafy.mixin.usefulbackpacks.", "usefulbackpacks", "camafy.backpackNesting"},
             // 0.1.99: Heracles' quest tutorial toast off on a fresh install (not a match rule, but gated the same way)
-            {"net.camacraft.camafy.mixin.client.heracles.", "heracles", "camafy.heraclesTutorialOff"}};
+            {"net.camacraft.camafy.mixin.client.heracles.", "heracles", "camafy.heraclesTutorialOff"},
+            // 0.1.107: other mods' recipe-book screens (Biomancy's Bio-Forge) keep their recipes under Not Enough Recipe Book (client.compat.nerb)
+            {"net.camacraft.camafy.mixin.client.nerb.", "nerb", "camafy.nerbRecipeCollections"},
+            // 0.1.107: the price of each trip in Waystones' list, as the server priced it (economy.travel.TravelQuotes)
+            {"net.camacraft.camafy.mixin.client.waystones.", "waystones", "camafy.waystonesPrices"}};
 
     /** 0.1.96: Multimine's progress packets held to what the server can check (compat.multimine.MultiMineGuard). */
     private static final String MULTIMINE_GUARD_MIXINS = "net.camacraft.camafy.mixin.multimineguard.";
@@ -181,6 +185,11 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.equals("net.camacraft.camafy.mixin.client.PlayerModelPronePoseMixin")) {
             // 0.1.106: a player lying on land looks and aims along their view (client.render.PronePose)
             return !"false".equals(System.getProperty("camafy.proneLooksAlongTheView"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.flerovium.")) {
+            // 0.1.107: a Backported Spears spear's icon drawn once with Flerovium (client.compat.flerovium.SpearIcons)
+            return modVersionStartsWith("flerovium", "1.2.") && modVersionStartsWith("spears", "1.4.")
+                    && !"false".equals(System.getProperty("camafy.spearIconRepair"));
         }
         if (mixinClassName.startsWith(MULTIMINE_GUARD_MIXINS)) {
             return hasMod("multimine") && !"false".equals(System.getProperty("camafy.multimineGuard"));
