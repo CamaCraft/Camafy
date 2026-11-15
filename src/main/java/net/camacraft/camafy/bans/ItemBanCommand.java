@@ -126,7 +126,7 @@ public final class ItemBanCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext build) {
         HolderLookup<Item> items = build.holderLookup(Registries.ITEM);
-        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("itemban").requires(s -> s.hasPermission(3));
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("itemban").requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.itemban", 3));
         root.executes(ctx -> list(ctx, null));
         root.then(Commands.literal("add")
                 .then(Commands.literal("hand")

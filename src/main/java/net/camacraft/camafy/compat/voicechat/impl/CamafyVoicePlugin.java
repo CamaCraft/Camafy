@@ -99,6 +99,11 @@ public final class CamafyVoicePlugin implements VoicechatPlugin {
         VoicechatServerApi voice = event.getVoicechat();
         MicrophonePacket packet = event.getPacket();
         UUID id = sender.getPlayer().getUuid();
+        if (net.camacraft.camafy.compat.voicechat.VoiceMutes.muted(id)) {
+            // a server mod holds this player silent (a minigame's silent stage): neither proximity nor team voice
+            event.cancel();
+            return;
+        }
         // the sequence number isn't on MicrophonePacket itself; a builder carries it
         long sequence = packet.staticSoundPacketBuilder().build().getSequenceNumber();
         boolean marked = (sequence & TeamVoice.TEAM_MARK) != 0;

@@ -40,7 +40,8 @@ public final class FastRaycast {
     /**
      * Whether any ray inside {@code swept} could hit a block or fluid. Every cell a clip
      * traverses lies inside the swept volume, so if all of them are air no clip can hit and the
-     * rays can be skipped. Conservative: true when the volume is too big to scan cheaply.
+     * rays can be skipped. Conservative: true when the volume is too big to scan cheaply. A chunk that is not loaded
+     * in full counts as empty and is never loaded or waited for.
      */
     public static boolean mayHitAnything(Level level, AABB swept) {
         int minX = Mth.floor(swept.minX);
@@ -55,8 +56,21 @@ public final class FastRaycast {
             return true;
         }
 
+        // read only chunks that are there in full: Level.getBlockState waits on the server thread for a chunk that is
+        // still being generated (seconds beside a player flying into new land), and nothing can be hit in one
+        net.minecraft.world.level.chunk.ChunkSource chunks = level.getChunkSource();
+        net.minecraft.world.level.chunk.LevelChunk chunk = null;
+        int chunkX = Integer.MIN_VALUE;
+        int chunkZ = Integer.MIN_VALUE;
         for (BlockPos pos : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) {
-            if (!level.getBlockState(pos).isAir()) {
+            int cx = pos.getX() >> 4;
+            int cz = pos.getZ() >> 4;
+            if (cx != chunkX || cz != chunkZ) {
+                chunkX = cx;
+                chunkZ = cz;
+                chunk = chunks.getChunkNow(cx, cz);
+            }
+            if (chunk != null && !chunk.getBlockState(pos).isAir()) {
                 return true;
             }
         }

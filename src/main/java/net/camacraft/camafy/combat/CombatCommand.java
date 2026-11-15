@@ -35,7 +35,7 @@ public final class CombatCommand {
     }
 
     private static void register(CommandDispatcher<CommandSourceStack> d) {
-        LiteralArgumentBuilder<CommandSourceStack> config = Commands.literal("config").requires(s -> s.hasPermission(2))
+        LiteralArgumentBuilder<CommandSourceStack> config = Commands.literal("config").requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.combat.config", 2))
                 .executes(CombatCommand::listConfig);
         for (Map.Entry<String, ForgeConfigSpec.ConfigValue<?>> entry : CombatConfig.SETTINGS.entrySet()) {
             String name = entry.getKey();
@@ -60,16 +60,16 @@ public final class CombatCommand {
         d.register(Commands.literal("combat")
                 .executes(CombatCommand::self)
                 .then(Commands.literal("status").executes(CombatCommand::self)
-                        .then(Commands.argument("player", EntityArgument.player()).requires(s -> s.hasPermission(2))
+                        .then(Commands.argument("player", EntityArgument.player()).requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.combat.status", 2))
                                 .executes(c -> status(c, EntityArgument.getPlayer(c, "player")))))
-                .then(Commands.literal("tag").requires(s -> s.hasPermission(2))
+                .then(Commands.literal("tag").requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.combat.tag", 2))
                         .then(Commands.argument("players", EntityArgument.players())
                                 .executes(c -> tag(c, CombatConfig.tagSeconds()))
                                 .then(Commands.argument("seconds", IntegerArgumentType.integer(1, 3600))
                                         .executes(c -> tag(c, IntegerArgumentType.getInteger(c, "seconds"))))))
-                .then(Commands.literal("untag").requires(s -> s.hasPermission(2))
+                .then(Commands.literal("untag").requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.combat.tag", 2))
                         .then(Commands.argument("players", EntityArgument.players()).executes(CombatCommand::untag)))
-                .then(Commands.literal("bodies").requires(s -> s.hasPermission(2)).executes(CombatCommand::bodies))
+                .then(Commands.literal("bodies").requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.combat.bodies", 2)).executes(CombatCommand::bodies))
                 .then(config));
     }
 

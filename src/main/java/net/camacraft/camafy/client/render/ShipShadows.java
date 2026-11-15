@@ -464,6 +464,9 @@ public final class ShipShadows {
         }
         if (level == null || !CamafyClientConfig.shipShadows() || !Ships.available()) return;
         if (!mc.options.entityShadows().get()) return;
+        // a shader pack with a shadow pass draws the ship's real shadow (the ship is in that pass as terrain is), and
+        // Iris leaves vanilla's blobs under entities out then: the blob under a ship goes the same way
+        if (!CamafyClientConfig.shipShadowsUnderShaderPacks() && net.camacraft.camafy.client.weather.ShaderPacks.drawsShadows()) return;
         float strength = CamafyClientConfig.shipShadowStrength();
         if (strength <= 0.0F) return;
         // a client-side monotonic clock in ticks: the level's game time follows the server's time packets,

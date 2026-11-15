@@ -4,7 +4,10 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import kotlin.Unit;
 import net.camacraft.camafy.Camafy;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import net.camacraft.camafy.compat.vs.ShipSchematics;
+import net.camacraft.camafy.compat.vs.Ships;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -43,6 +46,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * {@link ShipSchematics} on VMod 1.9 (its toolgun's Schem mode, called directly): a copy holds the ship
@@ -61,27 +65,74 @@ public final class VmodShipSchematics implements ShipSchematics {
     private static final int CLEAR_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS
             | Block.UPDATE_MOVE_BY_PISTON;
 
+    /**
+     * A copy at once is VMod's own with its "may be interrupted between chunks" setting off: its queue then reads
+     * every chunk of every ship and the entities in one call at the end of a server tick, and reports from that same
+     * call, which is where {@code done} runs.
+     */
     @Override
-    public boolean copy(ServerLevel level, ServerPlayer actor, long shipId, Consumer<Copy> done) {
+    public boolean copy(ServerLevel level, ServerPlayer actor, long shipId, CopyOptions options, Consumer<Copy> done) {
         LoadedServerShip ship = VsTyped.loadedServer(level, shipId);
         if (ship == null) return false;
+        if (options.atOnce() && !fitsAtOnce(level, shipId)) {
+            Camafy.LOGGER.warn("[Camafy] ship {} and what is joined to it are too large to copy within one tick (their boxes hold more than {} block positions)",
+                    shipId, MAX_AT_ONCE_CELLS);
+            return false;
+        }
         VModShipSchematicV2 schematic = new VModShipSchematicV2();
         SchematicActionsQueue.CopySchematicSettings settings = new SchematicActionsQueue.CopySchematicSettings(
-                true, true, true, true, Set.of(), Set.of(), SchemCompatObj.INSTANCE, VMOD_LOG);
+                true, true, !options.atOnce(), true, Set.of(), Set.of(), SchemCompatObj.INSTANCE, VMOD_LOG);
         return VModShipSchematicV2Kt.makeFrom(schematic, level, actor, UUID.randomUUID(), ship, settings, () -> {
-            onServer(level, () -> done.accept(finishCopy(schematic)));
+            onServer(level, () -> done.accept(finishCopy(level, schematic, options)));
             return Unit.INSTANCE;
         });
     }
 
+    @Override
+    public boolean fitsAtOnce(ServerLevel level, long shipId) {
+        long cells = 0;
+        LongSet ids = new LongOpenHashSet(Ships.connected(level, shipId));
+        ids.add(shipId);
+        for (long id : ids) {
+            LoadedServerShip ship = VsTyped.loadedServer(level, id);
+            AABBic box = ship == null ? null : ship.getShipAABB();
+            if (box == null) continue;
+            // VMod reads a block more on every side
+            cells += (box.maxX() - box.minX() + 2L) * (box.maxY() - box.minY() + 2L) * (box.maxZ() - box.minZ() + 2L);
+            if (cells > MAX_AT_ONCE_CELLS) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Takes the entities the caller doesn't want out of VMod's copy before it becomes bytes: they are not in the
+     * schematic, not in {@link Copy#entities()} and so not removed with the vehicle. An entry without an id (VMod
+     * writes an empty one for an entity seated on another) or whose entity is no longer there is left as it is.
+     */
+    private static int filterEntities(ServerLevel level, VModShipSchematicV2 schematic, Predicate<Entity> wanted) {
+        int left = 0;
+        for (Map.Entry<Long, List<EntityItem>> ship : schematic.getEntityData().entrySet()) {
+            List<EntityItem> kept = new ArrayList<>();
+            for (EntityItem item : ship.getValue()) {
+                CompoundTag tag = item.getTag();
+                Entity entity = tag != null && tag.hasUUID("UUID") ? level.getEntity(tag.getUUID("UUID")) : null;
+                if (entity == null || wanted.test(entity)) kept.add(item);
+                else left++;
+            }
+            if (kept.size() != ship.getValue().size()) ship.setValue(kept);
+        }
+        return left;
+    }
+
     @Nullable
-    private static Copy finishCopy(VModShipSchematicV2 schematic) {
+    private static Copy finishCopy(ServerLevel level, VModShipSchematicV2 schematic, CopyOptions options) {
         try {
             IShipSchematicInfo info = schematic.getInfo();
             if (info == null || info.getShipsInfo().isEmpty()) return null;
+            int left = options.entities() == null ? 0 : filterEntities(level, schematic, options.entities());
             ByteBuf buffer = ShipSchematic.writeSchematicToBuffer(schematic);
             if (buffer == null) return null;
-            byte[] bytes = ByteBufUtil.getBytes(buffer);
+            byte[] bytes = withCargo(level, ByteBufUtil.getBytes(buffer), ids(info));
             List<UUID> entities = new ArrayList<>();
             List<String> kinds = new ArrayList<>();
             for (List<EntityItem> list : schematic.getEntityData().values()) {
@@ -91,8 +142,8 @@ public final class VmodShipSchematics implements ShipSchematics {
                 }
             }
             Copy copy = new Copy(bytes, ids(info), blocks(schematic), half(info), entities);
-            Camafy.LOGGER.info("[Camafy] ship schematic: {} ship(s), {} blocks, {} bytes, entities {}", copy.shipIds().length, copy.blocks(),
-                    bytes.length, kinds);
+            Camafy.LOGGER.info("[Camafy] ship schematic: {} ship(s), {} blocks, {} bytes, entities {}{}", copy.shipIds().length, copy.blocks(),
+                    bytes.length, kinds, left == 0 ? "" : ", " + left + " left in the world");
             return copy;
         } catch (RuntimeException | LinkageError e) {
             Camafy.LOGGER.error("[Camafy] reading VMod's copy of a ship failed", e);
@@ -168,9 +219,108 @@ public final class VmodShipSchematics implements ShipSchematics {
         return VModShipSchematicV2Kt.placeAt(data, level, actor, UUID.randomUUID(), center, rotation(yawRadians), settings, ships -> {
             long[] ids = new long[ships.size()];
             for (int i = 0; i < ids.length; i++) ids[i] = ships.get(i).getId();
-            onServer(level, () -> done.accept(ids));
+            onServer(level, () -> {
+                handCargo(level, bytes, ids);
+                seatPassengers(level, data, ids, true);
+                done.accept(ids);
+            });
             return Unit.INSTANCE;
         });
+    }
+
+    /** What other mods keep about the ships' blocks goes behind the schematic's bytes ({@code ShipCargo}). */
+    private static byte[] withCargo(ServerLevel level, byte[] bytes, long[] shipIds) {
+        if (!net.camacraft.camafy.compat.vs.ShipCargo.any()) return bytes;
+        List<CompoundTag> perShip = new ArrayList<>();
+        for (long id : shipIds) {
+            LoadedServerShip ship = VsTyped.loadedServer(level, id);
+            AABBic box = ship == null ? null : ship.getShipAABB();
+            perShip.add(box == null ? null : net.camacraft.camafy.compat.vs.ShipCargo.copy(level, id,
+                    new BlockPos(box.minX(), box.minY(), box.minZ()), new BlockPos(box.maxX() - 1, box.maxY() - 1, box.maxZ() - 1)));
+        }
+        return net.camacraft.camafy.compat.vs.ShipCargo.attach(bytes, perShip);
+    }
+
+    /** The pasted ships get back what was carried for them, ship by ship in the schematic's order. */
+    /**
+     * Puts the passengers of a pasted vehicle's entities back on their seats (0.1.92). VMod writes an entity with its
+     * passengers inside it, as the game saves them, and {@link #remove} takes them out of the world with it; its paste
+     * brings back the entity alone, so a mob in a minecart or a boat on a stored ship was gone for good. Each entity
+     * of the schematic that carried passengers is looked for among the pasted ones (by its id, else one of its kind
+     * at the pasted ships with nobody on it) and its passengers are loaded from the schematic onto it. One that
+     * already has passengers is left alone, so a VMod that restores them itself is not doubled. Looked for once more
+     * a second later when an entity was not there yet.
+     */
+    private static void seatPassengers(ServerLevel level, IShipSchematicDataV1 data, long[] shipIds, boolean again) {
+        try {
+            List<CompoundTag> carriers = new ArrayList<>();
+            for (List<EntityItem> list : data.getEntityData().values()) {
+                for (EntityItem item : list) {
+                    CompoundTag tag = item.getTag();
+                    if (tag != null && !tag.getList("Passengers", Tag.TAG_COMPOUND).isEmpty()) carriers.add(tag);
+                }
+            }
+            if (carriers.isEmpty()) return;
+            net.minecraft.world.phys.AABB area = null;
+            for (long id : shipIds) {
+                net.camacraft.camafy.compat.vs.ShipRef ref = Ships.byIdAny(level, id);
+                net.minecraft.world.phys.AABB box = ref == null ? null : ref.worldAabb();
+                if (box != null) area = area == null ? box : area.minmax(box);
+            }
+            Set<Entity> taken = new java.util.HashSet<>();
+            int missing = 0;
+            for (CompoundTag tag : carriers) {
+                Entity carrier = tag.hasUUID("UUID") ? level.getEntity(tag.getUUID("UUID")) : null;
+                if (carrier == null && area != null) {
+                    String kind = tag.getString("id");
+                    for (Entity candidate : level.getEntities((Entity) null, area.inflate(2.0), e -> e.getPassengers().isEmpty()
+                            && kind.equals(String.valueOf(net.minecraft.world.entity.EntityType.getKey(e.getType()))))) {
+                        if (!taken.contains(candidate)) {
+                            carrier = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (carrier == null) {
+                    missing++;
+                    continue;
+                }
+                if (!taken.add(carrier) || !carrier.getPassengers().isEmpty()) continue;
+                Entity seat = carrier;
+                for (Tag one : tag.getList("Passengers", Tag.TAG_COMPOUND)) {
+                    CompoundTag passenger = ((CompoundTag) one).copy();
+                    // the one that was stored left the world with the ship; a second paste of the same file gets a new id
+                    if (passenger.hasUUID("UUID") && level.getEntity(passenger.getUUID("UUID")) != null) passenger.remove("UUID");
+                    Entity loaded = net.minecraft.world.entity.EntityType.loadEntityRecursive(passenger, level, e -> {
+                        e.moveTo(seat.getX(), seat.getY(), seat.getZ(), e.getYRot(), e.getXRot());
+                        return e;
+                    });
+                    if (loaded != null && level.tryAddFreshEntityWithPassengers(loaded)) loaded.startRiding(seat, true);
+                }
+            }
+            if (missing > 0 && again) {
+                net.minecraft.server.MinecraftServer server = level.getServer();
+                server.tell(new net.minecraft.server.TickTask(server.getTickCount() + 20, () -> seatPassengers(level, data, shipIds, false)));
+            } else if (missing > 0) {
+                Camafy.LOGGER.warn("[Camafy] {} entity(ies) of a pasted vehicle that carried passengers were not found; their passengers are not back", missing);
+            }
+        } catch (RuntimeException | LinkageError e) {
+            Camafy.LOGGER.warn("[Camafy] couldn't seat the passengers of a pasted vehicle: {}", e.toString());
+        }
+    }
+
+    private static void handCargo(ServerLevel level, byte[] bytes, long[] shipIds) {
+        net.minecraft.nbt.ListTag cargo = net.camacraft.camafy.compat.vs.ShipCargo.cargo(bytes);
+        if (cargo == null) return;
+        for (int i = 0; i < shipIds.length && i < cargo.size(); i++) {
+            CompoundTag one = cargo.getCompound(i);
+            if (one.isEmpty()) continue;
+            LoadedServerShip ship = VsTyped.loadedServer(level, shipIds[i]);
+            AABBic box = ship == null ? null : ship.getShipAABB();
+            if (box == null) continue;
+            net.camacraft.camafy.compat.vs.ShipCargo.paste(level, shipIds[i], new BlockPos(box.minX(), box.minY(), box.minZ()),
+                    new BlockPos(box.maxX() - 1, box.maxY() - 1, box.maxZ() - 1), one);
+        }
     }
 
     /** The toolgun's paste rotation for a hit on an upward face, turned {@code yaw} about it. */
@@ -182,7 +332,7 @@ public final class VmodShipSchematics implements ShipSchematics {
     @Nullable
     private static IShipSchematic schematic(byte[] bytes) {
         try {
-            return ShipSchematic.getSchematicFromBytes(bytes);
+            return ShipSchematic.getSchematicFromBytes(net.camacraft.camafy.compat.vs.ShipCargo.strip(bytes));
         } catch (RuntimeException | LinkageError e) {
             Camafy.LOGGER.warn("[Camafy] couldn't read a ship schematic: {}", e.toString());
             return null;

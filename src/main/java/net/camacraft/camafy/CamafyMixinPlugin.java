@@ -67,6 +67,11 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     private static final String STELLARVIEW_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.stellarview.";
     /** Thirst Was Taken's rain drinking follows the local weather (compat.thirst.Thirst.rainSip): only with the mod. */
     private static final String THIRST_MIXINS = "net.camacraft.camafy.mixin.thirst.";
+    /**
+     * Iron's Spells' allies follow the match hosts (compat.ironsspellbooks.IronsSpellAllies, 0.1.95): only with Iron's
+     * 1.20.1-3.x (its versions read "1.20.1-3.16.3"), and not with {@code -Dcamafy.ironsSpellsAllies=false}.
+     */
+    private static final String IRONS_MIXINS = "net.camacraft.camafy.mixin.ironsspellbooks.";
     /** Create's flywheel as a real flywheel (compat.create.CreateFlywheels): only with Create 6.0.x. */
     private static final String CREATE_MIXINS = "net.camacraft.camafy.mixin.create.";
     /** Create's parts keep their angle through speed changes (client.create.SmoothKineticSpeeds): Create 6.0.x and Flywheel 1.0.x. */
@@ -87,6 +92,18 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
      * {@code -Dcamafy.jeiDeleteClick=false}.
      */
     private static final String JEI_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.jei.";
+    /**
+     * Twilight Forest 4.3's quest ram indicator leaves the crosshair's inverting blend function set for the rest of the
+     * HUD (0.1.101, mixin.client.twilightforest): only with Twilight Forest 4.3, and not with
+     * {@code -Dcamafy.twilightIndicatorBlend=false}.
+     */
+    private static final String TWILIGHT_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.twilightforest.";
+    /**
+     * Spiffy x Gnetum draws Spiffy HUD's elements under the whole HUD while Gnetum is not caching it (0.1.103,
+     * client.compat.spiffyhud.SpiffyHudOrder): only with Spiffy x Gnetum 1.x, and not with
+     * {@code -Dcamafy.spiffyHudOrder=false}.
+     */
+    private static final String SPIFFYXGNETUM_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.spiffyxgnetum.";
     /** Block entity visuals tested from Flywheel's render origin (0.1.77): only with VS 2.4.11, whose wrap it replaces, and Flywheel 1.0.x. */
     private static final String BLOCK_ENTITY_VISUAL_MIXIN = "net.camacraft.camafy.mixin.client.vs.BlockEntityVisualRenderOriginMixin";
     /**
@@ -112,6 +129,12 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     private static final String CAMERA_FLUID_MIXINS = "net.camacraft.camafy.mixin.client.camera.";
     /** Particle weather mods asked what falls by Camafy's local weather (0.1.64, client.weather.ParticleRainCompat). */
     private static final String PARTICLE_RAIN_MIXIN = "net.camacraft.camafy.mixin.client.weather.ParticleRainPrecipitationMixin";
+    /**
+     * Particle Rain 4.0 builds its heavy rain and heavy snow sprites in memory it does not clear (0.1.105,
+     * mixin.client.particlerain): only with Particle Rain 4.0, and not with
+     * {@code -Dcamafy.particleRainSpriteMemory=false}.
+     */
+    private static final String PARTICLE_RAIN_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.particlerain.";
     private static final String PRETTY_RAIN_MIXIN = "net.camacraft.camafy.mixin.client.weather.PrettyRainPrecipitationMixin";
     /**
      * Team voice's hooks into Simple Voice Chat's client (client.voicechat.TeamVoiceClient, 0.1.65): only with Simple Voice
@@ -133,8 +156,32 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.client.vs.ClientLevelInstancedShipsMixin",
             "net.camacraft.camafy.mixin.vs.SodiumCompatInstancedShipsMixin");
 
+    /**
+     * Hooks that let a minigame host switch another mod's mechanic off per player (0.1.95, compat.combatroll,
+     * compat.goprone, compat.pingwheel, compat.matchswitches): each only with its mod, and each with its own switch.
+     */
+    private static final String[][] MATCH_RULE_MIXINS = {
+            {"net.camacraft.camafy.mixin.goprone.", "goprone", "camafy.goProneRules"},
+            {"net.camacraft.camafy.mixin.combatroll.", "combatroll", "camafy.combatRollRules"},
+            {"net.camacraft.camafy.mixin.pingwheel.", "pingwheel", "camafy.pingWheelRouting"},
+            {"net.camacraft.camafy.mixin.carryon.", "carryon", "camafy.carryOnRules"},
+            {"net.camacraft.camafy.mixin.veinmining.", "veinmining", "camafy.veinMiningRules"},
+            {"net.camacraft.camafy.mixin.multimine.", "multimine", "camafy.multimineRules"},
+            {"net.camacraft.camafy.mixin.waystones.", "waystones", "camafy.waystonesRules"},
+            // 0.1.99: Heracles' quest tutorial toast off on a fresh install (not a match rule, but gated the same way)
+            {"net.camacraft.camafy.mixin.client.heracles.", "heracles", "camafy.heraclesTutorialOff"}};
+
+    /** 0.1.96: Multimine's progress packets held to what the server can check (compat.multimine.MultiMineGuard). */
+    private static final String MULTIMINE_GUARD_MIXINS = "net.camacraft.camafy.mixin.multimineguard.";
+
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.startsWith(MULTIMINE_GUARD_MIXINS)) {
+            return hasMod("multimine") && !"false".equals(System.getProperty("camafy.multimineGuard"));
+        }
+        for (String[] rule : MATCH_RULE_MIXINS) {
+            if (mixinClassName.startsWith(rule[0])) return hasMod(rule[1]) && !"false".equals(System.getProperty(rule[2]));
+        }
         if (mixinClassName.equals(BLOCK_ENTITY_VISUAL_MIXIN)) {
             String vs = vsVersion();
             return vs != null && vs.startsWith("2.4.11") && hasFlywheel10() && !"false".equals(System.getProperty("camafy.blockEntityVisualRenderOrigin"));
@@ -157,6 +204,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             return modVersionStartsWith("distanthorizons", "3.3") && !("false".equals(System.getProperty("camafy.dhLodsStartAtVanillaFade"))
                     && "false".equals(System.getProperty("camafy.dhLodsHiddenInFluids")));
         }
+        if (mixinClassName.startsWith(PARTICLE_RAIN_CLIENT_MIXINS)) {
+            return modVersionStartsWith("particlerain", "4.0.") && hasClassFile("pigcart/particlerain/TextureUtil.class")
+                    && !"false".equals(System.getProperty("camafy.particleRainSpriteMemory"));
+        }
         if (mixinClassName.equals(PARTICLE_RAIN_MIXIN)) {
             return hasClassFile("pigcart/particlerain/VersionUtil.class") && !"false".equals(System.getProperty("camafy.particleRainFollowsLocalWeather"));
         }
@@ -165,6 +216,12 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         }
         if (mixinClassName.equals(PRETTY_RAIN_MIXIN)) {
             return hasClassFile("com/leclowndu93150/particlerain/WeatherParticleSpawner.class") && !"false".equals(System.getProperty("camafy.particleRainFollowsLocalWeather"));
+        }
+        if (mixinClassName.startsWith(TWILIGHT_CLIENT_MIXINS)) {
+            return modVersionStartsWith("twilightforest", "4.3.") && !"false".equals(System.getProperty("camafy.twilightIndicatorBlend"));
+        }
+        if (mixinClassName.startsWith(SPIFFYXGNETUM_CLIENT_MIXINS)) {
+            return modVersionStartsWith("spiffyxgnetum", "1.") && !"false".equals(System.getProperty("camafy.spiffyHudOrder"));
         }
         if (mixinClassName.startsWith(JEI_CLIENT_MIXINS)) {
             return modVersionStartsWith("jei", "15.") && hasClassFile("mezz/jei/gui/input/handlers/CheatInputHandler.class")
@@ -186,6 +243,9 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith(EMBEDDIUM_MIXINS)) return hasMod("embeddium");
         if (mixinClassName.startsWith(FLYWHEEL_MIXINS)) return isFlywheel10();
         if (mixinClassName.startsWith(THIRST_MIXINS)) return hasMod("thirst");
+        if (mixinClassName.startsWith(IRONS_MIXINS)) {
+            return modVersionStartsWith("irons_spellbooks", "1.20.1-3.") && !"false".equals(System.getProperty("camafy.ironsSpellsAllies"));
+        }
         if (mixinClassName.startsWith(SERENESEASONS_MIXINS)) return modVersionStartsWith("sereneseasons", "9.");
         if (mixinClassName.startsWith(SERENESEASONS_CLIENT_MIXINS)) {
             return modVersionStartsWith("sereneseasons", "9.") && !"false".equals(System.getProperty("camafy.sereneSeasonsClientDrive"));

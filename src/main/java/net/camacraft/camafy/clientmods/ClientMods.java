@@ -50,7 +50,9 @@ public final class ClientMods {
             /** Forbidden mods the client has. */
             FORBIDDEN,
             /** Mods the client has that the server doesn't allow (allowedOnly). */
-            NOT_ALLOWED;
+            NOT_ALLOWED,
+            /** No mod list at all, or one no Forge client sends (0.1.88): nothing the rules could be held against. */
+            UNREADABLE;
 
             public String key() {
                 return name().toLowerCase(Locale.ROOT).replace('_', ' ');
@@ -60,18 +62,27 @@ public final class ClientMods {
 
     public static void init(IEventBus forge) {
         DarknessSync.init();
+        // who hears of a refused client (RefusalLog): made known now, so a permissions mod lists it from the start
+        net.camacraft.camafy.permission.Permissions.entry("camafy", "clientmods.notify", 2);
         forge.addListener((RegisterCommandsEvent e) -> ClientModsCommand.register(e.getDispatcher()));
         forge.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
             if (!(e.getEntity() instanceof ServerPlayer p) || !ClientModsConfig.enabled()) return;
             List<String> mods = clientMods(p);
-            if (mods == null) return; // no Forge handshake on this connection: nothing to check
             MinecraftServer server = p.getServer();
             boolean host = server != null && server.isSingleplayerOwner(p.getGameProfile());
-            Refusal refusal = host ? null : check(mods, required(), ClientModsConfig.forbidden(),
+            // A list the rules can't be held against (0.1.88): none at all (a connection that never answered Forge's
+            // mod list question was let in unchecked), or thousands of ids or ids of no mod (the checks below compared
+            // every id with every other on the server thread: a quarter of a million made-up ids froze it past the
+            // watchdog). Refused while a rule is set; clientMods.refuseUnreadable = false lets such a client in unchecked.
+            String unreadable = host || !anyRule() ? null : unreadable(mods);
+            if (unreadable != null && !ClientModsConfig.refuseUnreadable()) return;
+            if (mods == null && unreadable == null) return; // no Forge handshake and no rule to hold: nothing to check
+            Refusal refusal = unreadable != null ? new Refusal(Refusal.Reason.UNREADABLE, List.of(unreadable))
+                    : host ? null : check(mods, required(), ClientModsConfig.forbidden(),
                     ClientModsConfig.allowedOnly(), serverMods(), ClientModsConfig.allowed());
             if (refusal != null) {
                 Camafy.LOGGER.info("[Camafy] {} refused ({}): {}", p.getGameProfile().getName(), refusal.reason().key(), refusal.mods());
-                RefusalLog.record(server, p, refusal, mods);
+                RefusalLog.record(server, p, refusal, mods == null ? List.of() : mods);
                 p.connection.disconnect(refusal(refusal));
                 return;
             }
@@ -97,6 +108,40 @@ public final class ClientMods {
         List<String> out = ids(ClientModsConfig.required());
         if (ClientModsConfig.darknessRequired() && !out.contains(DarknessSync.MOD_ID)) out.add(DarknessSync.MOD_ID);
         return out;
+    }
+
+    /** The most mod ids a client's list may hold: several times the largest pack. */
+    public static final int MAX_MODS = 1000;
+    /** The longest a mod id may be (Forge's own limit). */
+    public static final int MAX_ID_LENGTH = 64;
+
+    /** Whether any rule is set that a client's list is held against. */
+    public static boolean anyRule() {
+        return !required().isEmpty() || !ClientModsConfig.forbidden().isEmpty() || ClientModsConfig.allowedOnly();
+    }
+
+    /**
+     * Why a reported list can't be checked, or null when it can: no list, more than {@link #MAX_MODS} ids, or an id
+     * that is no mod id (longer than {@link #MAX_ID_LENGTH}, empty, or holding anything but letters, digits,
+     * {@code _ - .}). The answer is short and safe to show and log.
+     */
+    public static @Nullable String unreadable(@Nullable List<String> clientMods) {
+        if (clientMods == null) return "no mod list";
+        if (clientMods.size() > MAX_MODS) return clientMods.size() + " mod ids";
+        for (String id : clientMods) {
+            if (id == null || !saneId(id)) return "a mod id no mod has";
+        }
+        return null;
+    }
+
+    static boolean saneId(String id) {
+        int n = id.length();
+        if (n == 0 || n > MAX_ID_LENGTH) return false;
+        for (int i = 0; i < n; i++) {
+            char c = id.charAt(i);
+            if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.')) return false;
+        }
+        return true;
     }
 
     /** The ids this server runs itself (always allowed), read once. */
@@ -140,25 +185,27 @@ public final class ClientMods {
     /** The client's mod ids that match any of the patterns, in the client's order. */
     public static List<String> matching(Collection<String> clientMods, Collection<? extends String> patterns) {
         List<Pattern> compiled = compile(patterns);
-        List<String> out = new ArrayList<>();
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
         for (String id : clientMods) {
             String lower = id.toLowerCase(Locale.ROOT);
-            if (matchesAny(lower, compiled) && !out.contains(lower)) out.add(lower);
+            if (!out.contains(lower) && matchesAny(lower, compiled)) out.add(lower);
         }
-        return out;
+        return new ArrayList<>(out);
     }
 
     /** The client's mod ids that are neither the server's, nor required, nor allowed by pattern, in the client's order. */
     public static List<String> notAllowed(Collection<String> clientMods, Collection<String> required,
                                           Collection<String> serverMods, Collection<? extends String> allowed) {
         List<Pattern> compiled = compile(allowed);
-        List<String> out = new ArrayList<>();
+        java.util.Set<String> own = new java.util.HashSet<>(serverMods);
+        own.addAll(required);
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
         for (String id : clientMods) {
             String lower = id.toLowerCase(Locale.ROOT);
-            if (serverMods.contains(lower) || required.contains(lower) || matchesAny(lower, compiled) || out.contains(lower)) continue;
+            if (own.contains(lower) || out.contains(lower) || matchesAny(lower, compiled)) continue;
             out.add(lower);
         }
-        return out;
+        return new ArrayList<>(out);
     }
 
     /** The message a refused player sees. */
@@ -167,6 +214,7 @@ public final class ClientMods {
             case MISSING -> ClientModsConfig.refusedMessage();
             case FORBIDDEN -> ClientModsConfig.refusedForbiddenMessage();
             case NOT_ALLOWED -> ClientModsConfig.refusedNotAllowedMessage();
+            case UNREADABLE -> "This server could not read your client's mod list ({mods}).";
         };
         return Component.literal(template.replace("{mods}", String.join(", ", refusal.mods())));
     }

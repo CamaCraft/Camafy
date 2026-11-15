@@ -19,6 +19,7 @@ public final class ClientModsConfig {
     static ForgeConfigSpec.BooleanValue ALLOWED_ONLY;
     static ForgeConfigSpec.ConfigValue<List<? extends String>> ALLOWED;
     static ForgeConfigSpec.ConfigValue<String> REFUSED_NOT_ALLOWED_MESSAGE;
+    static ForgeConfigSpec.BooleanValue REFUSE_UNREADABLE;
     static ForgeConfigSpec.BooleanValue LOG_REFUSALS;
     static ForgeConfigSpec.BooleanValue NOTIFY_OPERATORS;
     static ForgeConfigSpec.BooleanValue DARKNESS_REQUIRED;
@@ -67,6 +68,11 @@ public final class ClientModsConfig {
                 .defineListAllowEmpty("allowed", List.of(), o -> o instanceof String s && !s.isBlank());
         REFUSED_NOT_ALLOWED_MESSAGE = b.comment("What a player refused under allowedOnly sees; {mods} is the list of the mods not allowed.")
                 .define("refusedNotAllowedMessage", "This server allows only its own mods; please remove: {mods}");
+        REFUSE_UNREADABLE = b.comment(
+                        "While any rule above is set: a client whose mod list can't be held against it is refused. That is a",
+                        "connection with no mod list at all, a list of more than 1000 ids, or one holding an id no mod can have.",
+                        "No Forge client sends any of these. Off: such a client joins unchecked.")
+                .define("refuseUnreadable", true);
         LOG_REFUSALS = b.comment(
                         "Every refusal is appended to logs/camafy-refused-clients.log (under the server's folder): the time in UTC,",
                         "the player's name, UUID and address, why, the mods behind it, and every mod id the client reported.",
@@ -130,6 +136,10 @@ public final class ClientModsConfig {
 
     public static String refusedNotAllowedMessage() {
         return ConfigUtil.getOr(REFUSED_NOT_ALLOWED_MESSAGE, "This server allows only its own mods; please remove: {mods}");
+    }
+
+    public static boolean refuseUnreadable() {
+        return ConfigUtil.getOr(REFUSE_UNREADABLE, true);
     }
 
     public static boolean logRefusals() {

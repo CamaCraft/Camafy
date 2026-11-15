@@ -636,6 +636,11 @@ public final class CamafyConfig {
         net.camacraft.camafy.npc.NpcLooksConfig.define(b); // [npcLooks] shown entities out of the player list (0.1.66)
         net.camacraft.camafy.bans.BansConfig.define(b); // [bans] item bans, /itemban (0.1.70)
         net.camacraft.camafy.clientmods.ClientModsConfig.define(b); // [clientMods] [darkness] mods every client must have, True Darkness held the same (0.1.74)
+        net.camacraft.camafy.network.ServerboundLimits.define(b); // [network] what a client may send a server (0.1.89)
+        net.camacraft.camafy.screen.ScreenConfig.define(b); // [screens] server-sent screens (0.1.95)
+        net.camacraft.camafy.economy.EconomyConfig.define(b); // [economy] the economy hook and its stand-in (0.1.96)
+        net.camacraft.camafy.storage.StorageConfig.define(b); // [storage] shared storage: its mode, folder and database (0.1.98)
+        net.camacraft.camafy.field.FieldConfig.define(b); // [fields] areas shown as an animated wall (0.1.100)
         SPEC = b.build();
     }
 

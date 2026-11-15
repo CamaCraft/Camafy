@@ -141,7 +141,7 @@ public final class PlanetCommand {
             SharedSuggestionProvider.suggest(available(ctx.getSource().getServer()), b);
 
     private static void register(CommandDispatcher<CommandSourceStack> d) {
-        d.register(Commands.literal("planet").requires(s -> s.hasPermission(2))
+        d.register(Commands.literal("planet").requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.planet", 2))
                 .then(Commands.literal("list").executes(PlanetCommand::list))
                 .then(Commands.literal("info").then(body("body").executes(ctx -> info(ctx, id(ctx, "body")))))
                 .then(Commands.literal("create").then(Commands.argument("id", ResourceLocationArgument.id())

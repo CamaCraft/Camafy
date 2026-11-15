@@ -8,10 +8,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -69,6 +71,19 @@ public final class MatchPolicies {
         return true;
     }
 
+    /** Whether every host lets fire nobody is behind take hold at {@code pos} ({@link MatchPolicy#fireMayTakeHold}). @since 0.1.91 */
+    public static boolean fireMayTakeHold(ServerLevel level, BlockPos pos) {
+        if (POLICIES.isEmpty()) return true;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                if (!e.getValue().fireMayTakeHold(level, pos)) return false;
+            } catch (Throwable t) {
+                fail(e.getKey(), "fireMayTakeHold", t);
+            }
+        }
+        return true;
+    }
+
     /** The first host's reason that owned ships aren't protected at this world position, null when they are. @since 0.1.44 */
     @Nullable
     public static Component shipsUnprotected(ServerLevel level, Vec3 worldPos) {
@@ -79,6 +94,110 @@ public final class MatchPolicies {
                 if (why != null) return why;
             } catch (Throwable t) {
                 fail(e.getKey(), "shipsUnprotected", t);
+            }
+        }
+        return null;
+    }
+
+    /** Whether any host is registered: with none, every question here answers "allowed". @since 0.1.91 */
+    public static boolean any() {
+        return !POLICIES.isEmpty();
+    }
+
+    /**
+     * Whether something that spreads by itself (a liquid, its fire, what it dissolves) may reach into the chunk
+     * {@code to}: nobody holds that land ({@link MatchPolicy#landHolder}), or it comes from a chunk of the same holder
+     * ({@code from}, null when it comes from no place: a thrown jar), or the player who released it ({@code who}, null
+     * when unknown) is one of the holders. Every host must agree. Two or three calls into each host: a caller in a
+     * tick loop asks only when {@code from} and {@code to} differ and keeps the answer for a few seconds.
+     * @since 0.1.91
+     */
+    public static boolean mayReach(ServerLevel level, ChunkPos to, @Nullable ChunkPos from, @Nullable UUID who) {
+        if (POLICIES.isEmpty()) return true;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                MatchPolicy policy = e.getValue();
+                Object holder = policy.landHolder(level, to);
+                if (holder == null) continue;
+                if (from != null && holder.equals(policy.landHolder(level, from))) continue;
+                if (who != null && policy.isLandHolder(level, holder, who)) continue;
+                return false;
+            } catch (Throwable t) {
+                fail(e.getKey(), "mayReach", t);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether every host lets {@code player} use {@code mechanic} right now ({@link MatchPolicy#mayUse}): asked by the
+     * mod that owns the mechanic, on the server, before it lets the player act. A loop over the hosts with one cheap
+     * question each; a caller in a tick loop may still keep the answer for a few ticks.
+     * @since 0.1.92
+     */
+    public static boolean mayUse(ServerPlayer player, ResourceLocation mechanic) {
+        if (player == null || mechanic == null || POLICIES.isEmpty()) return true;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                if (!e.getValue().mayUse(player, mechanic)) return false;
+            } catch (Throwable t) {
+                fail(e.getKey(), "mayUse", t);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The first host's number for {@code setting} for this player ({@link MatchPolicy#tuning}), or NaN when no host
+     * sets one (then the mod's own value holds). A host's answer that is not finite counts as none.
+     * @since 0.1.95
+     */
+    public static double tuning(ServerPlayer player, ResourceLocation setting) {
+        if (player == null || setting == null || POLICIES.isEmpty()) return Double.NaN;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                double v = e.getValue().tuning(player, setting);
+                if (Double.isFinite(v)) return v;
+            } catch (Throwable t) {
+                fail(e.getKey(), "tuning", t);
+            }
+        }
+        return Double.NaN;
+    }
+
+    /**
+     * The players a host lets see a mark the player makes ({@link MatchPolicy#markAudience}), or null when no host
+     * has a say. The first host that answers decides.
+     * @since 0.1.95
+     */
+    @Nullable
+    public static java.util.Collection<ServerPlayer> markAudience(ServerPlayer player) {
+        if (player == null || POLICIES.isEmpty()) return null;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                java.util.Collection<ServerPlayer> audience = e.getValue().markAudience(player);
+                if (audience != null) return audience;
+            } catch (Throwable t) {
+                fail(e.getKey(), "markAudience", t);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether two bodies are on one side right now ({@link MatchPolicy#allied}): the first host that has a say answers;
+     * null when none has (the asking mod keeps its own idea of allies then).
+     * @since 0.1.95
+     */
+    @Nullable
+    public static Boolean allied(Entity a, Entity b) {
+        if (a == null || b == null || POLICIES.isEmpty()) return null;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                Boolean answer = e.getValue().allied(a, b);
+                if (answer != null) return answer;
+            } catch (Throwable t) {
+                fail(e.getKey(), "allied", t);
             }
         }
         return null;

@@ -89,6 +89,16 @@ public class LiquidDrinkGameTests {
             if (!helper.getLevel().getFluidState(lava).isSource()) helper.fail("a mouthful that doesn't use the block up took it");
             if (LiquidDrinks.drink(player, lava)) helper.fail("a second mouthful in the same tick wasn't held back by the cooldown");
 
+            // a wall between the eyes and the pool: nothing of it is in sight, nothing is drunk (0.1.88)
+            ServerPlayer walled = playerAt(helper, 1, 1, -1);
+            for (int wy = 2; wy <= 5; wy++) {
+                for (int wx = 0; wx <= 2; wx++) helper.getLevel().setBlock(helper.absolutePos(new BlockPos(wx, wy, 0)), Blocks.STONE.defaultBlockState(), 3);
+            }
+            if (LiquidDrinks.drink(walled, lava)) helper.fail("drank through a wall");
+            for (int wy = 2; wy <= 5; wy++) {
+                for (int wx = 0; wx <= 2; wx++) helper.getLevel().setBlock(helper.absolutePos(new BlockPos(wx, wy, 0)), Blocks.AIR.defaultBlockState(), 3);
+            }
+
             ServerPlayer far = playerAt(helper, 1, 1, -1);
             far.setPos(far.getX(), far.getY(), far.getZ() - 12);
             if (LiquidDrinks.drink(far, lava)) helper.fail("drank from 12 blocks away");

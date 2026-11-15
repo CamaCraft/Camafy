@@ -49,6 +49,36 @@ public final class Thirst {
         GUARD.run(() -> b.drink(player, Math.max(0, thirst), Math.max(0, quenched)));
     }
 
+    /**
+     * Sets a player's thirst and quenching, each 0 to 20 (server side; nothing without the mod), and tells their client
+     * (0.1.99). For putting back what a player had, as a minigame does when they leave it.
+     */
+    public static void set(Player player, int thirst, int quenched) {
+        if (player.level().isClientSide() || !loaded()) return;
+        ThirstBridge b = bridge();
+        GUARD.run(() -> b.set(player, Math.max(0, Math.min(20, thirst)), Math.max(0, Math.min(20, quenched))));
+    }
+
+    /**
+     * Whether the player's thirst runs (true without the mod): Thirst Was Taken's own switch, which a minigame turns
+     * off so its players need not drink (0.1.99). Off stops the drain and the thirst damage and hides the thirst bar;
+     * the mod keeps it through respawns and tells the client.
+     */
+    public static boolean running(Player player) {
+        if (!loaded()) return true;
+        ThirstBridge b = bridge();
+        boolean[] out = {true};
+        GUARD.run(() -> out[0] = b.running(player));
+        return out[0];
+    }
+
+    /** Turns a player's thirst on or off (server side; nothing without the mod). See {@link #running}. */
+    public static void setRunning(Player player, boolean running) {
+        if (player.level().isClientSide() || !loaded()) return;
+        ThirstBridge b = bridge();
+        GUARD.run(() -> b.setRunning(player, running));
+    }
+
     /** The player's thirst, 0 to 20 (empty without the mod). On the client: what the server last synced. */
     public static OptionalInt thirst(Player player) {
         int[] v = values(player);

@@ -408,6 +408,21 @@ if (jeiCompat) {
     sourceSets.main.java.exclude 'net/camacraft/camafy/mixin/client/jei/**'
 }
 // ---- end JEI ---------------------------------------------------------------------------------------------
+// ---- MARIADB DRIVER (storage.DatabaseBackend: the shared storage's database mode, 0.1.98) ---------------------------------
+// MariaDB Connector/J (LGPL-2.1, beside Camafy's GPL-3.0; it speaks to MySQL as well), nested in the release jar as
+// MixinExtras is (Forge loads a nested jar without a mod type as a game library), and on the dev runtime (minecraftLibrary)
+// for the gametests. Only storage/DatabaseBackend names its classes (checkIsolation), and it makes the driver itself, never
+// through DriverManager (whose class-loader checks don't see a game library). To remove the module: this block,
+// DatabaseBackend, and the database mode in Storage, StorageConfig and StorageMigration.
+def mariadbVersion = '3.5.11'
+dependencies {
+    implementation(jarJar("org.mariadb.jdbc:mariadb-java-client:${mariadbVersion}")) {
+        transitive = false
+        jarJar.ranged(it, "[${mariadbVersion},4)")
+    }
+    minecraftLibrary("org.mariadb.jdbc:mariadb-java-client:${mariadbVersion}") { transitive = false }
+}
+// ---- end MARIADB DRIVER -----------------------------------------------------------------------------------
 
 tasks.named('processResources', ProcessResources).configure {
     var replaceProperties = [
@@ -487,6 +502,9 @@ tasks.register('checkIsolation') {
             }
             if (rel.startsWith('compat/create/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
                 problems << "${rel}: compat/create/ must stay dist-neutral (client code belongs in client/create)"
+            }
+            if (!rel.equals('storage/DatabaseBackend.java') && text =~ /org\.mariadb/) {
+                problems << "${rel}: references the MariaDB driver outside storage/DatabaseBackend"
             }
             if (!rel.startsWith('client/compat/jei/') && !rel.startsWith('mixin/client/jei/') && text =~ /mezz\.jei/) {
                 problems << "${rel}: references JEI outside client/compat/jei and mixin/client/jei"

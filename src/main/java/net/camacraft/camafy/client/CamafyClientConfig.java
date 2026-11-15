@@ -27,6 +27,7 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue STREAMS_SPLASHES_END_IN_SOLID_BLOCKS;
     private static final ForgeConfigSpec.BooleanValue JEI_LEFT_CLICK_DELETES_CARRIED_ITEM;
     private static final ForgeConfigSpec.DoubleValue SHIP_SHADOW_STRENGTH;
+    private static final ForgeConfigSpec.BooleanValue SHIP_SHADOWS_UNDER_SHADER_PACKS;
     private static final ForgeConfigSpec.BooleanValue ENTITY_SHADOWS_ON_SHIPS;
     private static final ForgeConfigSpec.BooleanValue ENTITY_SHADOWS_ACROSS_SHIPS;
     private static final ForgeConfigSpec.BooleanValue SEATED_SHADOWS_FROM_SEAT;
@@ -91,6 +92,11 @@ public final class CamafyClientConfig {
                 .define("shipShadows", true);
         SHIP_SHADOW_STRENGTH = b.comment("How dark a ship's shadow is at its darkest (vanilla's entity shadows are 1).")
                 .defineInRange("shipShadowStrength", 0.9, 0.0, 2.0);
+        SHIP_SHADOWS_UNDER_SHADER_PACKS = b.comment(
+                        "A shader pack that draws shadows of its own (most do) shades the ground under a ship already, so the",
+                        "round shadow above is left out while such a pack is on, as the game's own entity shadows are.",
+                        "On: draw it under such a pack as well (two shadows under each ship).")
+                .define("shipShadowsUnderShaderPacks", false);
         ENTITY_SHADOWS_ON_SHIPS = b.comment(
                         "An entity standing on a ship casts its shadow on the deck. Vanilla samples the world under the",
                         "entity, and a ship's deck lives in the shipyard, so it found nothing to shade.")
@@ -331,6 +337,7 @@ public final class CamafyClientConfig {
         b.pop();
         net.camacraft.camafy.client.voicechat.VoiceClientConfig.define(b); // [voice] the team voice key (0.1.65)
         net.camacraft.camafy.client.gui.TabListRule.define(b); // [playerList] vanilla's tab-list rule in single player (0.1.66)
+        net.camacraft.camafy.client.field.FieldClientConfig.define(b); // [fields] how fields are drawn (0.1.100)
         SPEC = b.build();
     }
 
@@ -388,6 +395,16 @@ public final class CamafyClientConfig {
      */
     public static boolean shipShadows() {
         return ConfigUtil.getOr(SHIP_SHADOWS, true);
+    }
+
+    /**
+     * Whether ships keep their blob shadow under a shader pack that draws shadows of its own
+     * ({@code render.shipShadowsUnderShaderPacks}).
+     *
+     * @since 0.1.104
+     */
+    public static boolean shipShadowsUnderShaderPacks() {
+        return ConfigUtil.getOr(SHIP_SHADOWS_UNDER_SHADER_PACKS, false);
     }
 
     /**

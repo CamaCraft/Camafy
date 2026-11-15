@@ -38,7 +38,7 @@ import java.util.UUID;
  * menu and carried stack swept every 20 ticks, when a menu opens, after a craft and when a ban is made; item-held
  * containers, shulker boxes and bundles, emptied of banned stacks), {@code pickup} (the pickup refused and the item
  * entity discarded; an item entity of a banned item never joins the level, so drops, loot and tosses vanish),
- * {@code use} (right and left clicks with the item, and a use already begun, cancelled on both sides) and
+ * {@code use} (right and left clicks with the item, a hit on an entity with it, and a use already begun, cancelled on both sides) and
  * {@code place} (Forge's block place event cancelled, which puts the block back; a right click with a banned block item
  * is refused before vanilla predicts the placement). A player told once a minute at most, above the hotbar.
  *
@@ -63,6 +63,7 @@ public final class BanEnforcement {
         forge.addListener(EventPriority.HIGH, BanEnforcement::onEntityInteract);
         forge.addListener(EventPriority.HIGH, BanEnforcement::onEntityInteractSpecific);
         forge.addListener(EventPriority.HIGH, BanEnforcement::onLeftClickBlock);
+        forge.addListener(EventPriority.HIGH, BanEnforcement::onAttack);
         forge.addListener(EventPriority.HIGH, BanEnforcement::onUseStart);
         forge.addListener(EventPriority.HIGH, BanEnforcement::onPlace);
     }
@@ -100,6 +101,12 @@ public final class BanEnforcement {
         int n = sweepContainer(player, player.getInventory());
         n += sweepContainer(player, player.getEnderChestInventory());
         n += sweepMenu(player, player.containerMenu);
+        // trinket slots and the like (inventory.ExtraSlots, 0.1.89): they were swept only while their screen was open
+        n += net.camacraft.camafy.inventory.ExtraSlots.removeIf(player, stack -> {
+            if (!ItemBans.isBanned(stack, BanKind.INVENTORY, player)) return false;
+            notice(player, stack, BanKind.INVENTORY);
+            return true;
+        });
         if (n > 0) {
             player.getInventory().setChanged();
             player.containerMenu.broadcastChanges();
@@ -241,6 +248,15 @@ public final class BanEnforcement {
 
     private static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
         refuseUse(event, event.getItemStack());
+    }
+
+    /** A hit with an item banned from use is no hit (0.1.89): the use kind stopped clicks on blocks and left a banned weapon its attacks. */
+    private static void onAttack(net.minecraftforge.event.entity.player.AttackEntityEvent event) {
+        Player player = event.getEntity();
+        ItemStack stack = player.getMainHandItem();
+        if (stack.isEmpty() || !active(BanKind.USE) || !ItemBans.isBanned(stack, BanKind.USE, player)) return;
+        event.setCanceled(true);
+        notice(player, stack, BanKind.USE);
     }
 
     private static boolean refuseUse(PlayerInteractEvent event, ItemStack stack) {

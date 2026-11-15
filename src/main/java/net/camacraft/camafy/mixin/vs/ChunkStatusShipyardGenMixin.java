@@ -24,9 +24,19 @@ import java.util.function.Function;
  * ({@link ShipyardChunkGen}, {@code valkyrienSkies.shipyardChunksGenerateAlone}); everything else runs as before.
  * At the head of {@code generate}, which C2ME overwrites: an injection lands in whichever body is there. Applied only
  * with Valkyrien Skies 2.4.11 ({@code CamafyMixinPlugin}).
+ *
+ * <p><b>Priority 500, so this runs before other mods' hooks at the same place</b> (0.1.90). Streams Reflowing 2.14.4
+ * hooks the head of {@code generate} too and holds the carvers stage of any chunk until its river plan for that
+ * 768 blocks of land is ready; at the default priority its hook ran first, so every new ship's patch of the shipyard
+ * was planned like new land: 1.9 s of the server thread waiting in {@code ShipAssembler} per ship (0.2 s since),
+ * nineteen ships in a row past the watchdog's 60 s. {@code -Dcamafy.shipyardGenTrace=true} logs each stage of each
+ * shipyard chunk with the thread it came on: a carvers line from a {@code streamsreflowing} thread means its hook is
+ * ahead again.</p>
  */
-@Mixin(ChunkStatus.class)
+@Mixin(value = ChunkStatus.class, priority = 500)
 public abstract class ChunkStatusShipyardGenMixin {
+
+    private static final boolean TRACE = Boolean.getBoolean("camafy.shipyardGenTrace");
 
     @Inject(method = "generate", at = @At("HEAD"), cancellable = true)
     private void camafy$shipyardChunkAlone(Executor executor, ServerLevel level, ChunkGenerator generator,
@@ -34,6 +44,11 @@ public abstract class ChunkStatusShipyardGenMixin {
                                            Function<ChunkAccess, CompletableFuture<Either<ChunkAccess, ChunkHolder.ChunkLoadingFailure>>> toFull,
                                            List<ChunkAccess> chunks,
                                            CallbackInfoReturnable<CompletableFuture<Either<ChunkAccess, ChunkHolder.ChunkLoadingFailure>>> cir) {
+        if (TRACE && !chunks.isEmpty()) {
+            net.minecraft.world.level.ChunkPos p = chunks.get(chunks.size() / 2).getPos();
+            if (ShipyardChunkGen.inShipyard(p.x, p.z)) org.slf4j.LoggerFactory.getLogger("Camafy").info("[shipyard-gen] {} {} {} chunks={} {}",
+                    System.nanoTime() / 1_000_000L, this, p, chunks.size(), Thread.currentThread().getName());
+        }
         CompletableFuture<Either<ChunkAccess, ChunkHolder.ChunkLoadingFailure>> alone =
                 ShipyardChunkGen.generate((ChunkStatus) (Object) this, executor, level, generator, chunks);
         if (alone != null) cir.setReturnValue(alone);

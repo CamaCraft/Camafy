@@ -30,6 +30,29 @@ public final class ThirstImpl implements ThirstBridge {
     }
 
     @Override
+    public void set(Player player, int thirst, int quenched) {
+        player.getCapability(ModCapabilities.PLAYER_THIRST).ifPresent(cap -> {
+            cap.setThirst(thirst);
+            cap.setQuenched(quenched);
+            cap.updateThirstData(player);
+        });
+    }
+
+    @Override
+    public boolean running(Player player) {
+        IThirst cap = player.getCapability(ModCapabilities.PLAYER_THIRST).resolve().orElse(null);
+        return cap == null || cap.getShouldTickThirst();
+    }
+
+    @Override
+    public void setRunning(Player player, boolean running) {
+        player.getCapability(ModCapabilities.PLAYER_THIRST).ifPresent(cap -> {
+            cap.setShouldTickThirst(running);
+            cap.updateThirstData(player);
+        });
+    }
+
+    @Override
     public boolean bothHandsNeeded() {
         try {
             return ClientConfig.DRINK_BOTH_HAND_NEEDED.get();

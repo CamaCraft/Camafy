@@ -27,7 +27,7 @@ public final class ClientModsCommand {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("clientmods").requires(s -> s.hasPermission(3));
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("clientmods").requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.clientmods", 3));
         root.then(Commands.literal("refused")
                 .executes(ctx -> refused(ctx, 10))
                 .then(Commands.argument("count", IntegerArgumentType.integer(1, RefusalLog.KEPT))

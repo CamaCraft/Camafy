@@ -68,7 +68,7 @@ public final class TickCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("tick")
-                .requires(source -> source.hasPermission(3))
+                .requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.tick", 3))
                 .then(Commands.literal("query")
                         .executes(ctx -> tickQuery(ctx.getSource())))
                 .then(Commands.literal("rate")

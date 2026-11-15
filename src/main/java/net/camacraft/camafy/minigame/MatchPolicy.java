@@ -5,8 +5,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
 
 /**
  * A minigame host's rules, as other mods need to see them. Game Start registers one; mods that
@@ -34,6 +37,17 @@ public interface MatchPolicy {
     }
 
     /**
+     * Whether fire nobody is behind may take hold at {@code pos} (a world or a shipyard position) right now: a ship
+     * catching fire and going on burning, and the world cells its fire sets alight ({@code compat.vs.ShipFire}).
+     * {@link #mayAlter} is asked for those cells too, but without an actor, which says nothing about fire. A host
+     * whose places have a fire rule of their own answers here (CamaCraft Frontiers: a zone with fire spread off).
+     * @since 0.1.91
+     */
+    default boolean fireMayTakeHold(ServerLevel level, BlockPos pos) {
+        return true;
+    }
+
+    /**
      * Why owned ships' rules ({@code ships.ShipAccess}) don't hold at this world position, or null when they do: a
      * zone where everything may be fought over (CamaCraft Frontiers' Warzone). The reason is shown to players.
      * Asked per block (a ship across a zone line is protected only on its protected side).
@@ -41,6 +55,81 @@ public interface MatchPolicy {
      */
     @Nullable
     default Component shipsUnprotected(ServerLevel level, Vec3 worldPos) {
+        return null;
+    }
+
+    /**
+     * Who holds the land of a chunk against changes nobody is present for (a claim's owner, a faction), or null when
+     * nobody does. Any object with {@code equals}: two chunks with equal holders are one holder's land. Asked through
+     * {@link MatchPolicies#mayReach} for what spreads by itself from one chunk into the next (a liquid, its fire); the
+     * answer may be cached by the caller for a few seconds, so it is per chunk and never per block (finer areas
+     * answer {@link #mayAlter}).
+     * @since 0.1.91
+     */
+    @Nullable
+    default Object landHolder(ServerLevel level, ChunkPos chunk) {
+        return null;
+    }
+
+    /**
+     * Whether the player {@code who} (online or not) is one of {@code holder}, an answer of {@link #landHolder}: what
+     * they released may spread into that holder's land.
+     * @since 0.1.91
+     */
+    default boolean isLandHolder(ServerLevel level, Object holder, UUID who) {
+        return false;
+    }
+
+    /**
+     * Whether {@code player} may use a mod's own way of moving or acting right now: a grappling hook
+     * ({@code grappleunbound:grapple}), wall jumps and clings ({@code walljumpunbound:wall_jump}), the physgun
+     * ({@code physgununbound:physgun}). The mod that owns the mechanic names it (its mod id as the namespace) and asks
+     * {@link MatchPolicies#mayUse} before it lets the player act; a host answers no where its rules switch the
+     * mechanic off (a minigame without grappling hooks, a zone without physguns). A host that knows nothing of a
+     * mechanic allows it. Since 0.1.95 Camafy asks it itself for mods that cannot ask: Combat Roll
+     * ({@code combatroll:roll}), Go Prone ({@code goprone:prone}), Carry On ({@code carryon:pickup}), Vein Mining
+     * ({@code veinmining:vein_mine}), Multimine ({@code multimine:mine}), Waystones ({@code waystones:teleport}) and
+     * Ping Wheel ({@code pingwheel:ping}); WallJump Unbound 1.1.2 asks {@code walljumpunbound:double_jump} besides.
+     * @since 0.1.92
+     */
+    default boolean mayUse(ServerPlayer player, net.minecraft.resources.ResourceLocation mechanic) {
+        return true;
+    }
+
+    /**
+     * Whether two bodies are on one side right now, as this host sees them: team mates of a match, a player and what
+     * they summoned, a bot's body and its team. Null when the host has no say about either of them (neither takes part
+     * in anything of its). Asked through {@link MatchPolicies#allied} by mods whose own idea of allies knows only the
+     * game's scoreboard teams: whom a spell's friendly fire spares, whom a heal reaches ({@code compat.ironsspellbooks}).
+     * Whether one may still hurt the other (a match with friendly fire) is {@link #canHarm}.
+     * @since 0.1.95
+     */
+    @Nullable
+    default Boolean allied(Entity a, Entity b) {
+        return null;
+    }
+
+    /**
+     * A number a host sets for how a player uses a mod's mechanic, or NaN to leave it to the mod and the player's
+     * gear. The mod that owns the setting names it with its own id and reads it, as it asks {@link #mayUse}: the
+     * double jumps WallJump Unbound gives a player who has no Double Jump enchantment
+     * ({@code walljumpunbound:double_jumps}), Combat Roll's rolls ({@code combatroll:count}, {@code combatroll:distance},
+     * {@code combatroll:recharge}, in seconds; {@code compat.combatroll.CombatRolls}). A host that knows nothing of a
+     * setting answers NaN.
+     * @since 0.1.95
+     */
+    default double tuning(ServerPlayer player, net.minecraft.resources.ResourceLocation setting) {
+        return Double.NaN;
+    }
+
+    /**
+     * Who sees a mark the player makes for others (a Ping Wheel ping, {@code compat.pingwheel.Pings}): the players a
+     * host's rules let see it, or null to leave it to the mod's own rules (its channels and teams). An empty list is
+     * nobody but the player. Asked once for each mark, on the server thread.
+     * @since 0.1.95
+     */
+    @Nullable
+    default java.util.Collection<ServerPlayer> markAudience(ServerPlayer player) {
         return null;
     }
 }

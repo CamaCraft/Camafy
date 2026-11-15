@@ -1,0 +1,101 @@
+package net.camacraft.camafy.client.screen;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import net.camacraft.camafy.Camafy;
+import net.camacraft.camafy.screen.ScreenDef;
+import net.camacraft.camafy.screen.ScreenNet;
+import net.camacraft.camafy.util.log.LogOnce;
+import net.minecraft.client.Minecraft;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+
+import javax.annotation.Nullable;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * The client half of {@code camafy:screen}: opens the screens the server sends ({@link ServerScreenView}), applies
+ * its updates and closes. A definition is read with the same {@link ScreenDef} the server wrote it with; one that
+ * does not read (a newer format) is not shown and the server is told it closed. Nothing is kept between sessions or
+ * past a disconnect.
+ */
+public final class ServerScreenClient {
+    @Nullable
+    static ServerScreenView view;
+    static int opened, updates, events, closes, commands;
+
+    private ServerScreenClient() {}
+
+    /** Called once from {@code CamafyClient}. */
+    public static void init(IEventBus forge) {
+        forge.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> view = null);
+    }
+
+    public static void onOpen(int session, int version, byte[] json) {
+        Minecraft mc = Minecraft.getInstance();
+        ScreenDef def;
+        try {
+            def = ScreenDef.parse(new String(json, StandardCharsets.UTF_8));
+        } catch (ScreenDef.Invalid e) {
+            LogOnce.warn(Camafy.LOGGER, "camafy:screen/client/read", "[Camafy] a screen from the server could not be read: {}", e.getMessage());
+            ScreenNet.NET.toServer(new ScreenNet.Closed(session));
+            return;
+        }
+        opened++;
+        ServerScreenView current = view;
+        if (current != null && mc.screen == current && !current.ended) {
+            current.replace(session, version, def);
+            return;
+        }
+        if (current != null) current.quiet();
+        ServerScreenView next = new ServerScreenView(session, version, def);
+        view = next;
+        mc.setScreen(next);
+    }
+
+    public static void onUpdate(int session, int version, byte[] json) {
+        ServerScreenView v = view;
+        if (v == null || v.session != session || v.ended) return;
+        try {
+            JsonElement changes = JsonParser.parseString(new String(json, StandardCharsets.UTF_8));
+            if (!changes.isJsonArray()) return;
+            updates++;
+            v.applyUpdate(version, (JsonArray) changes);
+        } catch (RuntimeException e) {
+            LogOnce.warn(Camafy.LOGGER, "camafy:screen/client/update", "[Camafy] an update of a screen from the server could not be read: {}", e.toString());
+        }
+    }
+
+    public static void onClose(int session) {
+        ServerScreenView v = view;
+        if (v == null || v.session != session) return;
+        view = null;
+        v.endByServer();
+    }
+
+    /** Whether a screen of the server is open on this client. */
+    public static boolean isOpen() {
+        Minecraft mc = Minecraft.getInstance();
+        return view != null && mc.screen == view && !view.ended;
+    }
+
+    /**
+     * What the open screen holds, for tests: {@code open}, its session, version, screen and root id, title, panel
+     * rectangle, each element's type, texts, values, visibility, and each control's rectangle
+     * ({@code widget.<key> = x y w h}); the counts of what the client did.
+     */
+    public static Map<String, String> snapshot() {
+        Map<String, String> out = new LinkedHashMap<>();
+        out.put("open", String.valueOf(isOpen()));
+        out.put("opened", String.valueOf(opened));
+        out.put("updates", String.valueOf(updates));
+        out.put("events", String.valueOf(events));
+        out.put("closes", String.valueOf(closes));
+        out.put("commands", String.valueOf(commands));
+        if (isOpen()) out.putAll(view.snapshot());
+        return out;
+    }
+}

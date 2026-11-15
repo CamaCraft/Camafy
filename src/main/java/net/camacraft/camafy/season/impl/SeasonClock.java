@@ -205,7 +205,7 @@ public final class SeasonClock {
     private static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("seasons")
                 .executes(SeasonClock::query)
-                .then(Commands.literal("set").requires(s -> s.hasPermission(2))
+                .then(Commands.literal("set").requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.seasons.set", 2))
                         .then(Commands.argument("sub_season", StringArgumentType.word())
                                 .suggests((ctx, b) -> SharedSuggestionProvider.suggest(
                                         Arrays.stream(Season.SubSeason.values()).map(Season.SubSeason::id), b))

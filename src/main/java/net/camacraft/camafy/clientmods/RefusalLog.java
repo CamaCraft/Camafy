@@ -65,8 +65,39 @@ public final class RefusalLog {
     }
 
     public static void record(@Nullable MinecraftServer server, ServerPlayer player, ClientMods.Refusal refusal, Collection<String> client) {
-        record(server, new Entry(Instant.now(), player.getGameProfile().getName(), player.getUUID(),
-                String.valueOf(player.getIpAddress()), refusal, client.stream().sorted().toList()));
+        record(server, new Entry(Instant.now(), clean(player.getGameProfile().getName()), player.getUUID(),
+                clean(String.valueOf(player.getIpAddress())), refusal, kept(client)));
+    }
+
+    /** The most ids of a list no Forge client sends that are kept: enough to see what it was. */
+    private static final int KEPT_OF_UNREADABLE = 50;
+
+    /**
+     * What is kept of a client's list (0.1.88): all of a list that reads as one, sorted; of any other its first
+     * {@value #KEPT_OF_UNREADABLE} ids, each cleaned. The list is the client's word and went whole into the file,
+     * the memory and operators' chat: megabytes a refusal, and ids holding line breaks wrote lines of their own.
+     */
+    static List<String> kept(Collection<String> client) {
+        List<String> list = new ArrayList<>(client);
+        if (ClientMods.unreadable(list) == null) return list.stream().sorted().toList();
+        List<String> out = new ArrayList<>();
+        for (String id : list) {
+            if (out.size() >= KEPT_OF_UNREADABLE) break;
+            out.add(clean(id));
+        }
+        out.add("...(" + list.size() + " in all)");
+        return out;
+    }
+
+    /** A string from outside, made safe for one line of a log and of chat: no control characters, no section sign, at most 64 long. */
+    static String clean(@Nullable String s) {
+        if (s == null) return "?";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length() && sb.length() < ClientMods.MAX_ID_LENGTH; i++) {
+            char c = s.charAt(i);
+            sb.append(Character.isISOControl(c) || c == (char) 0xA7 || c == ',' ? '?' : c);
+        }
+        return sb.toString();
     }
 
     public static void record(@Nullable MinecraftServer server, Entry entry) {
@@ -78,7 +109,7 @@ public final class RefusalLog {
         if (server != null && ClientModsConfig.notifyOperators()) {
             Component line = Component.literal("[Camafy] " + entry.summary() + " (logs/" + FILE + ")");
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                if (p.hasPermissions(2) && !p.getUUID().equals(entry.uuid())) p.sendSystemMessage(line);
+                if (net.camacraft.camafy.permission.Permissions.has(p, "camafy", "clientmods.notify", 2) && !p.getUUID().equals(entry.uuid())) p.sendSystemMessage(line);
             }
         }
     }

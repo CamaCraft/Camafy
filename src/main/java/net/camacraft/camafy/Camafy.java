@@ -50,6 +50,8 @@ public final class Camafy {
         net.camacraft.camafy.combat.Combat.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // combat tags and log-out bodies (0.1.51)
         net.camacraft.camafy.combat.CombatCommand.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         net.camacraft.camafy.command.CamafyCommands.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        // staff permissions (permission.Permissions): Forge collects them as a server starts
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.camacraft.camafy.permission.Permissions::gather);
         net.camacraft.camafy.command.SummonMultiples.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // /summon pig*12, zombie,spider (0.1.53)
         net.camacraft.camafy.tick.TickNet.init(); // camafy:tick: the tick rate and freeze state to clients (0.1.57)
         net.camacraft.camafy.tick.TickRates.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
@@ -61,6 +63,16 @@ public final class Camafy {
         net.camacraft.camafy.npc.NpcLooks.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // shown entities' list entries leave the player list (0.1.66)
         net.camacraft.camafy.bans.ItemBans.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // item bans: /itemban, recipes, inventories, pickups, use, placing (0.1.70)
         net.camacraft.camafy.bans.MatchView.init(); // a per-player JEI view of a minigame's items (0.1.82)
+        net.camacraft.camafy.field.Fields.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:field: areas shown as an animated wall, a minigame's zone (0.1.100)
+        net.camacraft.camafy.minigame.ui.MatchUiNet.init(); // camafy:matchui: a match's HUD widgets and waypoints on a client with Camafy (0.1.94; clientbound only since 0.1.95)
+        net.camacraft.camafy.minigame.MechanicGates.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:mechanics: refusals of mechanics clients make (0.1.95)
+        net.camacraft.camafy.compat.combatroll.CombatRolls.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Combat Roll refused and tuned by a host (0.1.95)
+        net.camacraft.camafy.compat.goprone.ProneRules.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Go Prone refused by a host (0.1.95)
+        net.camacraft.camafy.compat.matchswitches.MatchSwitches.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Carry On, Vein Mining, Multimine, Waystones refused by a host (0.1.95)
+        net.camacraft.camafy.screen.ServerScreens.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:screen: screens the server defines and opens on clients, /screen (0.1.95)
+        net.camacraft.camafy.economy.Economy.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // the economy hook, its stand-in and /camafy money (0.1.96)
+        net.camacraft.camafy.network.Disconnects.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:session: why each player left, quit, lost or kicked (0.1.97)
+        net.camacraft.camafy.storage.Storage.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // shared storage: local, network (the hub) or database, /camafy storage (0.1.98)
         net.camacraft.camafy.clientmods.ClientMods.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // mods every client must have, True Darkness's settings to clients (0.1.74)
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();

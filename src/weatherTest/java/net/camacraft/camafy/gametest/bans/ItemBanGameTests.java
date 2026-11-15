@@ -185,6 +185,51 @@ public class ItemBanGameTests {
         helper.succeed();
     }
 
+    /**
+     * Slots another mod holds (trinkets) are swept with the inventory, through {@code inventory.ExtraSlots} (0.1.89): a
+     * provider with a TNT and a stone in its slots loses the TNT to an inventory ban and keeps the stone.
+     */
+    @GameTest(template = FLOOR, batch = "camafy_bans_slots")
+    public static void aBannedStackLeavesAnotherModsSlots(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        java.util.List<ItemStack> worn = new java.util.ArrayList<>(java.util.List.of(new ItemStack(Items.TNT), new ItemStack(Items.STONE)));
+        net.camacraft.camafy.inventory.ExtraSlots.Provider provider = new net.camacraft.camafy.inventory.ExtraSlots.Provider() {
+            @Override
+            public java.util.List<ItemStack> copy(net.minecraft.server.level.ServerPlayer player) {
+                java.util.List<ItemStack> out = new java.util.ArrayList<>();
+                for (ItemStack stack : worn) out.add(stack.copy());
+                return out;
+            }
+
+            @Override
+            public void clear(net.minecraft.server.level.ServerPlayer player) {
+                worn.clear();
+            }
+
+            @Override
+            public int removeIf(net.minecraft.server.level.ServerPlayer player, java.util.function.Predicate<ItemStack> test) {
+                int before = worn.size();
+                worn.removeIf(test);
+                return before - worn.size();
+            }
+        };
+        net.camacraft.camafy.inventory.ExtraSlots.register(provider);
+        try {
+            FakePlayer p = fake(helper.getLevel(), "slots", Vec3.atCenterOf(helper.absolutePos(new BlockPos(1, 2, 1))));
+            if (BanEnforcement.sweepPlayer(p) != 0 || worn.size() != 2) helper.fail("a sweep with no bans took something from the slots");
+            force(server, entry("minecraft:tnt", EnumSet.of(BanKind.INVENTORY)));
+            int removed = BanEnforcement.sweepPlayer(p);
+            if (removed != 1) helper.fail("removed " + removed + " stacks from the slots, expected 1");
+            if (worn.size() != 1 || !worn.get(0).is(Items.STONE)) helper.fail("the slots hold " + worn);
+            java.util.List<ItemStack> copies = net.camacraft.camafy.inventory.ExtraSlots.copy(p);
+            if (copies == null || copies.size() != 1 || !copies.get(0).is(Items.STONE)) helper.fail("the copies are " + copies);
+        } finally {
+            clear(server);
+            worn.clear(); // the provider stays registered and empty: nothing for later tests to find
+        }
+        helper.succeed();
+    }
+
     // ---- the ground and pickups -------------------------------------------------------------------------------------
 
     @GameTest(template = FLOOR, batch = "camafy_bans_ground")

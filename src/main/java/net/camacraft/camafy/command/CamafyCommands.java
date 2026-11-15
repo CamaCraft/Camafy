@@ -65,6 +65,20 @@ public final class CamafyCommands {
             if (node.getCommand() != null) alias.executes(node.getCommand());
             root.then(alias);
         }
+        // every staff permission the pack's commands ask for, for whoever sets the permissions mod up
+        root.then(Commands.literal("permissions").requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.camafy.permissions", 3)).executes(ctx -> {
+            java.util.List<net.camacraft.camafy.permission.Permissions.Entry> known = net.camacraft.camafy.permission.Permissions.known();
+            StringBuilder list = new StringBuilder(known.size() + " permissions (the operator level that also opens each):");
+            java.util.Collection<net.minecraftforge.server.permission.nodes.PermissionNode<?>> registered =
+                    net.minecraftforge.server.permission.PermissionAPI.getRegisteredNodes();
+            for (net.camacraft.camafy.permission.Permissions.Entry entry : known) {
+                list.append("\n ").append(entry.id()).append(" (").append(entry.level()).append(")");
+                // one first asked for after the server started is known to the permissions mod from the next start
+                if (!registered.contains(entry.node())) list.append(" (from the next start)");
+            }
+            ctx.getSource().sendSuccess(() -> Component.literal(list.toString()), false);
+            return known.size();
+        }));
         d.register(root);
     }
 }

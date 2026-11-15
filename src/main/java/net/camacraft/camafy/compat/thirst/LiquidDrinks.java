@@ -139,6 +139,9 @@ public final class LiquidDrinks {
         long now = level.getGameTime();
         long[] last = LAST_SIP.get(player);
         if (last[0] != Long.MIN_VALUE && now >= last[0] && now - last[0] < cooldownTicks()) return false;
+        // the place is the client's word (0.1.88): some of the liquid must be in the player's sight, or a client drank,
+        // and with a liquid that is used up took the block away, through a wall
+        if (!inSight(level, player, pos, state)) return false;
         last[0] = now;
 
         LiquidDrink.Mouthful mouthful = provider.drink(level, pos, state, player);
@@ -147,8 +150,38 @@ public final class LiquidDrinks {
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.GENERIC_DRINK, SoundSource.PLAYERS, 0.5F,
                 level.random.nextFloat() * 0.1F + 0.9F);
         level.gameEvent(player, GameEvent.DRINK, player.position());
-        if (mouthful.usesUp()) useUp(level, pos);
+        // taking the block away is a change to the world no block event announces: a match or a zone may forbid it here
+        if (mouthful.usesUp() && net.camacraft.camafy.minigame.MatchPolicies.mayAlter(level, pos, player)) useUp(level, pos);
         return true;
+    }
+
+    /**
+     * Whether any of the liquid at {@code pos} can be seen from the player's eyes: its surface at nine points, its
+     * middle, and the point of it nearest the eyes (a pool sunk into the ground shows only the far side of its surface
+     * from a few blocks back; a fall of liquid at head height only its side). A point is seen when the ray to it ends
+     * in that block or in liquid before it (the same pool), not in a block that stands in the way.
+     */
+    private static boolean inSight(ServerLevel level, ServerPlayer player, BlockPos pos, FluidState state) {
+        Vec3 eye = player.getEyePosition();
+        double x = pos.getX(), y = pos.getY(), z = pos.getZ();
+        double top = y + Math.max(0.05, Math.min(1.0, state.getHeight(level, pos)) - 0.01);
+        if (sees(level, player, eye, Vec3.atCenterOf(pos), pos)) return true;
+        Vec3 near = new Vec3(Math.max(x + 0.01, Math.min(x + 0.99, eye.x)), Math.max(y + 0.01, Math.min(top, eye.y)),
+                Math.max(z + 0.01, Math.min(z + 0.99, eye.z)));
+        if (sees(level, player, eye, near, pos)) return true;
+        for (double dx = 0.1; dx < 1.0; dx += 0.4) {
+            for (double dz = 0.1; dz < 1.0; dz += 0.4) {
+                if (sees(level, player, eye, new Vec3(x + dx, top, z + dz), pos)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean sees(ServerLevel level, ServerPlayer player, Vec3 eye, Vec3 point, BlockPos pos) {
+        BlockHitResult hit = level.clip(new ClipContext(eye, point, ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, player));
+        if (hit.getType() != HitResult.Type.BLOCK) return true;
+        BlockPos met = hit.getBlockPos();
+        return met.equals(pos) || !level.getFluidState(met).isEmpty();
     }
 
     /** Takes the liquid out of the block: a liquid block becomes air, a waterlogged block gives its liquid up. */

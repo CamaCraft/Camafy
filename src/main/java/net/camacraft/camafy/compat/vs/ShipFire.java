@@ -373,6 +373,16 @@ public final class ShipFire {
                                  long now, boolean smother, boolean fire) {
         long id = ref.id();
         Fire f = data.fires.get(id);
+        // a host's own fire rule for the place the ship is in (0.1.91; CamaCraft Frontiers' zones with fire spread off):
+        // there a ship neither catches nor goes on burning, so it burns nobody and sets nothing alight
+        if (fire && ref.position() != null && !MatchPolicies.fireMayTakeHold(level, BlockPos.containing(ref.position()))) {
+            if (f != null) {
+                data.fires.remove(id);
+                data.setDirty();
+                f = null;
+            }
+            fire = false;
+        }
         // nothing to do for a ship that isn't burning and has no fire or lava anywhere near it (a palette check of the
         // world sections round its box): its blocks aren't even listed
         boolean near = fireOrLavaNear(level, ref);
@@ -936,6 +946,7 @@ public final class ShipFire {
         if (box == null) return;
         for (ShipRef other : Ships.intersecting(level, box.inflate(SHIP_REACH))) {
             if (other.id() == ref.id()) continue;
+            if (other.position() != null && !MatchPolicies.fireMayTakeHold(level, BlockPos.containing(other.position()))) continue;
             Fire fo = data.fires.get(other.id());
             if (fo != null && fo.ticks > 0) continue;
             Hull h = hulls.get(other.id());
@@ -1014,7 +1025,8 @@ public final class ShipFire {
                 if (odds <= 0 || random.nextInt(bar) > (odds + 40 + difficulty * 7) / 30) continue;
                 if (level.isRainingAt(cell)) continue;
                 BlockState fire = BaseFireBlock.getState(level, cell);
-                if (!fire.canSurvive(level, cell) || !MatchPolicies.mayAlter(level, cell, null)) continue;
+                if (!fire.canSurvive(level, cell) || !MatchPolicies.mayAlter(level, cell, null)
+                        || !MatchPolicies.fireMayTakeHold(level, cell)) continue;
                 if (Ships.touchesShipBlock(level, new AABB(cell).deflate(0.25))) continue; // a ship's block is there
                 level.setBlock(cell, fire, 11);
                 worldLit++;

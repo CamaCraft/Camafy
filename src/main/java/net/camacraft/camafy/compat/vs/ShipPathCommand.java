@@ -41,7 +41,7 @@ public final class ShipPathCommand {
     }
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("shippath").requires(s -> s.hasPermission(2));
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("shippath").requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.shippath", 2));
         root.then(Commands.literal("create").then(Commands.argument("name", StringArgumentType.word()).executes(ctx -> {
             ServerPlayer p = ctx.getSource().getPlayer();
             if (p == null) return fail(ctx, "A player must run this.");

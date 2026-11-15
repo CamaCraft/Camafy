@@ -24,6 +24,8 @@ public final class DynamicLights {
     }
 
     private static final CopyOnWriteArrayList<DynamicLightProvider> PROVIDERS = new CopyOnWriteArrayList<>();
+    /** The providers whose failure has been logged: each is named once (0.1.88), not on every tick it fails. */
+    private static final java.util.Set<Class<?>> FAILED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static volatile @Nullable Query query;
 
     private DynamicLights() {}
@@ -45,13 +47,19 @@ public final class DynamicLights {
         return !PROVIDERS.isEmpty();
     }
 
-    /** Every provider's lights for a level at a moment; a provider that throws is skipped (and its exception logged once). */
+    /**
+     * Every provider's lights for a level at a moment; a provider that throws is skipped, and its exception logged the first
+     * time. A provider that failed on every tick (one naming a client class on a dedicated server) wrote ten thousand lines
+     * to the server's log in half a minute before 0.1.88.
+     */
     public static void collect(Level level, float partialTick, Consumer<LightSource> out) {
         for (DynamicLightProvider p : PROVIDERS) {
             try {
                 p.collect(level, partialTick, out);
-            } catch (RuntimeException e) {
-                net.camacraft.camafy.Camafy.LOGGER.warn("[Camafy] a dynamic light provider failed; its lights are skipped this tick: {}", e.toString());
+            } catch (RuntimeException | LinkageError e) {
+                if (FAILED.add(p.getClass())) {
+                    net.camacraft.camafy.Camafy.LOGGER.warn("[Camafy] the dynamic light provider {} failed; its lights are skipped (said once)", p.getClass().getName(), e);
+                }
             }
         }
     }

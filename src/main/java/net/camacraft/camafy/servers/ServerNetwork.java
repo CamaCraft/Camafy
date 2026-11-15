@@ -8,6 +8,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -46,6 +47,104 @@ public final class ServerNetwork {
         /** The server {@code player} last came from by transfer, or null. */
         @Nullable
         String cameFrom(ServerPlayer player);
+
+        /**
+         * This server's place in the network from its saved identity (0.1.98), known from the moment the server starts
+         * (before its link is up). A provider older than 0.1.98 answers from {@link #thisServer()} alone, so the hub
+         * then looks like a member: {@link #requestsSupported()} is false for such a provider and nothing relies on it.
+         */
+        default Role role() {
+            return thisServer().isEmpty() ? Role.NONE : Role.MEMBER;
+        }
+
+        /** The hub's server id, or "" when it is not known (not linked yet). (0.1.98) */
+        default String hubServer() {
+            return "";
+        }
+
+        /** Whether this provider carries requests and notices (0.1.98; CamaCraft Networking 0.1.4 and later). */
+        default boolean requestsSupported() {
+            return false;
+        }
+
+        /**
+         * Sends a request to the hub and completes with its answer, or with why there is none. Never completes
+         * exceptionally. (0.1.98)
+         */
+        default CompletableFuture<Reply> request(String topic, JsonObject body, long timeoutMillis) {
+            return CompletableFuture.completedFuture(Reply.failed(Outcome.UNSUPPORTED, "the server network's mod carries no requests (CamaCraft Networking 0.1.4 or later is needed)"));
+        }
+
+        /** Sends a notice through the hub to every other linked server; nothing when not linked. (0.1.98) */
+        default void notice(String topic, JsonObject body) {
+        }
+    }
+
+    /** A server's place in the network (0.1.98). */
+    public enum Role {
+        /** Not in a network (no identity, singleplayer, or no networking mod). */
+        NONE,
+        /** The hub: the coordinator runs here, and requests from members are answered here. */
+        HUB,
+        /** A member: linked (or linking) to the hub. */
+        MEMBER
+    }
+
+    /** How a request ended (0.1.98). */
+    public enum Outcome {
+        /** The hub answered; the body is the answer. */
+        OK,
+        /** This server is not linked to a hub right now: the request was not sent. */
+        NOT_LINKED,
+        /** The link dropped after the request was sent: it may or may not have been carried out. */
+        LINK_LOST,
+        /** No answer in time: it may or may not have been carried out. */
+        TIMED_OUT,
+        /** The hub has no handler for the topic. */
+        NO_HANDLER,
+        /** The hub refused it (too many requests in flight, a malformed request). */
+        REFUSED,
+        /** The hub's handler failed. */
+        ERROR,
+        /** The networking mod carries no requests. */
+        UNSUPPORTED
+    }
+
+    /** A request's answer: the outcome, the handler's body (empty unless OK) and a message for people. (0.1.98) */
+    public record Reply(Outcome outcome, JsonObject body, String message) {
+        public Reply {
+            if (outcome == null) outcome = Outcome.ERROR;
+            if (body == null) body = new JsonObject();
+            if (message == null) message = "";
+        }
+
+        public boolean ok() {
+            return outcome == Outcome.OK;
+        }
+
+        public static Reply ok(JsonObject body) {
+            return new Reply(Outcome.OK, body, "");
+        }
+
+        public static Reply failed(Outcome outcome, String message) {
+            return new Reply(outcome, new JsonObject(), message);
+        }
+    }
+
+    /**
+     * Answers requests under one topic on the hub (0.1.98). Runs on the link's thread: hand slow work to a thread of
+     * your own and complete the future from there. {@code fromServer} is the authenticated id of the server that asked.
+     * The body is data: check everything in it as a serverbound packet is checked.
+     */
+    @FunctionalInterface
+    public interface RequestHandler {
+        CompletableFuture<JsonObject> handle(String fromServer, JsonObject body);
+    }
+
+    /** Hears notices under one topic (0.1.98). Runs on the link's thread. {@code fromServer} is authenticated. */
+    @FunctionalInterface
+    public interface NoticeHandler {
+        void notice(String fromServer, JsonObject body);
     }
 
     /** Why a player is sent somewhere: a kind ({@code <modid>:<name>}) and its data. */
@@ -67,6 +166,8 @@ public final class ServerNetwork {
 
     private static volatile Provider provider;
     private static final Map<String, IntentHandler> HANDLERS = new ConcurrentHashMap<>();
+    private static final Map<String, RequestHandler> REQUEST_HANDLERS = new ConcurrentHashMap<>();
+    private static final Map<String, NoticeHandler> NOTICE_HANDLERS = new ConcurrentHashMap<>();
 
     private ServerNetwork() {}
 
@@ -139,6 +240,115 @@ public final class ServerNetwork {
             h.arrive(player, intent.data());
         } catch (RuntimeException e) {
             Camafy.LOGGER.warn("Camafy: the {} intent failed for {}: {}", intent.kind(), player.getGameProfile().getName(), e.toString());
+        }
+    }
+
+    // ------------------------------------------------------------------ requests and notices (0.1.98)
+    // Typed records only: a topic ({@code <modid>:<name>}) and a JSON body, never command text (Joe's rule). Members
+    // ask the hub; the hub answers with whatever handler registered for the topic, and passes notices on to every other
+    // linked server. These calls are safe from any thread.
+
+    /** This server's place in the network: {@link Role#NONE} without a networking mod. */
+    public static Role role() {
+        Provider p = provider;
+        if (p == null) return Role.NONE;
+        try {
+            Role r = p.role();
+            return r == null ? Role.NONE : r;
+        } catch (RuntimeException | AbstractMethodError e) {
+            return Role.NONE;
+        }
+    }
+
+    /** The hub's server id, or "" when not known. */
+    public static String hubServer() {
+        Provider p = provider;
+        if (p == null) return "";
+        try {
+            String h = p.hubServer();
+            return h == null ? "" : h;
+        } catch (RuntimeException | AbstractMethodError e) {
+            return "";
+        }
+    }
+
+    /** Whether the networking mod carries requests and notices (CamaCraft Networking 0.1.4 or later). */
+    public static boolean requestsSupported() {
+        Provider p = provider;
+        if (p == null) return false;
+        try {
+            return p.requestsSupported();
+        } catch (RuntimeException | AbstractMethodError e) {
+            return false;
+        }
+    }
+
+    /**
+     * Asks the hub: the handler registered there for {@code topic} answers. Completes (never exceptionally) with the
+     * answer or with why there is none; {@link Outcome#LINK_LOST} and {@link Outcome#TIMED_OUT} mean the request may
+     * have been carried out. Not for the hub itself (it has no hub to ask): answer locally there.
+     */
+    public static CompletableFuture<Reply> request(String topic, JsonObject body, long timeoutMillis) {
+        Provider p = provider;
+        if (p == null) return CompletableFuture.completedFuture(Reply.failed(Outcome.NOT_LINKED, "this server isn't in a server network"));
+        try {
+            CompletableFuture<Reply> f = p.request(topic, body, timeoutMillis);
+            if (f == null) return CompletableFuture.completedFuture(Reply.failed(Outcome.ERROR, "the network gave no answer"));
+            return f.handle((r, e) -> e != null ? Reply.failed(Outcome.ERROR, "the request failed: " + e) : r == null ? Reply.failed(Outcome.ERROR, "the network gave no answer") : r);
+        } catch (RuntimeException | AbstractMethodError e) {
+            return CompletableFuture.completedFuture(Reply.failed(Outcome.UNSUPPORTED, "the server network's mod carries no requests: " + e));
+        }
+    }
+
+    /** Sends a notice to every other linked server (through the hub); nothing when not linked. */
+    public static void notice(String topic, JsonObject body) {
+        Provider p = provider;
+        if (p == null) return;
+        try {
+            p.notice(topic, body);
+        } catch (RuntimeException | AbstractMethodError e) {
+            Camafy.LOGGER.debug("Camafy: a {} notice could not be sent: {}", topic, e.toString());
+        }
+    }
+
+    /** Registers what answers requests under {@code topic} when this server is the hub. */
+    public static void serve(String topic, RequestHandler handler) {
+        if (topic != null && handler != null) REQUEST_HANDLERS.put(topic, handler);
+    }
+
+    /** Registers what hears notices under {@code topic}. */
+    public static void onNotice(String topic, NoticeHandler handler) {
+        if (topic != null && handler != null) NOTICE_HANDLERS.put(topic, handler);
+    }
+
+    /** For the provider (on the hub): a request from {@code fromServer} (an authenticated link). Never completes exceptionally. */
+    public static CompletableFuture<Reply> answer(String fromServer, String topic, JsonObject body) {
+        RequestHandler h = topic == null ? null : REQUEST_HANDLERS.get(topic);
+        if (h == null) return CompletableFuture.completedFuture(Reply.failed(Outcome.NO_HANDLER, "the hub has nothing that answers " + topic));
+        try {
+            CompletableFuture<JsonObject> f = h.handle(fromServer, body == null ? new JsonObject() : body);
+            if (f == null) return CompletableFuture.completedFuture(Reply.failed(Outcome.ERROR, "the hub's " + topic + " handler gave no answer"));
+            return f.handle((o, e) -> {
+                if (e != null) {
+                    Camafy.LOGGER.warn("Camafy: the {} request from {} failed: {}", topic, fromServer, e.toString());
+                    return Reply.failed(Outcome.ERROR, "the hub's " + topic + " handler failed");
+                }
+                return o == null ? Reply.failed(Outcome.ERROR, "the hub's " + topic + " handler gave no answer") : Reply.ok(o);
+            });
+        } catch (RuntimeException e) {
+            Camafy.LOGGER.warn("Camafy: the {} request from {} failed: {}", topic, fromServer, e.toString());
+            return CompletableFuture.completedFuture(Reply.failed(Outcome.ERROR, "the hub's " + topic + " handler failed"));
+        }
+    }
+
+    /** For the provider: a notice from {@code fromServer} (an authenticated link). */
+    public static void noticed(String fromServer, String topic, JsonObject body) {
+        NoticeHandler h = topic == null ? null : NOTICE_HANDLERS.get(topic);
+        if (h == null || body == null) return;
+        try {
+            h.notice(fromServer, body);
+        } catch (RuntimeException e) {
+            Camafy.LOGGER.warn("Camafy: a {} notice from {} failed: {}", topic, fromServer, e.toString());
         }
     }
 }

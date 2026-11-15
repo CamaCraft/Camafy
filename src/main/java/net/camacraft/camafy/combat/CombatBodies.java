@@ -84,6 +84,10 @@ public final class CombatBodies {
         double x, y, z;
         long expires;
         ListTag inventory = new ListTag();
+        /** Copies of what the player carried in other mods' slots ({@code inventory.ExtraSlots}, 0.1.89), dropped with the inventory. */
+        ListTag extra = new ListTag();
+        /** Whether those slots were copied at the logout: only then are they emptied for a player returning dead. */
+        boolean extraTaken;
         float health;
         float armor;
         float toughness;
@@ -108,6 +112,8 @@ public final class CombatBodies {
             t.putDouble("z", z);
             t.putLong("expires", expires);
             t.put("inventory", inventory);
+            t.put("extra", extra);
+            t.putBoolean("extraTaken", extraTaken);
             t.putFloat("health", health);
             t.putFloat("armor", armor);
             t.putFloat("toughness", toughness);
@@ -132,6 +138,8 @@ public final class CombatBodies {
             b.z = t.getDouble("z");
             b.expires = t.getLong("expires");
             b.inventory = t.getList("inventory", Tag.TAG_COMPOUND);
+            b.extra = t.getList("extra", Tag.TAG_COMPOUND);
+            b.extraTaken = t.getBoolean("extraTaken");
             b.health = t.getFloat("health");
             b.armor = t.getFloat("armor");
             b.toughness = t.getFloat("toughness");
@@ -297,6 +305,15 @@ public final class CombatBodies {
         b.z = p.getZ();
         b.expires = end;
         b.inventory = p.getInventory().save(new ListTag());
+        // what sits in other mods' slots (trinkets) is the body's to drop too: copies now, the slots emptied if it dies
+        b.extra = new ListTag();
+        java.util.List<ItemStack> carried = net.camacraft.camafy.inventory.ExtraSlots.any()
+                ? net.camacraft.camafy.inventory.ExtraSlots.copy(p) : null;
+        // nothing is emptied on return that was not copied now (no such slots registered, or they could not be read)
+        b.extraTaken = carried != null;
+        if (carried != null) {
+            for (ItemStack stack : carried) b.extra.add(stack.save(new CompoundTag()));
+        }
         b.health = p.getHealth() + p.getAbsorptionAmount();
         b.armor = p.getArmorValue();
         b.toughness = (float) p.getAttributeValue(Attributes.ARMOR_TOUGHNESS);
@@ -334,6 +351,8 @@ public final class CombatBodies {
         ServerLevel level = p.serverLevel();
         if (!level.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY)) {
             p.getInventory().clearContent(); // dropped where the body fell
+            // and so was what the other mods' slots held: emptied, or this death would drop it a second time
+            if (b.extraTaken) net.camacraft.camafy.inventory.ExtraSlots.clear(p);
             p.experienceLevel = 0; // its orbs too
             p.experienceProgress = 0;
             p.totalExperience = 0;
@@ -424,10 +443,15 @@ public final class CombatBodies {
                 ItemStack stack = ItemStack.of((CompoundTag) t);
                 if (!stack.isEmpty()) Containers.dropItemStack(level, stand.getX(), stand.getY() + 0.5, stand.getZ(), stack);
             }
+            for (Tag t : b.extra) {
+                ItemStack stack = ItemStack.of((CompoundTag) t);
+                if (!stack.isEmpty()) Containers.dropItemStack(level, stand.getX(), stand.getY() + 0.5, stand.getZ(), stack);
+            }
             int xp = Math.min(b.xpLevel * 7, 100); // what a player's death drops
             if (xp > 0) ExperienceOrb.award(level, stand.position(), xp);
         }
         b.inventory = new ListTag(); // dropped once, never again
+        b.extra = new ListTag();
         data(level.getServer()).setDirty();
         removeStand(level.getServer(), b); // the entity too, if it is still there
         if (level.getGameRules().getBoolean(GameRules.RULE_SHOWDEATHMESSAGES)) {

@@ -175,7 +175,7 @@ public final class ClosedDimensions {
     // ---- /dimensions ------------------------------------------------------------------------------------------------
 
     private static void register(CommandDispatcher<CommandSourceStack> d) {
-        d.register(Commands.literal("dimensions").requires(s -> s.hasPermission(2))
+        d.register(Commands.literal("dimensions").requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.dimensions", 2))
                 .then(Commands.literal("list").executes(ClosedDimensions::list))
                 .then(Commands.literal("close").then(Commands.argument("dimension", ResourceLocationArgument.id())
                         .suggests((ctx, b) -> SharedSuggestionProvider.suggestResource(ctx.getSource().levels().stream().map(ResourceKey::location), b))

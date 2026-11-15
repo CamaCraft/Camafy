@@ -55,6 +55,29 @@ public final class ClientModsGameTests {
         h.succeed();
     }
 
+    /** A list no Forge client sends is told apart before any rule is held against it, and what is kept of it is short and clean (0.1.88). */
+    @GameTest(template = FLOOR, batch = "camafy_clientmods")
+    public static void aListNoClientSendsIsUnreadable(GameTestHelper h) {
+        if (ClientMods.unreadable(List.of("minecraft", "forge", "camafy", "Xaero-Minimap.2")) != null) h.fail("a real list reads");
+        if (ClientMods.unreadable(null) == null) h.fail("no list is unreadable");
+        if (ClientMods.unreadable(List.of("camafy", "")) == null) h.fail("an empty id is unreadable");
+        if (ClientMods.unreadable(List.of("camafy", "a\nb")) == null) h.fail("an id with a line break is unreadable");
+        if (ClientMods.unreadable(List.of("x".repeat(ClientMods.MAX_ID_LENGTH + 1))) == null) h.fail("an overlong id is unreadable");
+        java.util.List<String> many = new java.util.ArrayList<>();
+        for (int i = 0; i <= ClientMods.MAX_MODS; i++) many.add("junk" + i);
+        if (ClientMods.unreadable(many) == null) h.fail("more ids than any pack has are unreadable");
+        // a quarter of a million ids are judged at once (the checks compared each with all before it)
+        java.util.List<String> flood = new java.util.ArrayList<>();
+        for (int i = 0; i < 250_000; i++) flood.add("junk" + i);
+        long start = System.nanoTime();
+        List<String> extra = ClientMods.notAllowed(flood, List.of(), List.of("minecraft"), List.of());
+        List<String> none = ClientMods.matching(flood, List.of("*xray*"));
+        long ms = (System.nanoTime() - start) / 1_000_000L;
+        if (extra.size() != flood.size() || !none.isEmpty()) h.fail("the flood is judged as before: " + extra.size() + ", " + none.size());
+        if (ms > 5_000) h.fail("250,000 ids took " + ms + " ms");
+        h.succeed();
+    }
+
     @GameTest(template = FLOOR, batch = "camafy_clientmods")
     public static void checkAnswersTheFirstBrokenRule(GameTestHelper h) {
         List<String> server = List.of("minecraft", "forge", "camafy");
