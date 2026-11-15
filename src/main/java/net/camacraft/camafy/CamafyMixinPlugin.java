@@ -168,6 +168,8 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             {"net.camacraft.camafy.mixin.veinmining.", "veinmining", "camafy.veinMiningRules"},
             {"net.camacraft.camafy.mixin.multimine.", "multimine", "camafy.multimineRules"},
             {"net.camacraft.camafy.mixin.waystones.", "waystones", "camafy.waystonesRules"},
+            // 0.1.106: no backpack inside a backpack by way of a shulker box or a bundle (compat.usefulbackpacks.BackpackNesting)
+            {"net.camacraft.camafy.mixin.usefulbackpacks.", "usefulbackpacks", "camafy.backpackNesting"},
             // 0.1.99: Heracles' quest tutorial toast off on a fresh install (not a match rule, but gated the same way)
             {"net.camacraft.camafy.mixin.client.heracles.", "heracles", "camafy.heraclesTutorialOff"}};
 
@@ -176,6 +178,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.client.PlayerModelPronePoseMixin")) {
+            // 0.1.106: a player lying on land looks and aims along their view (client.render.PronePose)
+            return !"false".equals(System.getProperty("camafy.proneLooksAlongTheView"));
+        }
         if (mixinClassName.startsWith(MULTIMINE_GUARD_MIXINS)) {
             return hasMod("multimine") && !"false".equals(System.getProperty("camafy.multimineGuard"));
         }

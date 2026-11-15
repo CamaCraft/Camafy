@@ -57,6 +57,7 @@ public final class Camafy {
         net.camacraft.camafy.tick.TickRates.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         net.camacraft.camafy.command.TickCommand.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // 1.20.3's /tick (0.1.57)
         net.camacraft.camafy.compat.genesis.BodyLanding.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.compat.genesis.RocketDestinations.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Ad Astra's rockets to Genesis' bodies (0.1.106)
         net.camacraft.camafy.season.impl.SeasonClock.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // one season clock, Serene Seasons driven (0.1.59)
         net.camacraft.camafy.chat.LocalChat.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // local text chat, /ch (0.1.65)
         net.camacraft.camafy.compat.voicechat.TeamVoice.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // team voice over Simple Voice Chat, /teamvoice (0.1.65; nothing without SVC)

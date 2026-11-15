@@ -26,6 +26,7 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue SHIP_SHADOWS;
     private static final ForgeConfigSpec.BooleanValue STREAMS_SPLASHES_END_IN_SOLID_BLOCKS;
     private static final ForgeConfigSpec.BooleanValue JEI_LEFT_CLICK_DELETES_CARRIED_ITEM;
+    private static final ForgeConfigSpec.BooleanValue PRONE_LOOKS_ALONG_THE_VIEW;
     private static final ForgeConfigSpec.DoubleValue SHIP_SHADOW_STRENGTH;
     private static final ForgeConfigSpec.BooleanValue SHIP_SHADOWS_UNDER_SHADER_PACKS;
     private static final ForgeConfigSpec.BooleanValue ENTITY_SHADOWS_ON_SHIPS;
@@ -241,6 +242,14 @@ public final class CamafyClientConfig {
                         "handler stands down when JEI's own delete would act, so the click deletes as the tooltip says. Read live;",
                         "only on such JEI builds; -Dcamafy.jeiDeleteClick=false leaves the mixin out.")
                 .define("jeiLeftClickDeletesCarriedItem", true);
+        PRONE_LOOKS_ALONG_THE_VIEW = b.comment(
+                        "A player lying on land (Go Prone, or crawling under a block) looks and aims where their view points when",
+                        "seen from outside: the game lays the body flat and then sets the head and arms as for a body that stands,",
+                        "so the face was fixed 45 degrees toward the ground, and with a Vic's Point Blank gun the face and the gun",
+                        "pointed straight into the ground. On: the head follows the view, and the arms of a held Point Blank gun,",
+                        "a drawn bow or a loaded crossbow point along the aim. Swimming is not touched. Read live;",
+                        "-Dcamafy.proneLooksAlongTheView=false leaves the mixin out.")
+                .define("proneLooksAlongTheView", true);
         b.pop();
         b.comment("The local weather on this client.").push("weather");
         PARTICLES_DRIFT_WITH_WIND = b.comment(
@@ -395,6 +404,15 @@ public final class CamafyClientConfig {
      */
     public static boolean shipShadows() {
         return ConfigUtil.getOr(SHIP_SHADOWS, true);
+    }
+
+    /**
+     * Whether a player lying on land is drawn looking and aiming along their view ({@code compat.proneLooksAlongTheView}).
+     *
+     * @since 0.1.106
+     */
+    public static boolean proneLooksAlongTheView() {
+        return ConfigUtil.getOr(PRONE_LOOKS_ALONG_THE_VIEW, true);
     }
 
     /**

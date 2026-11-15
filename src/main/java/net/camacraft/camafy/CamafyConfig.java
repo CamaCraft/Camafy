@@ -89,6 +89,8 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue MULTIWORLD_LIST_PER_SAVE;
     private static final ForgeConfigSpec.BooleanValue FANTASY_WORLDS_KEEP_THEIR_DATA;
     private static final ForgeConfigSpec.BooleanValue GENESIS_ENTITIES_LAND_ON_BODIES;
+    private static final ForgeConfigSpec.BooleanValue GENESIS_ROCKETS_REACH_BODIES;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> GENESIS_ROCKET_TIERS;
     private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEELS_STORE_ENERGY;
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_ENERGY;
     private static final ForgeConfigSpec.DoubleValue CREATE_FLYWHEEL_TORQUE;
@@ -488,6 +490,18 @@ public final class CamafyConfig {
                         "body's size of its centre it is put on that world's surface, near its origin as Genesis lands a ship. Not",
                         "into a world in worlds.closedDimensions. Only with Genesis 0.7.")
                 .define("entitiesLandOnBodies", true);
+        GENESIS_ROCKETS_REACH_BODIES = b.comment(
+                        "Ad Astra's rockets fly to VS Genesis' planets and moons: every Genesis body whose world exists here (its moon,",
+                        "Malachite, worlds made with /planet create|moon|add) and isn't in worlds.closedDimensions is listed on Ad",
+                        "Astra's planet screen, landed on with its lander, and a rocket can be launched from it. Off: only the planets",
+                        "in Ad Astra's own data. Only with Genesis 0.7 and Ad Astra.")
+                .define("rocketsReachGenesisBodies", true);
+        GENESIS_ROCKET_TIERS = b.comment(
+                        "The rocket tier a Genesis body needs, '<body id>=<tier>'. A body not listed: 1 for a moon of Earth, 2 for a",
+                        "body of Earth's star at 0.6 to 1.6 times Earth's distance from it (or a moon of one), 3 for the rest of that",
+                        "system, 4 round another star. Bodies in Ad Astra's own data keep their own tier.")
+                .defineListAllowEmpty("rocketTiers", List.of(),
+                        o -> o instanceof String s && s.matches("[a-z0-9_.-]+:[a-z0-9_./-]+ *= *[0-9]+"));
         b.pop();
         b.comment("Worlds made while the server runs").push("worlds");
         FANTASY_WORLD_EVENTS = b.comment(
@@ -823,6 +837,16 @@ public final class CamafyConfig {
     /** {@code worlds.redirectedDimensions} (default Ad Astra's Earth orbit to Genesis' space round Earth). @since 0.1.50 */
     public static List<? extends String> redirectedDimensions() {
         return ConfigUtil.getOr(REDIRECTED_DIMENSIONS, List.of("ad_astra:earth_orbit -> genesis:great_unknown near minecraft:overworld if genesis"));
+    }
+
+    /** {@code genesis.rocketsReachGenesisBodies} (default true). @since 0.1.106 */
+    public static boolean genesisRocketsReachBodies() {
+        return ConfigUtil.getOr(GENESIS_ROCKETS_REACH_BODIES, true);
+    }
+
+    /** {@code genesis.rocketTiers} ('body=tier'). @since 0.1.106 */
+    public static List<? extends String> genesisRocketTiers() {
+        return ConfigUtil.getOr(GENESIS_ROCKET_TIERS, List.of());
     }
 
     /** {@code genesis.entitiesLandOnBodies} (default true). @since 0.1.50 */

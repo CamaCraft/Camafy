@@ -48,7 +48,11 @@ public final class BansClient {
         };
         forge.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
             Minecraft mc = Minecraft.getInstance();
-            if (!mc.hasSingleplayerServer()) ItemBans.setClientList(BanList.EMPTY);
+            // Forge posts this event from every Minecraft.clearLevel, also the one that starts loading a single-player world
+            // (no player yet, the integrated server not yet made): clearing then wiped the list the world's data-pack load
+            // had just read, which the client shares with its integrated server, and the world ran without its bans
+            // (0.1.106). Only a session that had a player and was not single player hands its copy back.
+            if (e.getPlayer() != null && !mc.hasSingleplayerServer()) ItemBans.setClientList(BanList.EMPTY);
             MatchViewClient.clear(); // a match view never outlives the session
         });
     }

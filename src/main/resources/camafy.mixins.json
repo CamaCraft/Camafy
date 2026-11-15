@@ -105,11 +105,14 @@
     "combatroll.RollManagerMatchMixin",
     "pingwheel.ServerCorePingMixin",
     "carryon.PickupHandlerMatchMixin",
+    "usefulbackpacks.BackpackSlotNestingMixin",
+    "usefulbackpacks.ItemPickupNestingMixin",
     "veinmining.VeinMiningLogicMatchMixin",
     "multimine.MultiMineServerMatchMixin", "multimineguard.MultiMineServerGuardMixin",
     "waystones.PlayerWaystoneManagerMatchMixin"
   ],
   "client": [
+    "client.PlayerModelPronePoseMixin",
     "client.ClientLevelGoodbyeMixin", "client.heracles.HeraclesTutorialDefaultMixin",
     "client.twilightforest.TwilightIndicatorBlendMixin", "client.spiffyxgnetum.SpiffyXGnetumOrderMixin",
     "client.genesis.PlanetTextureFallbackMixin",
