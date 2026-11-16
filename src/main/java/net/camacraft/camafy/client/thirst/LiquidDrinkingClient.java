@@ -47,6 +47,8 @@ public final class LiquidDrinkingClient {
         if (player != Minecraft.getInstance().player || !LiquidDrinks.enabled()) return false;
         if (!player.isCrouching() || player.isSpectator() || !player.getMainHandItem().isEmpty()) return false;
         if (Thirst.bothHandsNeeded() && !player.getOffhandItem().isEmpty()) return false;
+        // 0.1.111: carrying something with Carry On fills both arms
+        if (net.camacraft.camafy.compat.carryon.CarryOn.isCarrying(player)) return false;
         long now = player.level().getGameTime();
         // a fresh world's clock may be behind the last one's: only a sip in the recent past waits
         if (lastSent != Long.MIN_VALUE && now >= lastSent && now - lastSent < LiquidDrinks.cooldownTicks()) return false;

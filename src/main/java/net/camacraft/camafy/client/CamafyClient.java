@@ -57,6 +57,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.season.ClientSeasons.init(); // camafy:seasons (0.1.59)
         net.camacraft.camafy.client.season.dh.DistantHorizonsSeasonColors.init(forgeBus); // DH's LODs in the season's colours (0.1.59)
         net.camacraft.camafy.client.season.dh.DhLodBlockColors.init(forgeBus); // DH's LODs take the game's block colours (0.1.63)
+        net.camacraft.camafy.client.season.dh.DhLiquidColors.init(); // DH's LODs show modded liquids in their own colour (0.1.111)
         net.camacraft.camafy.client.sereneseasons.SeasonColorCache.init(forgeBus); // Serene Seasons' colours cached per biome, colour and season (0.1.72)
         net.camacraft.camafy.client.vs.ShipBiomes.bootstrap(forgeBus);
         net.camacraft.camafy.client.genesis.PlanetTextures.init(forgeBus);

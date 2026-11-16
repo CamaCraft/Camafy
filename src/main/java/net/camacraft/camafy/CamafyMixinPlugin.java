@@ -202,6 +202,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith(MULTIMINE_GUARD_MIXINS)) {
             return hasMod("multimine") && !"false".equals(System.getProperty("camafy.multimineGuard"));
         }
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.thirst.DrinkByHandMessageCarryMixin") || mixinClassName.equals("net.camacraft.camafy.mixin.thirst.DrinkByHandClientCarryMixin")) {
+            // 0.1.111: no drinking water by hand while carrying something with Carry On (compat.carryon.CarryOn)
+            return hasMod("thirst") && hasMod("carryon") && !"false".equals(System.getProperty("camafy.thirstCarryOn"));
+        }
         for (String[] rule : MATCH_RULE_MIXINS) {
             if (mixinClassName.startsWith(rule[0])) return hasMod(rule[1]) && !"false".equals(System.getProperty(rule[2]));
         }

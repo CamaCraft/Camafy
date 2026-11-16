@@ -1,0 +1,100 @@
+{
+  "_comment": "An example for config/camafy-announcements.json (Camafy). This file is never read: copy what you want into camafy-announcements.json and run /announce reload. Any key starting with _ is a comment.",
+  "_texts": "Texts take & colour codes (&6 gold, &l bold, &r reset) and \\n for a new line. Placeholders: {player} {uuid} {online} {max} {server} {dimension} {x} {y} {z} {date} {time}, and per event {advancement} {death} {killer} {entity} {victim} {command}.",
+  "serverName": "CamaCraft",
+  "serverList": {
+    "_comment": "The text under the server's name in the multiplayer list (server.properties' motd while this is absent). One text, or several picked by day, in turn or at random every 'every' seconds.",
+    "motd": ["&6&lCamaCraft&r\\n&7Survival, ships and space", "&6&lCamaCraft&r\\n&7New this week: the Armory"],
+    "pick": "cycle",
+    "every": 300
+  },
+  "announcements": [
+    {
+      "_comment": "An announcement at set times (the 0.1.108 form): a schedule instead of 'when'.",
+      "id": "armory",
+      "schedule": {"day": "saturday", "time": "18:00", "duration": "2h"},
+      "chat": "&6The Armory is open at spawn for two hours!",
+      "network": true
+    },
+    {
+      "_comment": "First join: the player's first join of the server (of the whole network when the servers share Camafy's storage). To everyone here.",
+      "id": "welcome_everyone",
+      "when": "first_join",
+      "to": "everyone",
+      "delay": 2,
+      "chat": "&eWelcome &6{player}&e to {server}! They are player number {online} online."
+    },
+    {
+      "_comment": "First join again, just for the new player: a title, and two commands run as the server (only {player} and other server-known placeholders work in commands).",
+      "id": "welcome_title",
+      "when": "first_join",
+      "delay": 3,
+      "title": "&6Welcome to {server}",
+      "subtitle": "&7Type /spawn any time to come back here",
+      "commands": ["give {player} minecraft:bread 8"]
+    },
+    {
+      "_comment": "A message of the day: on every join, a different tip each day (pick 'day'), 4 seconds after the player arrives.",
+      "id": "motd",
+      "when": "join",
+      "delay": 4,
+      "pick": "day",
+      "variants": [
+        "&aTip of the day: crouch and right-click water with an empty hand to drink.",
+        "&aTip of the day: /spawn takes you home.",
+        {"chat": "&aTip of the day: the quest book pays in CraftCoins.", "sound": "minecraft:entity.experience_orb.pickup"}
+      ]
+    },
+    {
+      "_comment": "Advancements: only some, to everyone, at most once a minute for the whole server.",
+      "id": "diamonds",
+      "when": "advancement",
+      "advancement": ["minecraft:story/mine_diamond"],
+      "to": "everyone",
+      "sharedCooldown": 60,
+      "chat": "&b{player} found diamonds!"
+    },
+    {
+      "_comment": "A kill, to every server of the network, once per player ever.",
+      "id": "dragon",
+      "when": "kill",
+      "entity": "minecraft:ender_dragon",
+      "to": "network",
+      "once": true,
+      "title": "&5{player}",
+      "subtitle": "&dslew the Ender Dragon"
+    },
+    {
+      "_comment": "A dimension entered: a tip the first time a player enters the Nether.",
+      "id": "nether_tip",
+      "when": "dimension",
+      "dimension": "minecraft:the_nether",
+      "once": true,
+      "delay": 1,
+      "actionbar": "&cThe Nether: water boils here, bring fire resistance"
+    },
+    {
+      "_comment": "A death: a tip half the time, at most every five minutes per player.",
+      "id": "death_tip",
+      "when": "death",
+      "chance": 0.5,
+      "cooldown": 300,
+      "chat": "&7You died ({death}). Your grave keeps your things where you fell."
+    },
+    {
+      "_comment": "A command: whenever a player runs /spawn. A permission condition: only players with camafy.announce.vip (a permissions mod gives it; '!vip' for everyone without it).",
+      "id": "spawn_vip",
+      "when": "command",
+      "command": "spawn",
+      "permission": "vip",
+      "actionbar": "&6Welcome back, {player}"
+    },
+    {
+      "_comment": "A leave: shown to the others ('to' everyone or network; the player who leaves can't see it).",
+      "id": "goodbye",
+      "when": "leave",
+      "to": "others",
+      "chat": "&8{player} left for now"
+    }
+  ]
+}

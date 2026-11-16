@@ -60,9 +60,21 @@ final class AnnounceCommand {
                     return sent(c, a);
                 })));
         root.then(Commands.literal("list").executes(c -> list(c.getSource())));
+        // 0.1.111: the rules that follow what players do
+        root.then(Commands.literal("rules").executes(c -> rules(c.getSource())));
+        root.then(Commands.literal("test").then(Commands.argument("id", StringArgumentType.word())
+                .suggests((c, b) -> SharedSuggestionProvider.suggest(AnnounceRules.rules().stream().map(AnnounceRule::id), b))
+                .executes(c -> test(c, c.getSource().getPlayerOrException()))
+                .then(Commands.argument("player", net.minecraft.commands.arguments.EntityArgument.player())
+                        .executes(c -> test(c, net.minecraft.commands.arguments.EntityArgument.getPlayer(c, "player"))))));
+        root.then(Commands.literal("reset").then(Commands.argument("player", net.minecraft.commands.arguments.EntityArgument.player())
+                .executes(c -> reset(c, null))
+                .then(Commands.argument("id", StringArgumentType.word())
+                        .suggests((c, b) -> SharedSuggestionProvider.suggest(AnnounceRules.rules().stream().filter(AnnounceRule::once).map(AnnounceRule::id), b))
+                        .executes(c -> reset(c, StringArgumentType.getString(c, "id"))))));
         root.then(Commands.literal("reload").executes(c -> {
             List<String> problems = Announcements.reload();
-            int n = Announcements.scheduled().size();
+            int n = Announcements.scheduled().size() + AnnounceRules.rules().size();
             if (problems.isEmpty()) c.getSource().sendSuccess(() -> Component.literal("Read " + n + " announcement(s) from " + Announcements.FILE + "."), true);
             else {
                 c.getSource().sendFailure(Component.literal("Read " + n + " announcement(s) from " + Announcements.FILE + ", with " + problems.size() + " problem(s):"));
@@ -123,6 +135,44 @@ final class AnnounceCommand {
         }
         if (!Announcements.problems().isEmpty()) source.sendFailure(Component.literal(Announcements.problems().size() + " problem(s) in the file: /announce reload names them."));
         return all.size();
+    }
+
+    private static int rules(CommandSourceStack source) {
+        var all = AnnounceRules.rules();
+        if (all.isEmpty()) {
+            source.sendSuccess(() -> Component.literal("No rules in " + Announcements.FILE + " (entries with \"when\"; "
+                    + "camafy-announcements.example.json in the config folder shows them)."), false);
+        }
+        for (AnnounceRule r : all) source.sendSuccess(() -> Component.literal(r.id() + ": " + r.describe()), false);
+        AnnounceRules.ServerList list = AnnounceRules.serverList();
+        if (list != null) {
+            source.sendSuccess(() -> Component.literal("server list: " + list.motds().size() + " text(s)"
+                    + (list.motds().size() > 1 ? ", " + list.pick().id + (list.pick() == AnnounceRule.Pick.DAY ? "" : " every " + list.everySeconds() + " s") : "")), false);
+        }
+        if (!Announcements.problems().isEmpty()) source.sendFailure(Component.literal(Announcements.problems().size() + " problem(s) in the file: /announce reload names them."));
+        return all.size();
+    }
+
+    /** Shows a rule now as if its event had happened to {@code player}; its commands only for staff who may run them. */
+    private static int test(CommandContext<CommandSourceStack> c, net.minecraft.server.level.ServerPlayer player) {
+        String id = StringArgumentType.getString(c, "id");
+        AnnounceRule rule = AnnounceRules.byId(id);
+        if (rule == null) return fail(c.getSource(), "No rule '" + id + "' in " + Announcements.FILE + " (/announce rules lists them).");
+        if (!AnnounceConfig.enabled()) return fail(c.getSource(), "Announcements are switched off ([announce] enabled in camafy-common.toml).");
+        boolean commands = Permissions.has(c.getSource(), Camafy.MODID, "command.announce.commands", 4);
+        AnnounceRules.test(rule, player, commands);
+        String note = rule.commands().isEmpty() ? "" : commands ? ", its commands run" : ", its commands not run (camafy.command.announce.commands)";
+        c.getSource().sendSuccess(() -> Component.literal("Showed " + id + " for " + player.getGameProfile().getName() + " (to " + rule.to().id + note + ").")
+                .withStyle(ChatFormatting.GRAY), true);
+        return 1;
+    }
+
+    private static int reset(CommandContext<CommandSourceStack> c, String id) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        net.minecraft.server.level.ServerPlayer player = net.minecraft.commands.arguments.EntityArgument.getPlayer(c, "player");
+        AnnounceRules.resetOnce(player, id);
+        c.getSource().sendSuccess(() -> Component.literal((id == null ? "Every once-only rule" : id) + " will show to "
+                + player.getGameProfile().getName() + " again.").withStyle(ChatFormatting.GRAY), true);
+        return 1;
     }
 
     private static int fail(CommandSourceStack source, String message) {

@@ -127,6 +127,8 @@ public final class LiquidDrinks {
      */
     public static boolean drink(ServerPlayer player, BlockPos pos) {
         if (!enabled() || !player.isAlive() || player.isSpectator() || !player.getMainHandItem().isEmpty()) return false;
+        // 0.1.111: carrying a block or a mob with Carry On fills both arms, though the hand slots stay empty
+        if (net.camacraft.camafy.compat.carryon.CarryOn.isCarrying(player)) return false;
         ServerLevel level = player.serverLevel();
         double reach = player.getBlockReach() + 1.5;
         if (player.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) > reach * reach) return false;
@@ -203,6 +205,7 @@ public final class LiquidDrinks {
         if (event.getLevel().isClientSide() || event.getHand() != InteractionHand.MAIN_HAND) return;
         Player player = event.getEntity();
         if (!player.isCrouching() || !player.getMainHandItem().isEmpty() || !enabled()) return;
+        if (net.camacraft.camafy.compat.carryon.CarryOn.isCarrying(player)) return;
         BlockPos liquid = lookedAtLiquid(player);
         if (liquid == null || liquid.equals(event.getPos()) || !drinkable(player.level().getFluidState(liquid).getType())) return;
         Vec3 eye = player.getEyePosition();

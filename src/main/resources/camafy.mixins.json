@@ -113,7 +113,8 @@
     "usefulbackpacks.ItemPickupNestingMixin",
     "veinmining.VeinMiningLogicMatchMixin",
     "multimine.MultiMineServerMatchMixin", "multimineguard.MultiMineServerGuardMixin",
-    "waystones.PlayerWaystoneManagerMatchMixin"
+    "waystones.PlayerWaystoneManagerMatchMixin",
+    "thirst.DrinkByHandMessageCarryMixin"
   ],
   "client": [
     "client.PlayerModelPronePoseMixin",
@@ -193,7 +194,8 @@
     "client.bans.CreativeModeTabBansMixin",
     "client.jei.CheatInputHandlerDeleteFirstMixin",
     "client.nerb.ClientRecipeBookNerbMixin",
-    "client.nerb.RecipeBookNerbMixin"
+    "client.nerb.RecipeBookNerbMixin",
+    "thirst.DrinkByHandClientCarryMixin"
   ],
   "injectors": {
     "defaultRequire": 1

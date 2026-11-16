@@ -70,7 +70,8 @@ public final class Announcements {
     public record Scheduled(String id, Schedule schedule, Announcement announcement) {
     }
 
-    private record Countdown(ServerBossEvent bar, String text, long endMillis, int total) {
+    /** {@code everyone}: a player who joins while it runs sees it too (an announcement to the whole server). */
+    private record Countdown(ServerBossEvent bar, String text, long endMillis, int total, boolean everyone) {
     }
 
     private static final List<Countdown> COUNTDOWNS = new CopyOnWriteArrayList<>();
@@ -92,10 +93,9 @@ public final class Announcements {
             Announcement a = Announcement.fromJson(body, new ArrayList<>());
             if (a != null) server.execute(() -> showHere(server, a));
         });
-        forge.addListener((ServerStartedEvent e) -> {
-            reload();
-            lastCheck = Instant.now();
-        });
+        // 0.1.111: read as the server is about to start, so the rules' permissions are known when Forge collects them
+        forge.addListener((net.minecraftforge.event.server.ServerAboutToStartEvent e) -> reload());
+        forge.addListener((ServerStartedEvent e) -> lastCheck = Instant.now());
         forge.addListener((ServerStoppedEvent e) -> {
             for (Countdown c : COUNTDOWNS) c.bar().removeAllPlayers();
             COUNTDOWNS.clear();
@@ -103,7 +103,7 @@ public final class Announcements {
             lastCheck = null;
         });
         forge.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
-            if (e.getEntity() instanceof ServerPlayer p) for (Countdown c : COUNTDOWNS) c.bar().addPlayer(p);
+            if (e.getEntity() instanceof ServerPlayer p) for (Countdown c : COUNTDOWNS) if (c.everyone()) c.bar().addPlayer(p);
         });
         forge.addListener((TickEvent.ServerTickEvent e) -> {
             if (e.phase != TickEvent.Phase.END) return;
@@ -111,6 +111,7 @@ public final class Announcements {
             if (ticks % 20 == 0) fireDue(e.getServer());
         });
         AnnounceCommand.init(forge);
+        AnnounceRules.init(forge);
     }
 
     // ------------------------------------------------------------------ sending
@@ -125,7 +126,19 @@ public final class Announcements {
     /** Shows the announcement to this server's players only. Server thread. */
     public static void showHere(MinecraftServer server, Announcement a) {
         if (server == null || a == null || a.isEmpty()) return;
-        List<ServerPlayer> players = server.getPlayerList().getPlayers();
+        show(server, server.getPlayerList().getPlayers(), a, true);
+    }
+
+    /**
+     * Shows the announcement to some of this server's players (0.1.111: an announcement rule's {@code "to"}); a
+     * countdown's bar goes to them alone. Server thread.
+     */
+    public static void showTo(MinecraftServer server, java.util.Collection<ServerPlayer> players, Announcement a) {
+        if (server == null || a == null || a.isEmpty() || players == null || players.isEmpty()) return;
+        show(server, List.copyOf(players), a, false);
+    }
+
+    private static void show(MinecraftServer server, List<ServerPlayer> players, Announcement a, boolean everyone) {
         Component chat = a.chat().isBlank() ? null : Announcement.text(a.chat());
         Component title = a.title().isBlank() ? null : Announcement.text(a.title());
         Component subtitle = a.subtitle().isBlank() ? null : Announcement.text(a.subtitle());
@@ -147,9 +160,11 @@ public final class Announcements {
                     a.color(), BossEvent.BossBarOverlay.PROGRESS);
             b.setProgress(1f);
             for (ServerPlayer p : players) b.addPlayer(p);
-            COUNTDOWNS.add(new Countdown(b, text, System.currentTimeMillis() + a.countdown() * 1000L, a.countdown()));
+            COUNTDOWNS.add(new Countdown(b, text, System.currentTimeMillis() + a.countdown() * 1000L, a.countdown(), everyone));
         }
-        Camafy.LOGGER.info("[Camafy] Announcement: {}", firstText(a));
+        // one shown to everyone goes in the log; one for some players (a rule's welcome, a tip) only at debug level
+        if (everyone) Camafy.LOGGER.info("[Camafy] Announcement: {}", firstText(a));
+        else Camafy.LOGGER.debug("[Camafy] Announcement to {} player(s): {}", players.size(), firstText(a));
         for (java.util.function.Consumer<Announcement> l : SHOWN) {
             try {
                 l.accept(a);
@@ -207,12 +222,26 @@ public final class Announcements {
     public static List<String> reload() {
         List<String> found = new ArrayList<>();
         Map<String, Scheduled> read = new LinkedHashMap<>();
+        List<AnnounceRule> rules = new ArrayList<>();
+        AnnounceRules.ServerList serverList = null;
+        String serverName = "";
+        writeExample();
         Path f = file();
         if (Files.isRegularFile(f)) {
             try {
                 JsonElement root = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8));
                 JsonArray list = root.isJsonObject() && root.getAsJsonObject().has("announcements") && root.getAsJsonObject().get("announcements").isJsonArray()
                         ? root.getAsJsonObject().getAsJsonArray("announcements") : root.isJsonArray() ? root.getAsJsonArray() : null;
+                if (root.isJsonObject()) {
+                    JsonObject top = root.getAsJsonObject();
+                    serverName = AnnounceRule.str(top, "serverName", "").trim();
+                    if (top.has("serverList")) serverList = serverList(top.get("serverList"), found);
+                    for (String key : top.keySet()) {
+                        if (!key.startsWith("_") && !List.of("announcements", "serverName", "serverList").contains(key)) {
+                            found.add(FILE + ": \"" + key + "\" means nothing at the top (announcements, serverName, serverList; _ starts a comment)");
+                        }
+                    }
+                }
                 if (list == null) found.add(FILE + ": {\"announcements\": [...]}");
                 else {
                     int n = 0;
@@ -228,6 +257,17 @@ public final class Announcements {
                             found.add("announcement " + n + ": an id is lower case letters, digits, _ and -");
                             continue;
                         }
+                        if (o.has("when")) {
+                            // 0.1.111: an announcement that follows what a player does (AnnounceRule)
+                            List<String> p = new ArrayList<>();
+                            if (o.has("schedule")) p.add("an entry has \"when\" or \"schedule\", not both (the schedule is left out)");
+                            AnnounceRule rule = AnnounceRule.parse(id, o, p);
+                            for (String x : p) found.add(id + ": " + x);
+                            if (rule == null) continue;
+                            if (read.containsKey(id) || rules.stream().anyMatch(r -> r.id().equals(id))) found.add(id + ": the id is used twice");
+                            rules.add(rule);
+                            continue;
+                        }
                         List<String> p = new ArrayList<>();
                         Schedule s = Schedule.parse(o.get("schedule"), p);
                         Announcement a = Announcement.fromJson(o, p);
@@ -236,7 +276,7 @@ public final class Announcements {
                             found.add(id + ": it says nothing (give chat, title, subtitle, actionbar or countdown)");
                             continue;
                         }
-                        if (read.containsKey(id)) found.add(id + ": the id is used twice");
+                        if (read.containsKey(id) || rules.stream().anyMatch(r -> r.id().equals(id))) found.add(id + ": the id is used twice");
                         read.put(id, new Scheduled(id, s, a));
                     }
                 }
@@ -245,9 +285,54 @@ public final class Announcements {
             }
         }
         scheduled = Collections.unmodifiableMap(read);
+        AnnounceRules.set(rules, serverList, serverName);
         problems = List.copyOf(found);
         for (String p : found) Camafy.LOGGER.warn("[Camafy] {}: {}", FILE, p);
+        if (!rules.isEmpty() || serverList != null) {
+            Camafy.LOGGER.info("[Camafy] {}: {} scheduled announcement(s), {} rule(s){}", FILE, read.size(), rules.size(),
+                    serverList != null ? ", the server list's text" : "");
+        }
         return problems;
+    }
+
+    /** {@code "serverList"}: a text, a list of texts, or {@code {"motd": ..., "pick": "day|cycle|random", "every": seconds}}. */
+    @Nullable
+    private static AnnounceRules.ServerList serverList(JsonElement el, List<String> found) {
+        List<String> motds;
+        AnnounceRule.Pick pick = AnnounceRule.Pick.DAY;
+        int every = 300;
+        if (el.isJsonObject()) {
+            JsonObject o = el.getAsJsonObject();
+            motds = AnnounceRule.strings(o.get("motd"));
+            String p = AnnounceRule.str(o, "pick", "");
+            if (!p.isEmpty()) {
+                AnnounceRule.Pick parsed = AnnounceRule.Pick.byId(p);
+                if (parsed == null) found.add("serverList: \"pick\" is day, cycle or random, not \"" + p + "\"");
+                else pick = parsed;
+            }
+            every = (int) Math.max(10, Math.min(86_400, AnnounceRule.num(o, "every", 300)));
+        } else {
+            motds = AnnounceRule.strings(el);
+        }
+        if (motds.isEmpty()) {
+            found.add("serverList: no text (\"motd\": a text or a list; \\n starts its second line)");
+            return null;
+        }
+        return new AnnounceRules.ServerList(List.copyOf(motds), pick, every);
+    }
+
+    /** The commented example file, written beside the real one when it is missing (never read, never overwritten). */
+    private static void writeExample() {
+        Path example = FMLPaths.CONFIGDIR.get().resolve("camafy-announcements.example.json");
+        if (Files.exists(example)) return;
+        try (java.io.InputStream in = Announcements.class.getResourceAsStream("/camafy/camafy-announcements.example.json")) {
+            if (in == null) return;
+            Path tmp = example.resolveSibling(example.getFileName() + ".tmp");
+            Files.write(tmp, in.readAllBytes());
+            Files.move(tmp, example, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | RuntimeException e) {
+            Camafy.LOGGER.debug("[Camafy] couldn't write the announcements example: {}", e.toString());
+        }
     }
 
     public static Map<String, Scheduled> scheduled() {
