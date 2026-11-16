@@ -22,6 +22,7 @@ public final class ChatChannelKey {
     private ChatChannelKey() {}
 
     public static void init(IEventBus forge, IEventBus mod) {
+        if (!net.camacraft.camafy.patch.Patches.isOn("local_chat")) return; // 0.1.110: no channel key unless local chat is on
         mod.addListener((RegisterKeyMappingsEvent e) -> e.register(CYCLE));
         forge.addListener((TickEvent.ClientTickEvent e) -> {
             if (e.phase == TickEvent.Phase.END) tick();

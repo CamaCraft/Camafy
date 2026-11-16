@@ -64,6 +64,7 @@ public final class ChatConfig {
     }
 
     public static boolean localChat() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("local_chat")) return false;
         if ("false".equals(System.getProperty("camafy.localChat"))) return false;
         return ConfigUtil.getOr(LOCAL_CHAT, true);
     }

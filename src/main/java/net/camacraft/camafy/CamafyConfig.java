@@ -119,11 +119,28 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue SUMMON_MULTIPLES;
     private static final ForgeConfigSpec.IntValue SUMMON_LIMIT;
     private static final ForgeConfigSpec.BooleanValue TICK_COMMAND;
+    private static final ForgeConfigSpec.BooleanValue DISABLE_PATCHES;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> ENABLED_PATCHES;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> DISABLED_PATCHES;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
         CONFIG_VERSION = b.comment("Which Camafy last moved this file's defaults forward. Don't edit it.")
                 .defineInRange("configVersion", 0, 0, Integer.MAX_VALUE);
+        b.comment("Patches for other mods and for Minecraft (0.1.110; patch.Patches). Camafy carries repairs and tweaks of other",
+                "mods and of the game, and gameplay features of its own (ship redstone, local chat, combat tags and more). They",
+                "are all off unless they are switched on here, so a pack that adds Camafy for a mod built on it gets nothing it",
+                "didn't ask for; a patch one of the pack's mods relies on is on anyway. /camafy patches lists every patch, what",
+                "it does and why it is on or off; Camafy's README has the table. Read once at startup: a change takes a restart.",
+                "The rest of this file only matters for a patch that is on, or for a mod that uses Camafy's library.").push("patches");
+        DISABLE_PATCHES = b.comment("true (the default): every patch is off, except those enabledPatches names and those a loaded mod needs.",
+                        "false: every patch is on, except those disabledPatches names.")
+                .define("disablePatches", true);
+        ENABLED_PATCHES = b.comment("Patches that are on while disablePatches is true, by id: [\"ship_redstone\", \"jei_delete_click\"].")
+                .defineListAllowEmpty("enabledPatches", List.of(), o -> o instanceof String s && !s.isBlank());
+        DISABLED_PATCHES = b.comment("Patches that stay off while disablePatches is false, by id, even one a loaded mod needs.")
+                .defineListAllowEmpty("disabledPatches", List.of(), o -> o instanceof String s && !s.isBlank());
+        b.pop();
         b.comment("Valkyrien Skies").push("valkyrienSkies");
         AD_ASTRA_SHIP_GRAVITY = b.comment(
                         "Valkyrien Skies ships fall at Ad Astra's gravity: none in its orbits, 1.622 m/s^2 on the Moon, and so on",
@@ -666,6 +683,7 @@ public final class CamafyConfig {
         net.camacraft.camafy.chat.ChatConfig.define(b); // [chat] local text chat (0.1.65)
         net.camacraft.camafy.npc.NpcLooksConfig.define(b); // [npcLooks] shown entities out of the player list (0.1.66)
         net.camacraft.camafy.bans.BansConfig.define(b); // [bans] item bans, /itemban (0.1.70)
+        net.camacraft.camafy.enchant.EnchantControl.defineConfig(b); // [enchantments] enchantment control, /enchantments (0.1.109)
         net.camacraft.camafy.clientmods.ClientModsConfig.define(b); // [clientMods] [darkness] mods every client must have, True Darkness held the same (0.1.74)
         net.camacraft.camafy.network.ServerboundLimits.define(b); // [network] what a client may send a server (0.1.89)
         net.camacraft.camafy.screen.ScreenConfig.define(b); // [screens] server-sent screens (0.1.95)
@@ -675,6 +693,7 @@ public final class CamafyConfig {
         net.camacraft.camafy.compat.enigmaticgraves.GraveConfig.define(b); // [graves] Warzone graves, a host's graves rule (0.1.107)
         net.camacraft.camafy.schedule.ScheduleConfig.define(b); // [schedules] the time zone of every schedule (0.1.108)
         net.camacraft.camafy.announce.AnnounceConfig.define(b); // [announce] server announcements (0.1.108)
+        net.camacraft.camafy.compat.champions.ChampionStagesConfig.define(b); // [champions] Champions by Majrusz's difficulty stage (0.1.109)
         SPEC = b.build();
     }
 
@@ -691,16 +710,19 @@ public final class CamafyConfig {
 
     /** {@code valkyrienSkies.clockworkControllersOffSmallShips} (default true). @since 0.1.80 */
     public static boolean clockworkControllersOffSmallShips() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("clockwork_fixes")) return false;
         return ConfigUtil.getOr(CLOCKWORK_CONTROLLERS_OFF_SMALL_SHIPS, true);
     }
 
     /** {@code valkyrienSkies.scaledShipFixes} (default true). @since 0.1.18 */
     public static boolean scaledShipFixes() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_physics")) return false;
         return ConfigUtil.getOr(SCALED_SHIP_FIXES, true);
     }
 
     /** {@code valkyrienSkies.contactGovernor} (default true). @since 0.1.18 */
     public static boolean contactGovernor() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_physics")) return false;
         return ConfigUtil.getOr(CONTACT_GOVERNOR, true);
     }
 
@@ -711,41 +733,49 @@ public final class CamafyConfig {
 
     /** {@code valkyrienSkies.movingPistonsPassThrough} (default true). @since 0.1.19 */
     public static boolean movingPistonsPassThrough() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_physics")) return false;
         return ConfigUtil.getOr(MOVING_PISTONS_PASS_THROUGH, true);
     }
 
     /** {@code valkyrienSkies.redstoneBridge} (default true). @since 0.1.20 */
     public static boolean redstoneBridge() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("ship_redstone")) return false;
         return ConfigUtil.getOr(REDSTONE_BRIDGE, true);
     }
 
     /** {@code valkyrienSkies.shipyardChunksGenerateAlone} (default true). @since 0.1.32 */
     public static boolean shipyardChunksGenerateAlone() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_shipyard_chunks")) return false;
         return ConfigUtil.getOr(SHIPYARD_CHUNKS_GENERATE_ALONE, true);
     }
 
     /** {@code valkyrienSkies.shipyardBorderLight} (default true). @since 0.1.36 */
     public static boolean shipyardBorderLight() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_shipyard_chunks")) return false;
         return ConfigUtil.getOr(SHIPYARD_BORDER_LIGHT, true);
     }
 
     /** {@code valkyrienSkies.shipyardChunksWithoutHalo} (default true; only with shipyardChunksGenerateAlone). @since 0.1.32 */
     public static boolean shipyardChunksWithoutHalo() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_shipyard_chunks")) return false;
         return ConfigUtil.getOr(SHIPYARD_CHUNKS_WITHOUT_HALO, true);
     }
 
     /** {@code genesis.preciseSkyClock} (default true). @since 0.1.36 */
     public static boolean genesisPreciseSkyClock() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("genesis_clock")) return false;
         return ConfigUtil.getOr(GENESIS_PRECISE_SKY_CLOCK, true);
     }
 
     /** {@code genesis.cacheNearestStar} (default true): Genesis' nearest star kept per planet and tick ({@code compat.genesis.NearestStarCache}). @since 0.1.73 */
     public static boolean genesisNearestStarCache() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("genesis_clock")) return false;
         return ConfigUtil.getOr(GENESIS_NEAREST_STAR_CACHE, true);
     }
 
     /** {@code create.flywheelsStoreEnergy} (default true). @since 0.1.36 */
     public static boolean createFlywheelsStoreEnergy() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("create_flywheels")) return false;
         return ConfigUtil.getOr(CREATE_FLYWHEELS_STORE_ENERGY, true);
     }
 
@@ -761,26 +791,31 @@ public final class CamafyConfig {
 
     /** {@code create.flywheelFarSideFollowsWheel} (default true). @since 0.1.39 */
     public static boolean createFlywheelFarSideFollowsWheel() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("create_flywheels")) return false;
         return ConfigUtil.getOr(CREATE_FLYWHEEL_FAR_SIDE_FOLLOWS_WHEEL, true);
     }
 
     /** {@code create.flywheelSpinUpOverstresses} (default true). @since 0.1.38 */
     public static boolean createFlywheelSpinUpOverstresses() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("create_flywheels")) return false;
         return ConfigUtil.getOr(CREATE_FLYWHEEL_SPIN_UP_OVERSTRESSES, true);
     }
 
     /** {@code create.flywheelReversal} (default true). @since 0.1.43 */
     public static boolean createFlywheelReversal() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("create_flywheels")) return false;
         return ConfigUtil.getOr(CREATE_FLYWHEEL_REVERSAL, true);
     }
 
     /** {@code create.flywheelsExchangeMomentum} (default true). @since 0.1.43 */
     public static boolean createFlywheelsExchangeMomentum() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("create_flywheels")) return false;
         return ConfigUtil.getOr(CREATE_FLYWHEELS_EXCHANGE_MOMENTUM, true);
     }
 
     /** {@code create.propagationGuard} (default true). @since 0.1.42 */
     public static boolean createPropagationGuard() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("create_flywheels")) return false;
         return ConfigUtil.getOr(CREATE_PROPAGATION_GUARD, true);
     }
 
@@ -796,31 +831,37 @@ public final class CamafyConfig {
 
     /** {@code genesis.timeCommandShowsTimeOfDay} (default true). @since 0.1.36 */
     public static boolean genesisTimeCommandShowsTimeOfDay() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("genesis_clock")) return false;
         return ConfigUtil.getOr(GENESIS_TIME_COMMAND_SHOWS_TIME_OF_DAY, true);
     }
 
     /** {@code genesis.localTimeOnPlanets} (default true). @since 0.1.47 */
     public static boolean genesisLocalTimeOnPlanets() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("genesis_clock")) return false;
         return ConfigUtil.getOr(GENESIS_LOCAL_TIME_ON_PLANETS, true);
     }
 
     /** {@code genesis.entryMatchesTheView} (default true). @since 0.1.78 */
     public static boolean genesisEntryMatchesTheView() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("genesis_travel")) return false;
         return ConfigUtil.getOr(GENESIS_ENTRY_MATCHES_THE_VIEW, true);
     }
 
     /** {@code genesis.groundFaceAgrees} (default true). @since 0.1.78 */
     public static boolean genesisGroundFaceAgrees() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("genesis_ground_face")) return false;
         return ConfigUtil.getOr(GENESIS_GROUND_FACE_AGREES, true);
     }
 
     /** {@code genesis.travelKeepsMotion} (default true). @since 0.1.50 */
     public static boolean genesisTravelKeepsMotion() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("genesis_travel")) return false;
         return ConfigUtil.getOr(GENESIS_TRAVEL_KEEPS_MOTION, true);
     }
 
     /** {@code genesis.travelCarriesPhysgunHolds} (default true). @since 0.1.64 */
     public static boolean genesisTravelCarriesPhysgunHolds() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("genesis_travel")) return false;
         return ConfigUtil.getOr(GENESIS_TRAVEL_CARRIES_PHYSGUN_HOLDS, true);
     }
 
@@ -831,6 +872,7 @@ public final class CamafyConfig {
 
     /** {@code genesis.starHeat} (default true). @since 0.1.50 */
     public static boolean genesisStarHeat() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("star_heat")) return false;
         return ConfigUtil.getOr(GENESIS_STAR_HEAT, true);
     }
 
@@ -841,11 +883,13 @@ public final class CamafyConfig {
 
     /** {@code worlds.multiworldListPerSave} (default true). @since 0.1.50 */
     public static boolean multiworldListPerSave() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("multiworld_list_per_save")) return false;
         return ConfigUtil.getOr(MULTIWORLD_LIST_PER_SAVE, true);
     }
 
     /** {@code worlds.fantasyWorldsKeepTheirData} (default true). @since 0.1.50 */
     public static boolean fantasyWorldsKeepTheirData() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("fantasy_worlds")) return false;
         return ConfigUtil.getOr(FANTASY_WORLDS_KEEP_THEIR_DATA, true);
     }
 
@@ -854,13 +898,32 @@ public final class CamafyConfig {
         return ConfigUtil.getOr(CLOSED_DIMENSIONS, List.of());
     }
 
+    /** {@code patches.disablePatches} as the file says now (the run keeps what it read at startup). @since 0.1.110 */
+    public static boolean patchesFileDisables() {
+        return ConfigUtil.getOr(DISABLE_PATCHES, true);
+    }
+
+    /** {@code patches.enabledPatches} as the file says now. @since 0.1.110 */
+    public static List<? extends String> patchesFileEnabled() {
+        return ConfigUtil.getOr(ENABLED_PATCHES, List.of());
+    }
+
+    /** {@code patches.disabledPatches} as the file says now. @since 0.1.110 */
+    public static List<? extends String> patchesFileDisabled() {
+        return ConfigUtil.getOr(DISABLED_PATCHES, List.of());
+    }
+
     /** {@code worlds.redirectedDimensions} (default: {@link #DEFAULT_REDIRECTS}). @since 0.1.50 */
     public static List<? extends String> redirectedDimensions() {
-        return ConfigUtil.getOr(REDIRECTED_DIMENSIONS, DEFAULT_REDIRECTS);
+        List<? extends String> list = ConfigUtil.getOr(REDIRECTED_DIMENSIONS, DEFAULT_REDIRECTS);
+        // 0.1.110: the default list is the ad_astra_genesis patch; a list the pack maker wrote is theirs
+        if (!net.camacraft.camafy.patch.Patches.isOn("ad_astra_genesis") && List.copyOf(list).equals(List.copyOf(DEFAULT_REDIRECTS))) return List.of();
+        return list;
     }
 
     /** {@code genesis.rocketsReachGenesisBodies} (default true). @since 0.1.106 */
     public static boolean genesisRocketsReachBodies() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("ad_astra_genesis")) return false;
         return ConfigUtil.getOr(GENESIS_ROCKETS_REACH_BODIES, true);
     }
 
@@ -871,6 +934,7 @@ public final class CamafyConfig {
 
     /** {@code genesis.entitiesLandOnBodies} (default true). @since 0.1.50 */
     public static boolean genesisEntitiesLandOnBodies() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("body_landing")) return false;
         return ConfigUtil.getOr(GENESIS_ENTITIES_LAND_ON_BODIES, true);
     }
 
@@ -882,31 +946,37 @@ public final class CamafyConfig {
 
     /** {@code worlds.fantasyWorldsTick} (default true). @since 0.1.46 */
     public static boolean fantasyWorldsTick() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("fantasy_worlds")) return false;
         return ConfigUtil.getOr(FANTASY_WORLDS_TICK, true);
     }
 
     /** {@code worlds.fantasyWorldEvents} (default true). @since 0.1.46 */
     public static boolean fantasyWorldEvents() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("fantasy_worlds")) return false;
         return ConfigUtil.getOr(FANTASY_WORLD_EVENTS, true);
     }
 
     /** {@code c2me.storageThreadsAlwaysWake} (default true). @since 0.1.32 */
     public static boolean c2meStorageThreadsAlwaysWake() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("c2me_storage_wake")) return false;
         return ConfigUtil.getOr(C2ME_STORAGE_THREADS_ALWAYS_WAKE, true);
     }
 
     /** {@code valkyrienSkies.shipyardReadsDontLoad} (default true). @since 0.1.29 */
     public static boolean shipyardReadsDontLoad() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_shipyard_chunks")) return false;
         return ConfigUtil.getOr(SHIPYARD_READS_DONT_LOAD, true);
     }
 
     /** {@code valkyrienSkies.weightlessLightBlocks} (default true). @since 0.1.26 */
     public static boolean weightlessLightBlocks() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_physics")) return false;
         return ConfigUtil.getOr(WEIGHTLESS_LIGHT_BLOCKS, true);
     }
 
     /** {@code valkyrienSkies.shipsSmotherFire} (default true). @since 0.1.28 */
     public static boolean shipsSmotherFire() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("ship_fire")) return false;
         return ConfigUtil.getOr(SHIPS_SMOTHER_FIRE, true);
     }
 
@@ -922,21 +992,25 @@ public final class CamafyConfig {
 
     /** {@code liquids.coatings} (default true). @since 0.1.33 */
     public static boolean liquidCoatings() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("liquid_coatings")) return false;
         return ConfigUtil.getOr(LIQUID_COATINGS, true);
     }
 
     /** {@code valkyrienSkies.loadingShipsHoldOnlyAtTheirBlocks} (default true). @since 0.1.36 */
     public static boolean loadingShipsHoldOnlyAtTheirBlocks() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_carry")) return false;
         return ConfigUtil.getOr(LOADING_SHIPS_HOLD_ONLY_AT_THEIR_BLOCKS, true);
     }
 
     /** {@code valkyrienSkies.shipCarryFollowsTheDeck} (default true). @since 0.1.36 */
     public static boolean shipCarryFollowsTheDeck() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_carry")) return false;
         return ConfigUtil.getOr(SHIP_CARRY_FOLLOWS_THE_DECK, true);
     }
 
     /** {@code valkyrienSkies.shipCarryKeepsTheSpin} (default true). @since 0.1.43 */
     public static boolean shipCarryKeepsTheSpin() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_carry")) return false;
         return ConfigUtil.getOr(SHIP_CARRY_KEEPS_THE_SPIN, true);
     }
 
@@ -947,11 +1021,13 @@ public final class CamafyConfig {
 
     /** {@code valkyrienSkies.decksDontMakeMobsJump} (default true). @since 0.1.43 */
     public static boolean decksDontMakeMobsJump() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_carry")) return false;
         return ConfigUtil.getOr(DECKS_DONT_MAKE_MOBS_JUMP, true);
     }
 
     /** {@code valkyrienSkies.shipTerrainMovesSaved} (default true; {@code -Dcamafy.shipTerrainMovesSaved=false}). @since 0.1.46 */
     public static boolean shipTerrainMovesSaved() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_dimension_moves")) return false;
         String forced = System.getProperty("camafy.shipTerrainMovesSaved");
         if (forced != null) return Boolean.parseBoolean(forced);
         return ConfigUtil.getOr(SHIP_TERRAIN_MOVES_SAVED, true);
@@ -959,31 +1035,37 @@ public final class CamafyConfig {
 
     /** {@code valkyrienSkies.runtimeDimensions} (default true). @since 0.1.45 */
     public static boolean runtimeDimensions() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_dimension_moves")) return false;
         return ConfigUtil.getOr(RUNTIME_DIMENSIONS, true);
     }
 
     /** {@code valkyrienSkies.carriedStepsTurnWithTheDeck} (default true). @since 0.1.43 */
     public static boolean carriedStepsTurnWithTheDeck() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_carry")) return false;
         return ConfigUtil.getOr(CARRIED_STEPS_TURN_WITH_THE_DECK, true);
     }
 
     /** {@code valkyrienSkies.jukeboxesFollowShips} (default true). @since 0.1.36 */
     public static boolean jukeboxesFollowShips() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("ship_jukebox")) return false;
         return ConfigUtil.getOr(JUKEBOXES_FOLLOW_SHIPS, true);
     }
 
     /** {@code valkyrienSkies.wakeUnfrozenShips} (default true). @since 0.1.36 */
     public static boolean wakeUnfrozenShips() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_physics")) return false;
         return ConfigUtil.getOr(WAKE_UNFROZEN_SHIPS, true);
     }
 
     /** {@code valkyrienSkies.unfrozenShipsStartAtRest} (default true). @since 0.1.63 */
     public static boolean unfrozenShipsStartAtRest() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_physics")) return false;
         return ConfigUtil.getOr(UNFROZEN_SHIPS_START_AT_REST, true);
     }
 
     /** {@code valkyrienSkies.wallContactFinishesTheMove} (default true). @since 0.1.69 */
     public static boolean wallContactFinishesTheMove() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_carry")) return false;
         return ConfigUtil.getOr(WALL_CONTACT_FINISHES_THE_MOVE, true);
     }
 
@@ -994,6 +1076,7 @@ public final class CamafyConfig {
 
     /** {@code valkyrienSkies.shipsDriftInCurrents} (default true). @since 0.1.36 */
     public static boolean shipsDriftInCurrents() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("ship_currents")) return false;
         return ConfigUtil.getOr(SHIPS_DRIFT_IN_CURRENTS, true);
     }
 
@@ -1009,36 +1092,43 @@ public final class CamafyConfig {
 
     /** {@code valkyrienSkies.vmodPastesAllLetGo} (default true). @since 0.1.36 */
     public static boolean vmodPastesAllLetGo() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vmod_fixes")) return false;
         return ConfigUtil.getOr(VMOD_PASTES_ALL_LET_GO, true);
     }
 
     /** {@code valkyrienSkies.shipChunksStayInTheirDimension} (default true). @since 0.1.37 */
     public static boolean shipChunksStayInTheirDimension() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_dimension_moves")) return false;
         return ConfigUtil.getOr(SHIP_CHUNKS_STAY_IN_THEIR_DIMENSION, true);
     }
 
     /** {@code valkyrienSkies.resentShipsReplaceLoadedOnes} (default true). @since 0.1.37 */
     public static boolean resentShipsReplaceLoadedOnes() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_client_ships")) return false;
         return ConfigUtil.getOr(RESENT_SHIPS_REPLACE_LOADED_ONES, true);
     }
 
     /** {@code valkyrienSkies.respawnedPlayersKeepTheirShips} (default true). @since 0.1.38 */
     public static boolean respawnedPlayersKeepTheirShips() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_physics")) return false;
         return ConfigUtil.getOr(RESPAWNED_PLAYERS_KEEP_THEIR_SHIPS, true);
     }
 
     /** {@code valkyrienSkies.shipsIgnoreSpectators} (default true). @since 0.1.37 */
     public static boolean shipsIgnoreSpectators() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_ship_physics")) return false;
         return ConfigUtil.getOr(SHIPS_IGNORE_SPECTATORS, true);
     }
 
     /** {@code valkyrienSkies.shipsCatchFire} (default true). @since 0.1.28 */
     public static boolean shipsCatchFire() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("ship_fire")) return false;
         return ConfigUtil.getOr(SHIPS_CATCH_FIRE, true);
     }
 
     /** {@code valkyrienSkies.fireSpreadsAcrossShips} (default true). @since 0.1.36 */
     public static boolean fireSpreadsAcrossShips() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("ship_fire")) return false;
         return ConfigUtil.getOr(FIRE_SPREADS_ACROSS_SHIPS, true);
     }
 
@@ -1074,6 +1164,7 @@ public final class CamafyConfig {
 
     /** Whether ships follow Ad Astra's gravity ({@code valkyrienSkies.adAstraShipGravity}, default true). */
     public static boolean adAstraShipGravity() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("ad_astra_ship_gravity")) return false;
         return ConfigUtil.getOr(AD_ASTRA_SHIP_GRAVITY, true);
     }
 
@@ -1089,6 +1180,7 @@ public final class CamafyConfig {
 
     /** {@code commands.summonMultiples} (default true). @since 0.1.53 */
     public static boolean summonMultiples() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("summon_multiples")) return false;
         return ConfigUtil.getOr(SUMMON_MULTIPLES, true);
     }
 

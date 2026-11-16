@@ -37,6 +37,7 @@ public final class WillowPlanksPack {
     private WillowPlanksPack() {}
 
     public static void init(IEventBus modBus) {
+        if (!net.camacraft.camafy.patch.Patches.isOn("genesis_willow_planks")) return;
         if ("false".equalsIgnoreCase(System.getProperty("camafy.genesisWillowPlanks"))) return;
         if (!ModList.get().isLoaded("genesis")) return;
         modBus.addListener(WillowPlanksPack::addPack);

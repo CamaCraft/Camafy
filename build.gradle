@@ -55,6 +55,9 @@ minecraft {
             // fail to apply in a mapped dev environment ("Critical injection failure").
             property 'mixin.env.remapRefMap', 'true'
             property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+            // Dev runs and gametests run with Camafy's patches on, as the pack does (-PpatchesOff: as a pack that adds
+            // Camafy without switching them on)
+            property 'camafy.disablePatches', project.hasProperty('patchesOff') ? 'true' : 'false'
             mods {
                 "${mod_id}" {
                     source sourceSets.main

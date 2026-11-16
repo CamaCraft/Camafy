@@ -1,10 +1,94 @@
 # Camafy
 
-The shared library behind Cama's mods (Forge 1.20.1). It adds no blocks, items or other content, and its two network channels (both optional) carry local weather and drinking liquids by hand. It only holds the code every mod used to carry its own copy of. A bug fixed here is fixed in every mod that uses it.
+The shared library behind Cama's mods (Forge 1.20.1). It adds no blocks, items or other content. Its network channels are optional on both sides (a vanilla client joins a server running it, and a client with it joins any server); they carry what its systems show a player: local weather, seasons, fields, server screens, match interfaces, travel prices, enchantment rules and the like. It only holds the code every mod used to carry its own copy of. A bug fixed here is fixed in every mod that uses it.
 
 - **Mod id:** `camafy` · **Package:** `net.camacraft.camafy` · **Licence:** GPL-3.0 (see `LICENSE`)
 - **Needs:** Minecraft 1.20.1, Forge 47.4+. Valkyrien Skies 2.4.11+ is optional; the ship utilities fall back to plain-world behaviour without it.
 - **Sides:** it works on the client only, the server only, or both (`displayTest = IGNORE_ALL_VERSION`). Server-only mods such as Game Start and Lively Lighting need vanilla clients to be able to join.
+- **Patches for other mods are built in and off by default:** Camafy's repairs and tweaks of other mods and of the game, and its own gameplay features, stay off until `[patches]` in camafy-common.toml turns them on (see the next section).
+
+## Patches for other mods (off by default)
+
+Camafy also carries **patches**: repairs of bugs in other mods and in Minecraft, tweaks to them, and gameplay and visual features of its own (ship redstone, ship fire, local chat, combat tags and more). **Every patch is off by default**, so a pack that adds Camafy for a mod built on it gets nothing it didn't ask for. The library itself (the APIs under "What's inside": weather, liquids, fluid-logging, `/tick`, dynamic lights, match policies, physics claims, gravity, NPC looks, screens, storage, the economy hook, permissions, announcements) does nothing until a mod or the pack maker uses it, and isn't a patch. Item bans, enchantment rules, recolours and scheduled announcements do nothing without the pack maker's own file or command either.
+
+The switch is `[patches]` in `config/camafy-common.toml`, on the server and on the clients (several patches have a client half):
+
+- **All on:** `disablePatches = false`.
+- **Some on:** keep `disablePatches = true` and name them: `enabledPatches = ["ship_redstone", "jei_delete_click"]`.
+- **All but some:** `disablePatches = false` and `disabledPatches = ["local_chat", "combat_logging"]`.
+- **What the pack's mods need stays on:** a patch one of the loaded mods relies on (the *Needed by* column) is on whatever `disablePatches` says, unless `disabledPatches` names it. On a client, `match_rule_hooks` and `waystones_prices` are always on: their client halves act only on what a server running Game Start or CamaCraft Economy sends.
+- **`/camafy patches`** (operators; permission `camafy.command.camafy.patches`) lists every patch, on or off and why: the master switch, a list, a mod that needs it, its target mod missing, an older switch of its own set to false. Hover a line for what the patch does; `/camafy patches <id>` shows one. The log says at startup how many are on and how many mixins were left out.
+- The settings are read once, before anything is patched: **a change takes a restart.** A patch's older switch still turns it off on top (`-Dcamafy.<name>=false`, its key in camafy-common.toml or camafy-client.toml). For a test run, `-Dcamafy.disablePatches=true|false` overrides the master switch, and `-Dcamafy.enabledPatches=a,b` and `-Dcamafy.disabledPatches=a,b` add to the lists.
+
+| Patch | What it does | Acts on | Needed by |
+|---|---|---|---|
+| `ship_redstone` | Redstone signals cross between Valkyrien Skies ships and the world (blocks Locks Reforged has locked still ignore redstone). | valkyrienskies |  |
+| `ship_fire` | Ships smother the fire under them, catch fire, and fire spreads between ships and the world. | valkyrienskies |  |
+| `ship_jukebox` | A jukebox assembled into a ship while it plays goes on playing there. | valkyrienskies |  |
+| `ship_currents` | Ships drift with the current of the water they float in. | valkyrienskies |  |
+| `ship_shadows` | Ships cast shadows on the world, and entities on a deck cast theirs on it. | valkyrienskies |  |
+| `vs_shipyard_chunks` | Shipyard chunks: reads that don't load them, generated alone without a halo of chunk holders (no freeze for every new ship), relit at chunk borders. | valkyrienskies |  |
+| `vs_ship_carry` | Bodies on a deck: carried with its turn and spin, let go of once they leave it, steps turn with it, mobs don't hop on it, moves against a hull finish. | valkyrienskies |  |
+| `vs_dimension_moves` | Ships changing dimension keep their blocks and heightmaps, ship chunks stay in their own world, and worlds made while the server runs get ships. | valkyrienskies |  |
+| `vs_ship_physics` | Ship physics: the contact governor, scaled ships' drag, unfrozen ships woken and at rest, moving pistons and light blocks pass through, spectators and respawns. | valkyrienskies |  |
+| `vs_client_ships` | Client ships: a resent ship replaces the loaded one, an unloading ship keeps the world's chunks, faster chunk lookups, upright GUI portraits, the world's biome on ships. | valkyrienskies |  |
+| `vs_instanced_ships` | Ships of one design drawn as instances of one model while they are unchanged (Embeddium and Flywheel). | valkyrienskies |  |
+| `clockwork_fixes` | Clockwork: its empty balloon and wander controllers come off scaled ships, and its F3 debug lines leave the depth test on. | vs_clockwork |  |
+| `vmod_fixes` | VMod: a second paste within ten ticks lets every pasted ship go, and the schematic preview draws its blocks' textures. | the_vmod | valkyriengarages, gamestart |
+| `ad_astra_ship_gravity` | Ad Astra's planets' gravity applies to Valkyrien Skies ships. | ad_astra |  |
+| `genesis_clock` | VS Genesis: orbits and spins turned in double precision, nearest-star searches cached, /time shows the time of day, each planet its own time. | genesis | spaceevents |
+| `genesis_ground_face` | VS Genesis: a ship leaving a planet comes out over the face its world lies on, and the planet below shows that face. | genesis | spaceevents |
+| `genesis_travel` | VS Genesis: travel keeps ships' and bodies' motion, spin and physgun holds, scales carried bodies' offsets, and ships enter where the body looks as it will. | genesis |  |
+| `star_heat` | VS Genesis: stars heat what comes near them (burning, melting blocks) unless it wears a space suit. | genesis |  |
+| `body_landing` | VS Genesis: entities that fall onto a body in space land on its world. | genesis |  |
+| `ad_astra_genesis` | Ad Astra's rockets reach VS Genesis' bodies, and its orbits and planets lead into Genesis' worlds (the default worlds.redirectedDimensions). | ad_astra, genesis |  |
+| `genesis_willow_planks` | VS Genesis' Withering Willow planks get a texture, so other mods' blocks of that wood (Every Compat, Supplementaries) have one. | genesis |  |
+| `serene_seasons_clock` | Serene Seasons counted and driven by Camafy's one season clock (right under VS Genesis' sky clock), its weather timers left to the local weather. | sereneseasons | moreweathers |
+| `serene_seasons_color_cache` | Serene Seasons' grass and foliage colours cached per biome, colour and season. | sereneseasons |  |
+| `dh_season_colors` | Distant Horizons' LODs take Serene Seasons' colours. | distanthorizons, sereneseasons |  |
+| `dh_lod_block_colors` | Distant Horizons' LODs take the game's block colours (other mods' block tints). | distanthorizons |  |
+| `dh_lod_near_clip` | Distant Horizons' LODs start where it fades the terrain into them, and hide while the camera is in a liquid. | distanthorizons |  |
+| `chunksfadein_dh` | Chunks Fade In 3.0.25's Distant Horizons support repaired for DH 3.3 (as shipped it crashes there at startup). | chunksfadein |  |
+| `particle_rain_local_weather` | Particle Rain and Pretty Rain show rain or snow by the local weather, not the biome. | particlerain | moreweathers |
+| `particle_rain_sprites` | Particle Rain 4.0's heavy rain and snow sprites start transparent instead of with leftover memory. | particlerain |  |
+| `thirst_local_rain` | Thirst Was Taken's rain drinking follows the local weather. | thirst | moreweathers |
+| `stream_splashes` | Streams Reflowing's splash particles end when they fall into a solid block (no black squares in riverbeds). | streamsreflowing |  |
+| `jei_delete_click` | JEI 15: a click with an item on the cursor deletes it in cheat mode instead of giving another. | jei |  |
+| `twilight_indicator_blend` | Twilight Forest's quest ram indicator puts the HUD's blend function back. | twilightforest |  |
+| `spiffy_hud_order` | Spiffy x Gnetum draws Spiffy HUD's elements over the vignette while Gnetum isn't caching the HUD. | spiffyxgnetum |  |
+| `spear_icons` | Backported Spears' spear icons drawn once with Flerovium (not the long spear under the icon). | flerovium, spears |  |
+| `heracles_tutorial_off` | Heracles' "Discover Quests" toast off on a fresh install. | heracles |  |
+| `nerb_recipe_collections` | Other mods' recipe-book screens (Biomancy's Bio-Forge) keep their recipes under Not Enough Recipe Book. | nerb |  |
+| `stellar_view_skies` | Stellar View gives a world without a sky of its own its kind's sky. | stellarview |  |
+| `flywheel_far_plane` | Flywheel 1.0's translucent pass works without a far plane (Create contraptions' glass under VS Genesis). | flywheel |  |
+| `flywheel_light_sections` | Flywheel 1.0 collects light sections a section at a time and refreshes only their changed borders. | flywheel |  |
+| `create_flywheels` | Create's flywheel stores energy and coasts, overruns and reverses like a real flywheel. | create |  |
+| `create_smooth_speeds` | Create's turning parts keep their drawn angle through a speed change. | create |  |
+| `c2me_storage_wake` | C2ME 0.2.0-alpha.13's storage thread is woken after every request (chunks no longer wait up to a second). | c2me |  |
+| `fantasy_worlds` | Nucleoid Fantasy (Multiworld): its worlds get Forge's load and unload events, are ticked from the start, and keep their own data (/planet create needs it). | multiworld |  |
+| `multiworld_list_per_save` | Multiworld opens a world of its list only in the save that has it. | multiworld |  |
+| `multimine_guard` | Multimine's server takes digging progress only for a loaded block in reach, no faster than by hand. | multimine |  |
+| `backpack_nesting` | No backpack inside a backpack by way of a shulker box or a bundle (Useful Backpacks). | usefulbackpacks |  |
+| `prone_view_pose` | A player lying on land (Go Prone) looks and aims along their view. | goprone |  |
+| `match_rule_hooks` | A minigame host can switch other mods' mechanics off per player: Carry On, Vein Mining, Multimine, Waystones, Go Prone, Combat Roll, Ping Wheel, Iron's Spells' allies. | carryon, veinmining, multimine, waystones, goprone, combatroll, pingwheel, irons_spellbooks | gamestart |
+| `waystones_prices` | Waystones' list shows the price of each trip, as the server's economy priced it. | waystones | camaeconomy |
+| `champion_stages` | Champions makes champions by the nearest player's Majrusz's Progressive Difficulty stage. | champions, majruszsdifficulty |  |
+| `warzone_graves` | Enigmatic Graves: a grave in CamaCraft Frontiers' Warzone can be robbed of part of its materials after a day. | enigmaticgraves |  |
+| `darkness_pinning` | True Darkness's settings held to the server's on every client while connected. | darkness |  |
+| `local_chat` | Local text chat: players' chat reaches only who is near, with shout, faction and team channels (/ch) and a channel key. | minecraft |  |
+| `chat_routing` | Player chat is delivered through Camafy, so a mod's chat rules (Game Start's matches) keep vanilla's signed messages. | minecraft | gamestart |
+| `combat_logging` | Combat tags: a player who logs out in a fight leaves a body that can be killed, and some commands wait out the fight. | minecraft |  |
+| `team_voice` | Team voice over Simple Voice Chat: a key that talks to the player's faction or team only. | voicechat | gamestart |
+| `liquid_coatings` | Bodies and ships stay covered in the liquid they were in for a while (wet from water: fire goes out, drips). | minecraft | flowfun |
+| `summon_multiples` | /summon takes a count and lists (pig 12, zombie,spider 5). | minecraft |  |
+| `camera_fluid_cache` | The camera's fluid worked out once per frame instead of on every question. | minecraft |  |
+| `skin_lookup_retries` | A skin lookup that failed is asked for again. | minecraft |  |
+| `loading_error_screen` | A boot where a mod failed to construct shows Forge's error screen instead of vanilla's resource pack rollback. | forge |  |
+| `tab_list_rule` | Vanilla's tab list rule in single player again (Forge 1.20.1 counts unlisted entries such as player NPCs'). | forge | camafynpcs |
+| `login_read_repair` | A login that connects and then hears nothing ("Timed out") is repaired: the race in the game's connect. | minecraft |  |
+| `rate_limit_by_clock` | server.properties' rate-limit counts packets per second of the clock, not per 20 ticks (no kicks after a freeze). | minecraft |  |
+| `join_timeout_grace` | A client that has just joined and is busy loading is not timed out by the keep-alive. | minecraft |  |
+| `serverbound_limits` | What a client may send a server is held to the game's own packet sizes and a byte rate. | minecraft |  |
 
 ## Using Camafy in a mod
 
@@ -14,8 +98,8 @@ The shared library behind Cama's mods (Forge 1.20.1). It adds no blocks, items o
    ```
 2. In the mod's `gradle.properties`:
    ```properties
-   camafy_version=0.1.15
-   camafy_version_range=[0.1.1,0.2)
+   camafy_version=0.1.109
+   camafy_version_range=[0.1.109,0.2)   # the floor is the version that added what the mod uses
    forge_version_range=[47.4,)
    ```
 3. In the mod's `build.gradle`:
@@ -40,7 +124,7 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 
 - Only `compat/vs/impl/` may reference Valkyrien Skies classes, and only `compat/thirst/impl/` Thirst Was Taken's. The `checkIsolation` task fails the build otherwise.
 - Nothing under `util/`, `weather/`, `charge/`, `liquid/` or `compat/thirst/` may reference client classes, because they run on dedicated servers (the weather's client half is `client/weather`, the charge mechanic's is `client/charge`, drinking by hand's is `client/thirst`; the liquid API has no client half).
-- Camafy's mixins (`camafy.mixins.json`, package `mixin`) are few: they exist only where no event can do the job. Most are client-only; the weather ones in `mixin/weather` also run on servers (vanilla's weather getters have no event). The config is not `required`, so a moved target is logged, not fatal.
+- Camafy's mixins (`camafy.mixins.json`, package `mixin`) exist only where no event can do the job: into vanilla where it has no hook, and into other mods to repair them or let the pack's systems reach them. `CamafyMixinPlugin` applies a mixin into another mod only when that mod is loaded, and a repair only for the versions it was written against, so an update of that mod makes the repair lapse instead of crashing; every pack-wide fix has one switch (a config key or a `-Dcamafy...` property). Common and vanilla-client mixins are plain Mixin (no MixinExtras), never a contested `@Redirect` or `@ModifyConstant`, never `@ModifyArgs`. The config is not `required`, so a moved target is logged, not fatal.
 - Client-only code lives under `client/` and is only reached from client-side code.
 - Code joins Camafy when a second mod needs it, or when it fixes a bug that exists in two or more copies.
 - Versioning is SemVer. While Camafy is 0.x, a minor bump (0.1 → 0.2) may break the API, so consumers declare `[0.1.0,0.2)`.
@@ -49,6 +133,7 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 
 | Package | What it's for | Replaces |
 |---|---|---|
+| `patch` | `Patches` (0.1.110): every patch for other mods and the game by id, the `[patches]` master switch and lists read before Mixin runs, the mods that need each; `PatchCommand` (`/camafy patches`). See "Patches for other mods". | nothing (new) |
 | `network` | `CamafyChannel` registers every message with the direction it may travel, and its send helpers are named for exactly who receives (`createOptional` for a channel neither side must have). Also `Packets` (main-thread handling and the handled flag), `NetValidate` (NaN-safe clamping of client input) and `Codecs`. | Nine hand-rolled channels; missing-direction and NaN bugs |
 | `config` | `ConfigUtil` (safe reads before load), `IdMatcher` (ids, `#tags`, wildcards, `/regex/`), `KeyValueList` (`id=value`), `ConfigMigrator` (moves stale defaults forward). | WallJump BlockListMatcher, WeightRS parseMap, Nice Catch ConfigMigrations |
 | `data` | `SavedDataUtil`, `NbtCodecs`, `PlayerSessions` (per-player state cleared on logout and server stop). | Session maps in Better Toss / Nice Catch |
@@ -88,6 +173,17 @@ If a mod doesn't pick up a freshly published Camafy, run its build once with `--
 | `schedule` | Opening times (0.1.108): `Schedule` is a list of windows, each weekly on days (`"day"`, `"days"`, `"daily"`) or once on a `"date"`, from a `"time"` for a `"duration"` (`2h`, `90m`, `1h30m`, `1d`); `current`/`next` answer the window a moment is in and the one after, with a stable `id()` per opening (its starting minute); `ScheduleConfig.zone()` is the server's zone (`[schedules] timeZone`, empty for the machine's). CamaCraft Economy's shops open by it. | Each mod's own day-and-hour parsing |
 | `announce` | Announcements (0.1.108): `Announcement` (a chat line, a title and subtitle, an action bar line, a boss-bar countdown, a sound; `&` colour codes; `{placeholders}` filled with `with`), `Announcements.send` to this server or the whole network (a `camafy:announce` notice through `servers.ServerNetwork`), `/announce chat\|title\|actionbar\|countdown\|send\|list\|reload` (`/announce here ...` for this server only; node `camafy.command.announce`), and announcements at set times from `config/camafy-announcements.json`, sent once across the network (a claim on the shared storage, `camafy.announce`). `[announce]` in `camafy-common.toml`. | Broadcast plugins, announcer mods |
 | `minigame` (the pack's mods in a match) | 0.1.95: `MatchPolicies.mayUse` reaches Combat Roll (`combatroll:roll`), Go Prone (`goprone:prone`), Carry On (`carryon:pickup`), Vein Mining (`veinmining:vein_mine`), Multimine (`multimine:mine`), Waystones (`waystones:teleport`) and Ping Wheel (`pingwheel:ping`) through Camafy's hooks; `MatchPolicies.tuning` gives a player WallJump Unbound's double jumps and Combat Roll's rolls; `MatchPolicies.markAudience` decides who sees a player's pings (`compat.pingwheel.Pings`, which also makes pings from the server); `MechanicGates` tells a client which of the mechanics it makes itself are refused (channel `camafy:mechanics`). | Game Start's own ability keys and air jump |
+| `chat`, `team` | Chat and teams (0.1.65): `team.Teams` says who is on whose team (a mod with teams registers a `TeamProvider` and calls `Teams.changed`; Frontiers' factions, Game Start's match teams); `chat.LocalChat` decides who gets a player's chat (local chat, shouting, `[chat]` in camafy-common.toml), and a mod with chat rules of its own registers a `ChatRouter` and lets Camafy deliver the signed message. | Chat handlers that cancelled `ServerChatEvent` |
+| `permission` | Staff permissions (0.1.89): `Permissions.require(modid, "command.<name>", level)` for a command and `Permissions.has` in code; the operator level still opens it, and a permissions mod (LuckPerms, through Forge's permission API) can give the node to staff who are not operators. `/camafy permissions` lists the nodes. | Operator-level checks in each mod |
+| `screen`, `client.screen` | Server screens (0.1.95): `ServerScreens` lets a server-only mod open a real screen (lists, buttons, text fields, item cards) on a client that has Camafy; CamaCraft Economy's shops and Game Start's menus are drawn this way. | Chest-menu GUIs |
+| `inventory` | `ExtraSlots` (0.1.89): other mods' slots on a player (Curios, a worn backpack's) for mods that save, clear or give back a whole inventory. | Curios calls in each mod |
+| `light` | Dynamic lights (0.1.84): a mod registers a `DynamicLightProvider` giving `LightSource.point`/`spot` with stable keys (`glow` to be drawn lit by it); Lively Lighting draws them on the client or places light blocks, and `DynamicLights.lightAt` answers how much dynamic light reaches a place. | `minecraft:light` blocks placed by each mod |
+| `season`, `client.season` | Seasons (0.1.59): one season clock for the pack on the world's running day time (`Seasons`, `SeasonState`), Serene Seasons driven by it when installed; `Seasons.temperature`, `warmEnoughToRain` and `precipitation` answer for a place. | Reads of `Biome.warmEnoughToRain` and `Level.getDayTime` |
+| `tick` | The game's tick rate (0.1.57): 1.20.4's `/tick` (freeze, step, rate) on 1.20.1; a mod that moves the world from a tick event asks `TickRates.of(level).runsNormally()` first. | Tick loops of a mod's own |
+| `clientmods` | Required, forbidden and allowed client mods (0.1.74, 0.1.77): `[clientMods]` in camafy-common.toml refuses clients that lack a required mod, carry a forbidden one or (with the allow list on) any mod not on the list; refusals are logged to `logs/camafy-refused-clients.log` and listed by `/clientmods`. A client's mod list is its own word, not anti-cheat. | |
+| `enchant`, `client.enchant` | Enchantment controls (0.1.109): `config/camafy-enchantments.json` disables an enchantment everywhere (table, trades, loot, anvils, commands, items players hold), lowers its maximum level, shuts it out of one source, sets its weight, or puts it in a group of which an item carries one; `/enchantments info\|list\|reload\|sweep`. | |
+| `compat.genesis`, `compat.space` | VS Genesis (0.1.50): `Celestials` and `CelestialSettings` (where a body is, its size, gravity, kind, parent, the body a world is, whether a world is space, the departure a traveller just made), `RocketDestinations` (0.1.106, 0.1.107: Ad Astra's rockets reach Genesis' bodies, and a planet redirected to a body is folded into it); `SpaceSuits` (`#camafy:space_suits`) and `Air` for vacuum, cold and star heat. | Genesis registry reads in each mod |
+| `client.texture` | Recolours (0.1.107): textures made on each client at every resource reload from other mods' own art, recoloured to a material by a table (`config/camafy-recolours.json`), so a pack ships the table and never copies of the art; `-Dcamafy.recolours=false`. | Drawn copies of other mods' textures |
 | `liquid` | The liquid API (0.1.17): `LiquidProperties` describes a liquid the same way for every liquid (flow, density, viscosity, temperature, light, evaporation, fire, fog, breathability, fumes, contact and entity effects, block and item rules, gravity response, containers); `Liquids` binds descriptions to fluids (vanilla water and lava included) and answers `at(level, pos)`, `density`, `viscosity`, `temperature` for any fluid; `LiquidReactions` is the table of what two touching liquids do (a block, a liquid, an explosion, a gas cloud, a handler); `LiquidGravity.downAt` is the way liquids fall under a gravity mod. Flow Fun! registers; anything may read. | Flow Fun!'s own registry |
 | `liquid.coating` | Coats (0.1.33): a living entity or a Valkyrien Skies ship covered in a liquid for a while, like a status effect a liquid leaves (`Coatings.of(entity)`, `ofShip`): a fuel's coat catches from a flame nearby and burns longer, water's puts fire out, a sticky or potion liquid's keeps its effects up. What a liquid leaves is its `LiquidProperties.Coat`. Saved, synced, dripping on the client. | nothing (new) |
 | `liquid.logging` | Fluid-logging (0.1.22): any liquid registered in `liquid` fills waterloggable blocks like water (`FluidLogging`: what can log, what a block holds, placing, taking, changing it in place; `FluidLogHost` for blocks with their own liquid storage, Gravity Unbound's plating). Records per chunk, saved and synced. | nothing (new) |
@@ -352,6 +448,15 @@ Camafy's release jar (the `-all` jar that `build-mods` ships) nests three librar
 - **MixinExtras** (`io.github.llamalad7:mixinextras-forge`, MIT), range `[0.4.1,)`: for Camafy's few `@WrapOperation`s (the entity shadow on a ship, the Embeddium fluid-logging mixins) that must chain with other mods' wraps. Mods that use MixinExtras nest their own; Forge loads one, the newest any of them asks for. Needed as long as those mixins use it.
 - **MariaDB Connector/J** (`org.mariadb.jdbc:mariadb-java-client`, LGPL-2.1, nested unmodified beside Camafy's GPL-3.0; the block marked `MARIADB DRIVER`), `3.5.11`, range `[3.5.11,4)`: the shared storage's `database` mode (0.1.98), for MariaDB and MySQL alike. Forge loads a nested jar without a mod type as a game library; only `storage.DatabaseBackend` names its classes and makes the driver itself (never through `DriverManager`). About 0.8 MB. None of the pack's mods carries another copy (checked 2026-11-13).
 - **Flywheel** (`dev.engine-room.flywheel:flywheel-forge-1.20.1`, MIT; the block marked `BUNDLED FLYWHEEL`, switch `bundle_flywheel` in `gradle.properties`, or `-PbundleFlywheel=false`), `1.0.6-280`, range `[1.0.6-280,)`. **Why:** Create 6 needs Flywheel 1.0.5 or newer, and Vanillin 1.1.3 nests Flywheel 1.0.4 under its own jar-in-jar identifier (`dev.engine-room.flywheel:forge`) where Create and Zero Point Systems use `dev.engine-room.flywheel:flywheel-forge-1.20.1`. Forge's JarJarSelector resolves each identifier on its own (the ranges intersected, the first jar inside them), and the dependency locator then keeps whichever pick comes first for the same mod id (hash order, not the newest): in the pack that was Vanillin's 1.0.4, and Create's contraptions drew unlit (black, or a lamp's colour). Camafy nests Flywheel under **both** identifiers (the second metadata entry is added to the jar after `reobfJarJar` and points at the same nested file), so each resolves to 1.0.6-280 or newer and so does the winner; Vanillin's own range allows it. Nothing in Camafy's code uses Flywheel. **At startup** Camafy logs one line saying which Flywheel loaded, from where, and whether the bundled copy is still needed (it names the mods that nest an older Flywheel, says when nothing does, warns if Forge still kept an older one). A Flywheel jar installed in the mods folder always wins over every nested copy. A mod nesting a newer Flywheel under Create's identifier wins that slot, but Camafy's copy still fills Vanillin's and Forge keeps one of the two, so if the log ever warns, install that Flywheel as a mod or switch this off. **Cost:** without Create or Vanillin, Flywheel loads and does nothing (73 shaders compiled in 28 ms at startup; startup and frame rate the same as without it in the pack harness). **Remove it** (`bundle_flywheel=false`) once Vanillin nests Flywheel 1.0.5 or newer, the pack no longer runs Vanillin, or the pack installs Flywheel as a mod of its own; the startup line says when it isn't needed.
+
+## New in 0.1.110
+
+- **Patches are off by default** (`patch.Patches`, `/camafy patches`; `[patches]` in camafy-common.toml: `disablePatches`, `enabledPatches`, `disabledPatches`; `-Dcamafy.disablePatches`): every repair or tweak of another mod or of the game, and every gameplay or visual feature of Camafy's own, is one of 67 named patches, and all of them are off unless the pack turns them on (`disablePatches = false`), names them, or loads a mod that needs one. The mixins of a patch that is off are never applied (`CamafyMixinPlugin` asks first; the log says how many were left out), and its event handlers, config accessors and keys stand down (`Patches.isOn`). The settings are read from the file before Mixin runs, so a change takes a restart. Mods that rely on a patch have it on: Game Start (`match_rule_hooks`, `chat_routing`, `team_voice`, `vmod_fixes`), Valkyrien Garages (`vmod_fixes`), CamaCraft Economy (`waystones_prices`), Flow Fun! (`liquid_coatings`), More Weathers (`serene_seasons_clock`, `particle_rain_local_weather`, `thirst_local_rain`), Space Events (`genesis_clock`, `genesis_ground_face`) and Camafy NPCs (`tab_list_rule`). The default `worlds.redirectedDimensions` is the `ad_astra_genesis` patch; a list the pack maker wrote applies regardless. Dev runs and gametests run with the patches on (`-PpatchesOff` for a run as a pack without them). **A pack that wants Camafy's patches sets `disablePatches = false`, on the server and the clients.**
+
+## New in 0.1.109
+
+- **Enchantment control** (`enchant.EnchantControl`; `config/camafy-enchantments.json`, `[enchantments] enabled`, `-Dcamafy.enchantControl=false` keeps its mixins out; `/enchantments info|list|reload|sweep`, permission `camafy.command.enchantments`, level 3): rules by id, whole mod (`mod:*`), tag (`#ns:tag`) or pattern disable an enchantment, lower its maximum level (only lower), shut it out of a source (`table`, `trades`, `loot`, `anvil`), set its weight in random picks, and put overlapping ones in `exclusive` groups an item carries one of. Reached at every random pick (`EnchantmentHelper.getAvailableEnchantmentResults`, told its source by `EnchantmentMenu.getEnchantmentList` for the table, Easy Magic's included, and by the enchanted-tool trade), at `Enchantment.isCompatibleWith` (final, so every mod's table and anvil asks it), at an anvil's result as it is set (vanilla's and Easy Anvils'), in trades (an offer shut out is drawn again, never twice the same), in loot (every roll as Forge hands it back, at the return of `ForgeHooks.modifyLoot`, after every mod's global loot modifiers: a modifier of Camafy's own sat among theirs in Forge's list, and the ones after it that roll a table of their own into a chest, Farmer's Delight's in a bastion, still brought in a disabled enchantment), in `/enchant`, and in JEI and the creative tabs (books of disabled, gear-only or above-cap enchantments left out, through the item bans' hiding). With `"existing": "remove"` a disabled enchantment is taken off held items and a level above a cap lowered (login and every five seconds; a book left with nothing becomes a book). Synced to clients on `camafy:enchantments`. Gametests `EnchantControlGameTests`, harness `enchant_control`.
+- **Champions follows the difficulty stages** (`compat.champions`): each champion Champions is about to make is kept or refused by the Majrusz's Progressive Difficulty stage of the player nearest the mob, a share of the attempts and no tier above a cap per stage (`[champions]` in camafy-common.toml; `-Dcamafy.championStages=false`).
 
 ## New in 0.1.108
 

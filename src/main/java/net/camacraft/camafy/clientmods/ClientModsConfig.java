@@ -155,6 +155,8 @@ public final class ClientModsConfig {
     }
 
     public static boolean darknessEnforceSettings() {
+        // 0.1.110: the darkness_pinning patch, or the pack maker's own darkness.required
+        if (!net.camacraft.camafy.patch.Patches.isOn("darkness_pinning") && !darknessRequired()) return false;
         return ConfigUtil.getOr(DARKNESS_ENFORCE_SETTINGS, true);
     }
 

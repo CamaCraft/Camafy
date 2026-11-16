@@ -11,7 +11,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Decides which of Camafy's mixins apply. Everything applies, except fluid-logging's mixins into
+ * Decides which of Camafy's mixins apply. First the patches ({@link net.camacraft.camafy.patch.Patches}, 0.1.110): the
+ * mixins of a patch that is off are left out (every patch is off unless {@code [patches]} in camafy-common.toml turns
+ * it on, or a loaded mod needs it). Then everything applies, except fluid-logging's mixins into
  * Embeddium (only with Embeddium) and the fixes for bugs of one
  * Valkyrien Skies build, which apply only with that build (they target methods VS itself adds or
  * behaviour measured on it): without VS, or with another version, they're left out, the latter with
@@ -182,9 +184,15 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        // 0.1.110: a patch's mixins only while the patch is on ([patches] in camafy-common.toml, off by default)
+        if (!net.camacraft.camafy.patch.Patches.mixinAllowed(mixinClassName)) return false;
         if (mixinClassName.equals("net.camacraft.camafy.mixin.client.PlayerModelPronePoseMixin")) {
             // 0.1.106: a player lying on land looks and aims along their view (client.render.PronePose)
             return !"false".equals(System.getProperty("camafy.proneLooksAlongTheView"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.enchant.")) {
+            // 0.1.109: enchantment control (enchant.EnchantControl); -Dcamafy.enchantControl=false keeps every one of its mixins out
+            return !"false".equals(System.getProperty("camafy.enchantControl"));
         }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.flerovium.")) {
             // 0.1.107: a Backported Spears spear's icon drawn once with Flerovium (client.compat.flerovium.SpearIcons)
@@ -376,8 +384,15 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {
     }
 
+    private static boolean summaryLogged;
+
     @Override
     public List<String> getMixins() {
+        // called once Mixin has asked about every mixin of the config: one line on the patches
+        if (!summaryLogged) {
+            summaryLogged = true;
+            net.camacraft.camafy.patch.Patches.logSummary();
+        }
         return null;
     }
 

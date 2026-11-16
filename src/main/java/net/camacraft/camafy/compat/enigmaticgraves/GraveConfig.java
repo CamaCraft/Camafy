@@ -50,6 +50,7 @@ public final class GraveConfig {
     }
 
     static boolean warzoneRobbing() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("warzone_graves")) return false;
         return enabled() && (WARZONE_ROBBING == null || ConfigUtil.getOr(WARZONE_ROBBING, true));
     }
 

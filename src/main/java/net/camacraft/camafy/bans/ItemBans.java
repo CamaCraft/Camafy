@@ -86,7 +86,10 @@ public final class ItemBans {
      * count). False whenever the module is off, the stack is empty or no entry has the kind.
      */
     public static boolean isBanned(@Nullable ItemStack stack, BanKind kind, @Nullable Player player) {
-        if (stack == null || stack.isEmpty() || !enabled()) return false;
+        if (stack == null || stack.isEmpty()) return false;
+        // an enchanted book of an enchantment the enchantment rules take out is left out of JEI and the tabs too (0.1.109)
+        if ((kind == BanKind.JEI || kind == BanKind.CREATIVE) && net.camacraft.camafy.enchant.EnchantControl.hidesStack(stack)) return true;
+        if (!enabled()) return false;
         BanList list = current;
         if (!list.has(kind)) return false;
         if (player != null) {

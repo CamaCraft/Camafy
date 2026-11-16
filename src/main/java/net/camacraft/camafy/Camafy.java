@@ -64,6 +64,7 @@ public final class Camafy {
         net.camacraft.camafy.npc.NpcLooks.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // shown entities' list entries leave the player list (0.1.66)
         net.camacraft.camafy.bans.ItemBans.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // item bans: /itemban, recipes, inventories, pickups, use, placing (0.1.70)
         net.camacraft.camafy.bans.MatchView.init(); // a per-player JEI view of a minigame's items (0.1.82)
+        net.camacraft.camafy.enchant.EnchantControl.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // enchantment control, camafy-enchantments.json, /enchantments (0.1.109)
         net.camacraft.camafy.field.Fields.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:field: areas shown as an animated wall, a minigame's zone (0.1.100)
         net.camacraft.camafy.minigame.ui.MatchUiNet.init(); // camafy:matchui: a match's HUD widgets and waypoints on a client with Camafy (0.1.94; clientbound only since 0.1.95)
         net.camacraft.camafy.minigame.MechanicGates.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:mechanics: refusals of mechanics clients make (0.1.95)
@@ -78,6 +79,7 @@ public final class Camafy {
         net.camacraft.camafy.storage.Storage.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // shared storage: local, network (the hub) or database, /camafy storage (0.1.98)
         net.camacraft.camafy.clientmods.ClientMods.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // mods every client must have, True Darkness's settings to clients (0.1.74)
         net.camacraft.camafy.compat.enigmaticgraves.Graves.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Enigmatic Graves: a host's graves rule, Warzone graves robbed after a day (0.1.107)
+        net.camacraft.camafy.compat.champions.ChampionStages.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Champions follows Majrusz's per-player difficulty stages (0.1.109)
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();
     }

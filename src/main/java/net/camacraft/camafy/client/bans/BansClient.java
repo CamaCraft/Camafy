@@ -92,7 +92,8 @@ public final class BansClient {
      */
     public static @Nullable Filtered filterTab(Collection<ItemStack> display, Set<ItemStack> search) {
         BanList list = ItemBans.current();
-        if (!ItemBans.enabled() || !list.has(BanKind.CREATIVE) || display == null || search == null) return null;
+        boolean bans = ItemBans.enabled() && list.has(BanKind.CREATIVE);
+        if ((!bans && !net.camacraft.camafy.enchant.EnchantControl.hidesAnything()) || display == null || search == null) return null;
         Player player = Minecraft.getInstance().player;
         int dropped = 0;
         Set<ItemStack> keptDisplay = ItemStackLinkedSet.createTypeAndTagSet();

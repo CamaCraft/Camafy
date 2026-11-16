@@ -52,7 +52,7 @@ public final class SpiffyHudOrder {
     }
 
     public static void init(IEventBus forgeBus) {
-        if (!ENABLED) return;
+        if (!ENABLED || !net.camacraft.camafy.patch.Patches.isOn("spiffy_hud_order")) return;
         forgeBus.addListener(EventPriority.HIGHEST, true, RenderGuiOverlayEvent.Pre.class, SpiffyHudOrder::beforeOverlay);
         forgeBus.addListener(EventPriority.HIGHEST, true, RenderGuiEvent.Post.class, SpiffyHudOrder::afterHud);
     }

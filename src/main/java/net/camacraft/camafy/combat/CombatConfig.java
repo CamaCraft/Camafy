@@ -82,6 +82,7 @@ public final class CombatConfig {
     }
 
     public static boolean enabled() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("combat_logging")) return false;
         return ConfigUtil.getOr(ENABLED, true);
     }
 

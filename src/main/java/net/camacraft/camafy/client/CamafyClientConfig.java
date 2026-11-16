@@ -357,6 +357,7 @@ public final class CamafyClientConfig {
      * @since 0.1.37
      */
     public static boolean vmodSchematicPreviewAtlas() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vmod_fixes")) return false;
         String forced = System.getProperty("camafy.vmodSchematicPreviewAtlas");
         if (forced != null) return Boolean.parseBoolean(forced);
         return ConfigUtil.getOr(VMOD_SCHEMATIC_PREVIEW_ATLAS, true);
@@ -364,6 +365,7 @@ public final class CamafyClientConfig {
 
     /** {@code stellarView.viewCenterByKind} (default true). @since 0.1.47 */
     public static boolean stellarViewViewCenterByKind() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("stellar_view_skies")) return false;
         return ConfigUtil.getOr(STELLAR_VIEW_VIEW_CENTER_BY_KIND, true);
     }
 
@@ -374,11 +376,13 @@ public final class CamafyClientConfig {
 
     /** {@code compat.streamsSplashesEndInSolidBlocks} (default on). @since 0.1.75 */
     public static boolean streamsSplashesEndInSolidBlocks() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("stream_splashes")) return false;
         return net.camacraft.camafy.config.ConfigUtil.getOr(STREAMS_SPLASHES_END_IN_SOLID_BLOCKS, true);
     }
 
     /** JEI 15's cheat handler stands down for a left click that JEI's own delete handler would take (0.1.76). */
     public static boolean jeiLeftClickDeletesCarriedItem() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("jei_delete_click")) return false;
         return net.camacraft.camafy.config.ConfigUtil.getOr(JEI_LEFT_CLICK_DELETES_CARRIED_ITEM, true);
     }
 
@@ -403,6 +407,7 @@ public final class CamafyClientConfig {
      * @since 0.1.18
      */
     public static boolean shipShadows() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("ship_shadows")) return false;
         return ConfigUtil.getOr(SHIP_SHADOWS, true);
     }
 
@@ -412,6 +417,7 @@ public final class CamafyClientConfig {
      * @since 0.1.106
      */
     public static boolean proneLooksAlongTheView() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("prone_view_pose")) return false;
         return ConfigUtil.getOr(PRONE_LOOKS_ALONG_THE_VIEW, true);
     }
 
@@ -422,6 +428,7 @@ public final class CamafyClientConfig {
      * @since 0.1.104
      */
     public static boolean shipShadowsUnderShaderPacks() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("ship_shadows")) return false;
         return ConfigUtil.getOr(SHIP_SHADOWS_UNDER_SHADER_PACKS, false);
     }
 
@@ -440,6 +447,7 @@ public final class CamafyClientConfig {
      * @since 0.1.18
      */
     public static boolean entityShadowsOnShips() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("ship_shadows")) return false;
         return ConfigUtil.getOr(ENTITY_SHADOWS_ON_SHIPS, true);
     }
 
@@ -450,6 +458,7 @@ public final class CamafyClientConfig {
      * @since 0.1.36
      */
     public static boolean entityShadowsAcrossShips() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("ship_shadows")) return false;
         String forced = System.getProperty("camafy.entityShadowsAcrossShips");
         if (forced != null) return Boolean.parseBoolean(forced);
         return ConfigUtil.getOr(ENTITY_SHADOWS_ACROSS_SHIPS, true);
@@ -462,6 +471,7 @@ public final class CamafyClientConfig {
      * @since 0.1.36
      */
     public static boolean seatedShadowsFromSeat() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("ship_shadows")) return false;
         String forced = System.getProperty("camafy.seatedShadowsFromSeat");
         if (forced != null) return Boolean.parseBoolean(forced);
         return ConfigUtil.getOr(SEATED_SHADOWS_FROM_SEAT, true);
@@ -473,6 +483,7 @@ public final class CamafyClientConfig {
      * @since 0.1.25
      */
     public static boolean flywheelFastLightSections() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("flywheel_light_sections")) return false;
         return ConfigUtil.getOr(FLYWHEEL_FAST_LIGHT_SECTIONS, true);
     }
 
@@ -534,6 +545,7 @@ public final class CamafyClientConfig {
      * @since 0.1.59
      */
     public static boolean distantHorizonsLodsFollowTheSeason() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("dh_season_colors")) return false;
         return ConfigUtil.getOr(DISTANT_HORIZONS_LODS_FOLLOW_THE_SEASON, true);
     }
 
@@ -543,6 +555,7 @@ public final class CamafyClientConfig {
      * @since 0.1.63
      */
     public static boolean distantHorizonsLodsTakeBlockColors() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("dh_lod_block_colors")) return false;
         return ConfigUtil.getOr(DISTANT_HORIZONS_LODS_TAKE_BLOCK_COLORS, true);
     }
 
@@ -553,6 +566,7 @@ public final class CamafyClientConfig {
      * @since 0.1.72
      */
     public static boolean sereneSeasonsColorCache() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("serene_seasons_color_cache")) return false;
         return ConfigUtil.getOr(SERENE_SEASONS_COLOR_CACHE, true);
     }
 
@@ -563,6 +577,7 @@ public final class CamafyClientConfig {
      * @since 0.1.63
      */
     public static boolean distantHorizonsLodsStartAtVanillaFade() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("dh_lod_near_clip")) return false;
         return ConfigUtil.getOr(DISTANT_HORIZONS_LODS_START_AT_VANILLA_FADE, true);
     }
 
@@ -573,6 +588,7 @@ public final class CamafyClientConfig {
      * @since 0.1.64
      */
     public static boolean distantHorizonsLodsHiddenInFluids() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("dh_lod_near_clip")) return false;
         return ConfigUtil.getOr(DISTANT_HORIZONS_LODS_HIDDEN_IN_FLUIDS, true);
     }
 
@@ -583,6 +599,7 @@ public final class CamafyClientConfig {
      * @since 0.1.67
      */
     public static boolean chunksFadeInLodUniformsOnDhProgramOnly() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("chunksfadein_dh")) return false;
         return ConfigUtil.getOr(CHUNKS_FADE_IN_LOD_UNIFORMS_ON_DH_PROGRAM_ONLY, true);
     }
 
@@ -593,6 +610,7 @@ public final class CamafyClientConfig {
      * @since 0.1.64
      */
     public static boolean fluidInCameraOncePerFrame() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("camera_fluid_cache")) return false;
         return ConfigUtil.getOr(FLUID_IN_CAMERA_ONCE_PER_FRAME, true);
     }
 
@@ -603,6 +621,7 @@ public final class CamafyClientConfig {
      * @since 0.1.68
      */
     public static boolean retrySkinLookups() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("skin_lookup_retries")) return false;
         String forced = System.getProperty("camafy.retrySkinLookups");
         if (forced != null) return Boolean.parseBoolean(forced);
         return ConfigUtil.getOr(RETRY_SKIN_LOOKUPS, true);
@@ -630,6 +649,7 @@ public final class CamafyClientConfig {
      * @since 0.1.26
      */
     public static boolean fastShipChunkLookups() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_client_ships")) return false;
         return ConfigUtil.getOr(FAST_SHIP_CHUNK_LOOKUPS, true);
     }
 
@@ -640,10 +660,12 @@ public final class CamafyClientConfig {
      */
     /** Flywheel's block entity visuals are tested from its render origin (0.1.77). */
     public static boolean blockEntityVisualsUseTheRenderOrigin() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_client_ships")) return false;
         return ConfigUtil.getOr(BLOCK_ENTITY_VISUALS_USE_THE_RENDER_ORIGIN, true);
     }
 
     public static boolean instancedShips() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_instanced_ships")) return false;
         return ConfigUtil.getOr(INSTANCED_SHIPS, true);
     }
 
@@ -662,6 +684,7 @@ public final class CamafyClientConfig {
      * @since 0.1.36
      */
     public static boolean instancedShipsBiomeTint() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_instanced_ships")) return false;
         return ConfigUtil.getOr(INSTANCED_SHIPS_BIOME_TINT, true);
     }
 
@@ -671,6 +694,7 @@ public final class CamafyClientConfig {
      * @since 0.1.37
      */
     public static boolean instancedShipsOwnLightOnly() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_instanced_ships")) return false;
         return ConfigUtil.getOr(INSTANCED_SHIPS_OWN_LIGHT_ONLY, true);
     }
 
@@ -680,6 +704,7 @@ public final class CamafyClientConfig {
      * @since 0.1.38
      */
     public static boolean shipsTakeWorldBiome() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("vs_client_ships")) return false;
         return ConfigUtil.getOr(SHIPS_TAKE_WORLD_BIOME, true);
     }
 
@@ -689,6 +714,7 @@ public final class CamafyClientConfig {
      * @since 0.1.36
      */
     public static boolean smoothKineticSpeedChanges() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("create_smooth_speeds")) return false;
         return ConfigUtil.getOr(SMOOTH_KINETIC_SPEED_CHANGES, true);
     }
 

@@ -103,9 +103,10 @@ public final class JeiBans {
                     hidden.addAll(outside);
                 }
             }
-            if (!ItemBans.enabled()) return;
+            boolean enchantRules = net.camacraft.camafy.enchant.EnchantControl.hidesAnything(); // books the enchantment rules take out (0.1.109)
+            if (!ItemBans.enabled() && !enchantRules) return;
             Player player = Minecraft.getInstance().player;
-            if (list.has(BanKind.JEI)) {
+            if ((ItemBans.enabled() && list.has(BanKind.JEI)) || enchantRules) {
                 List<ItemStack> hide = new ArrayList<>();
                 for (ItemStack stack : manager.getAllItemStacks()) {
                     if (ItemBans.isBanned(stack, BanKind.JEI, player)) hide.add(stack);
@@ -116,7 +117,7 @@ public final class JeiBans {
                 }
             }
             Minecraft mc = Minecraft.getInstance();
-            if (mc.level != null && (list.has(BanKind.RECIPE) || list.has(BanKind.JEI))) {
+            if (ItemBans.enabled() && mc.level != null && (list.has(BanKind.RECIPE) || list.has(BanKind.JEI))) {
                 for (Map.Entry<RecipeType<?>, List<Recipe<?>>> e : BanRecipes.hiddenFromViewers(mc.level.getRecipeManager()).entrySet()) {
                     mezz.jei.api.recipe.RecipeType<?> jeiType = JEI_TYPES.get(e.getKey());
                     if (jeiType == null || e.getValue().isEmpty()) continue;

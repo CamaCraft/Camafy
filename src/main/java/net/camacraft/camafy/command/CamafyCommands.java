@@ -79,6 +79,8 @@ public final class CamafyCommands {
             ctx.getSource().sendSuccess(() -> Component.literal(list.toString()), false);
             return known.size();
         }));
+        // 0.1.110: the patches for other mods and the game, on or off and why
+        root.then(net.camacraft.camafy.patch.PatchCommand.node());
         d.register(root);
     }
 }

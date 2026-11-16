@@ -72,6 +72,7 @@ public final class TeamVoiceClient {
     /** Called once from {@code CamafyClient.init}; does nothing without Simple Voice Chat. */
     public static void init(IEventBus forge, IEventBus mod) {
         if (!ModList.get().isLoaded("voicechat") || "false".equals(System.getProperty("camafy.teamVoice"))) return;
+        if (!net.camacraft.camafy.patch.Patches.isOn("team_voice")) return; // 0.1.110: no key and no mark unless the patch is on
         VoiceNet.clientHandler = s -> state = s;
         mod.addListener((RegisterKeyMappingsEvent e) -> e.register(KEY));
         mod.addListener((RegisterGuiOverlaysEvent e) -> HudOverlays.top(e, "team_voice", (gui, g, partial, w, h) -> drawMark(g, w, h)));

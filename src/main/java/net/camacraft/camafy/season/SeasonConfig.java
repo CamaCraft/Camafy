@@ -72,6 +72,7 @@ public final class SeasonConfig {
     }
 
     public static boolean driveSereneSeasons() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("serene_seasons_clock")) return false;
         return ConfigUtil.getOr(DRIVE_SERENE_SEASONS, true) && !"false".equalsIgnoreCase(System.getProperty("camafy.driveSereneSeasons"));
     }
 

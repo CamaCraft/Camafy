@@ -124,7 +124,8 @@ public final class EconomyGameTests {
         h.succeed();
     }
 
-    @GameTest(template = FLOOR, batch = "camafy_economy")
+    // its own batch, for the same reason as the storage tests' lock test
+    @GameTest(template = FLOOR, batch = "camafy_economy_lock")
     public static void aChangeWaitsForAnotherServersLock(GameTestHelper h) {
         UUID id = UUID.randomUUID();
         Path lockFile = file(id).resolveSibling(".lock");

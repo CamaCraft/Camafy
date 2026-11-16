@@ -43,6 +43,7 @@ public final class VoiceConfig {
 
     /** {@code voice.teamVoice} (default true), {@code -Dcamafy.teamVoice=false} wins. */
     public static boolean teamVoice() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("team_voice")) return false;
         if ("false".equals(System.getProperty("camafy.teamVoice"))) return false;
         return TEAM_VOICE == null || ConfigUtil.getOr(TEAM_VOICE, true);
     }

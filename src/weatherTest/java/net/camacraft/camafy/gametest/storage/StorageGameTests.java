@@ -296,7 +296,9 @@ public final class StorageGameTests {
         h.succeed();
     }
 
-    @GameTest(template = FLOOR, batch = "camafy_storage")
+    // its own batch: it takes the storage's lock itself, as another server would, and a storage test of the same
+    // batch writing at that moment holds that lock in this same JVM (OverlappingFileLockException, never between servers)
+    @GameTest(template = FLOOR, batch = "camafy_storage_lock")
     public static void aChangeWaitsForAnotherServersLock(GameTestHelper h) {
         String k = key();
         Path lockFile = Storage.localFolder().resolve(NS).resolve(".lock");

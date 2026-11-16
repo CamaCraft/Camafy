@@ -60,6 +60,7 @@ public final class ChunksFadeInDh {
     }
 
     private static Mode decide() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("chunksfadein_dh")) return Mode.NONE; // 0.1.110: as shipped unless the patch is on
         if ("false".equalsIgnoreCase(System.getProperty("camafy.chunksFadeInDhStandDown"))) return Mode.NONE;
         ArtifactVersion cfi = version("chunksfadein"), dh = version("distanthorizons");
         if (cfi == null || dh == null) return Mode.NONE;

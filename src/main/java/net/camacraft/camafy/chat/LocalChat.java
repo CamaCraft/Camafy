@@ -116,6 +116,8 @@ public final class LocalChat {
      */
     public static boolean routingActive() {
         if ("false".equals(System.getProperty("camafy.chatRouting"))) return false;
+        // 0.1.110: the mixin is left out, without a warning, while neither patch that routes chat is on
+        if (!net.camacraft.camafy.patch.Patches.isOn("local_chat") && !net.camacraft.camafy.patch.Patches.isOn("chat_routing")) return false;
         Boolean present = mixinPresent;
         if (present == null) {
             boolean found = false;
