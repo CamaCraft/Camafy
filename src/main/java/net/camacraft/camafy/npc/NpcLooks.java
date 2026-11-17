@@ -147,6 +147,13 @@ public final class NpcLooks {
         return PLAYERS.get(entity.getUUID());
     }
 
+    /** The player name a shown entity is drawn with (its look's profile name), or null for an entity not shown. */
+    @Nullable
+    public static String profileName(Entity entity) {
+        Look look = of(entity);
+        return look == null ? null : look.profileName();
+    }
+
     /** The pairing packets for a client that starts seeing {@code entity}: a shown entity's turned into a player's. */
     public static Consumer<Packet<ClientGamePacketListener>> wrapPairing(Entity entity, Consumer<Packet<ClientGamePacketListener>> consumer) {
         Look look = of(entity);
