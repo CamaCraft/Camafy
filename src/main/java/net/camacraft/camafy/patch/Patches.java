@@ -144,7 +144,7 @@ public final class Patches {
             p("thirst_carry_on", "Thirst Was Taken: a player carrying a block or a mob with Carry On doesn't drink water by hand (both arms are full).",
                     "thirst", "thirst.DrinkByHandMessageCarryMixin thirst.DrinkByHandClientCarryMixin", "camafy.thirstCarryOn", ""),
             // ---- other mods ----
-            p("stream_splashes", "Streams Reflowing's splash particles end when they fall into a solid block (no black squares in riverbeds).",
+            p("stream_splashes", "Streams Reflowing's splash particles end when they fall into a solid block (no black squares in riverbeds; 2.14 by its particle class, 2.17 by its particle type).",
                     "streamsreflowing", "client.streamsreflowing.", "", ""),
             p("jei_delete_click", "JEI 15: a click with an item on the cursor deletes it in cheat mode instead of giving another.",
                     "jei", "client.jei.", "camafy.jeiDeleteClick", ""),

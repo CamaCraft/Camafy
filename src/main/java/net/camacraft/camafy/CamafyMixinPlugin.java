@@ -182,6 +182,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     /** 0.1.96: Multimine's progress packets held to what the server can check (compat.multimine.MultiMineGuard). */
     private static final String MULTIMINE_GUARD_MIXINS = "net.camacraft.camafy.mixin.multimineguard.";
 
+    /**
+     * 0.1.113: Streams Reflowing 2.17 has no splash particle class of its own (2.14's is hooked by name,
+     * {@code client.streamsreflowing.StreamSplashParticleMixin}); its splashes are marked by their registered type in the
+     * game's particle engine instead. Only with 2.17.x, so a later Streams that changes its splash is left alone.
+     */
+    private static final String STREAMS_SPLASH_ENGINE_MIXIN = "net.camacraft.camafy.mixin.client.streamsreflowing.ParticleEngineStreamSplashMixin";
+    private static final String STREAMS_SPLASH_MARK_MIXIN = "net.camacraft.camafy.mixin.client.streamsreflowing.ParticleStreamSplashMarkMixin";
+
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         // 0.1.110: a patch's mixins only while the patch is on ([patches] in camafy-common.toml, off by default)
@@ -198,6 +206,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             // 0.1.107: a Backported Spears spear's icon drawn once with Flerovium (client.compat.flerovium.SpearIcons)
             return modVersionStartsWith("flerovium", "1.2.") && modVersionStartsWith("spears", "1.4.")
                     && !"false".equals(System.getProperty("camafy.spearIconRepair"));
+        }
+        if (mixinClassName.equals(STREAMS_SPLASH_ENGINE_MIXIN) || mixinClassName.equals(STREAMS_SPLASH_MARK_MIXIN)) {
+            // 0.1.113: Streams Reflowing 2.17's splashes found by their particle type (client.compat.streamsreflowing.StreamSplashes)
+            return modVersionStartsWith("streamsreflowing", "2.17.");
         }
         if (mixinClassName.startsWith(MULTIMINE_GUARD_MIXINS)) {
             return hasMod("multimine") && !"false".equals(System.getProperty("camafy.multimineGuard"));
