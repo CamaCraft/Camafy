@@ -93,6 +93,7 @@ public final class ItemBans {
         BanList list = current;
         if (!list.has(kind)) return false;
         if (player != null) {
+            if (BanBypass.applies(player)) return false; // staff who stepped past the bans for a while (0.1.114)
             if (list.exemptOps && player.hasPermissions(2)) return false;
             if (list.exemptCreative && player.isCreative()) return false;
         }
@@ -105,7 +106,7 @@ public final class ItemBans {
     }
 
     public static void init(IEventBus forge) {
-        CamafyCommands.add("itemban", "item bans: add <item|#tag> [kinds] [reason], add hand|mod|pattern, remove, list, kinds, reload, export, import, sweep");
+        CamafyCommands.add("itemban", "item bans: add <item|#tag> [kinds] [reason], add hand|mod|pattern, remove, list, kinds, reload, export, import, sweep; menu, take <item> [count], bypass [on|off] for staff who need a banned item");
         forge.addListener((AddReloadListenerEvent e) -> e.addListener(new SimplePreparableReloadListener<Void>() {
             @Override
             protected Void prepare(ResourceManager resources, ProfilerFiller profiler) {
@@ -123,6 +124,8 @@ public final class ItemBans {
                 fileLoaded = false;
                 pending = false;
             }
+            BanBypass.clear();
+            BanMenu.forget(null);
         });
         forge.addListener((TickEvent.ServerTickEvent e) -> {
             if (e.phase != TickEvent.Phase.END) return;
@@ -131,7 +134,13 @@ public final class ItemBans {
             if (++ticks % 20 == 0) watchFile(server);
         });
         forge.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
-            if (e.getEntity() instanceof ServerPlayer p) BanSync.send(p);
+            if (!(e.getEntity() instanceof ServerPlayer p)) return;
+            BanSync.send(p);
+            // the bypass lasts the server's run: a staff member who logs back in with it on is reminded (0.1.114)
+            if (BanBypass.applies(p)) p.sendSystemMessage(ItemBanCommand.message("bypass.still").withStyle(net.minecraft.ChatFormatting.YELLOW));
+        });
+        forge.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
+            if (e.getEntity() instanceof ServerPlayer p) BanMenu.forget(p.getUUID());
         });
         forge.addListener((TagsUpdatedEvent e) -> changed(current));
         BanSync.init();

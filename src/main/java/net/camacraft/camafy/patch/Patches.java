@@ -194,6 +194,8 @@ public final class Patches {
                     "enigmaticgraves", "", "camafy.graveRules", ""),
             p("darkness_pinning", "True Darkness's settings held to the server's on every client while connected.",
                     "darkness", "", "", ""),
+            p("vanilla_backport_dry_foliage", "Vanilla Backport's leaf litter takes its dry foliage colour without a new tint cache per block (each left a kilobyte behind in the chunk builder that drew it).",
+                    "vanillabackport", "client.vanillabackport.", "", ""),
             // ---- the game itself ----
             p("local_chat", "Local text chat: players' chat reaches only who is near, with shout, faction and team channels (/ch) and a channel key.",
                     "minecraft", "chat.", "camafy.chatRouting camafy.localChat", ""),
@@ -207,7 +209,7 @@ public final class Patches {
                     "voicechat", "client.voicechat.", "camafy.teamVoice", "gamestart"),
             p("liquid_coatings", "Bodies and ships stay covered in the liquid they were in for a while (wet from water: fire goes out, drips).",
                     "minecraft", "client.DripLandColourMixin", "", "flowfun"),
-            p("herd_panic", "Herd animals panic together: a hurt cow, pig, sheep or horse alarms its herd, which runs away from the attacker (config/camafy-herds.json).",
+            p("herd_panic", "Herd animals panic together: a hurt cow, pig, sheep or horse alarms its herd, which runs away from the attacker behind a leader, one after another (config/camafy-herds.json).",
                     "minecraft", "", "", ""),
             p("herd_fight_back", "A hurt herd animal, or one beside it, sometimes turns on its attacker for a blow or two instead of running (config/camafy-herds.json).",
                     "minecraft", "", "", ""),

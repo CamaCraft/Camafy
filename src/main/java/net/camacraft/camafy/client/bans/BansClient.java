@@ -52,13 +52,19 @@ public final class BansClient {
             // (no player yet, the integrated server not yet made): clearing then wiped the list the world's data-pack load
             // had just read, which the client shares with its integrated server, and the world ran without its bans
             // (0.1.106). Only a session that had a player and was not single player hands its copy back.
-            if (e.getPlayer() != null && !mc.hasSingleplayerServer()) ItemBans.setClientList(BanList.EMPTY);
+            if (e.getPlayer() != null && !mc.hasSingleplayerServer()) {
+                ItemBans.setClientList(BanList.EMPTY);
+                net.camacraft.camafy.bans.BanBypass.forget(e.getPlayer().getUUID()); // the server's word on the bypass ends with the session (0.1.114)
+            }
             MatchViewClient.clear(); // a match view never outlives the session
         });
     }
 
-    /** A list from the server (JSON text), on the client thread. */
-    public static void onList(String json) {
+    /**
+     * A list from the server (JSON text), with whether the bans are bypassed for this player ({@code BanBypass},
+     * 0.1.114: with it on, nothing is left out of the tabs or JEI for them), on the client thread.
+     */
+    public static void onList(String json, boolean bypass) {
         BanList list;
         try {
             list = BanList.fromJsonText(json);
@@ -68,6 +74,7 @@ public final class BansClient {
         }
         Minecraft mc = Minecraft.getInstance();
         if (!mc.hasSingleplayerServer()) ItemBans.setClientList(list);
+        if (mc.player != null) net.camacraft.camafy.bans.BanBypass.setLocal(mc.player.getUUID(), bypass);
         long t0 = System.nanoTime();
         tabsFiltered = 0;
         droppedFromTabs = 0;
@@ -77,8 +84,8 @@ public final class BansClient {
         long t2 = System.nanoTime();
         if (jei) net.camacraft.camafy.client.compat.jei.JeiBans.apply(ItemBans.current());
         long t3 = System.nanoTime();
-        Camafy.LOGGER.info("[Camafy] item bans: {} from the server; {} creative tab(s) filtered, {} entries left out ({} ms), recipe book {} ms, JEI {} ms",
-                ItemBans.current(), tabsFiltered, droppedFromTabs, (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000, (t3 - t2) / 1_000_000);
+        Camafy.LOGGER.info("[Camafy] item bans: {} from the server{}; {} creative tab(s) filtered, {} entries left out ({} ms), recipe book {} ms, JEI {} ms",
+                ItemBans.current(), bypass ? ", bypassed for this player" : "", tabsFiltered, droppedFromTabs, (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000, (t3 - t2) / 1_000_000);
     }
 
     /** A tab's two sets without the banned stacks. */

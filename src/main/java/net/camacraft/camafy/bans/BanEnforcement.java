@@ -199,7 +199,7 @@ public final class BanEnforcement {
         for (ServerLevel level : server.getAllLevels()) {
             List<ItemEntity> gone = new ArrayList<>();
             for (Entity e : level.getAllEntities()) {
-                if (e instanceof ItemEntity item && ItemBans.isBanned(item.getItem(), BanKind.PICKUP, null)) gone.add(item);
+                if (e instanceof ItemEntity item && ItemBans.isBanned(item.getItem(), BanKind.PICKUP, null) && !BanBypass.throwerBypasses(item)) gone.add(item);
             }
             for (ItemEntity item : gone) item.discard();
             n += gone.size();
@@ -219,7 +219,8 @@ public final class BanEnforcement {
 
     private static void onJoin(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide() || !(event.getEntity() instanceof ItemEntity item) || !active(BanKind.PICKUP)) return;
-        if (ItemBans.isBanned(item.getItem(), BanKind.PICKUP, null)) event.setCanceled(true);
+        // a drop by a staff member who bypasses the bans stays (0.1.114); anyone else's, or one from a block or a mob, never joins
+        if (ItemBans.isBanned(item.getItem(), BanKind.PICKUP, null) && !BanBypass.throwerBypasses(item)) event.setCanceled(true);
     }
 
     // ---- use and placing --------------------------------------------------------------------------------------------

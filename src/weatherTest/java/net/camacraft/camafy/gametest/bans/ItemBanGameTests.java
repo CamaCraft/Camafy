@@ -3,10 +3,12 @@ package net.camacraft.camafy.gametest.bans;
 import com.mojang.authlib.GameProfile;
 import net.camacraft.camafy.Camafy;
 import net.camacraft.camafy.bans.BanEnforcement;
+import net.camacraft.camafy.bans.BanBypass;
 import net.camacraft.camafy.bans.BanEntry;
 import net.camacraft.camafy.bans.BanFile;
 import net.camacraft.camafy.bans.BanKind;
 import net.camacraft.camafy.bans.BanList;
+import net.camacraft.camafy.bans.BanMenu;
 import net.camacraft.camafy.bans.ItemBans;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -403,6 +405,74 @@ public class ItemBanGameTests {
             }
         } catch (java.io.IOException e) {
             helper.fail("io: " + e);
+        }
+        helper.succeed();
+    }
+    // ---- staff who step past the bans (0.1.114) ---------------------------------------------------------------------
+
+    /**
+     * {@code BanBypass}: with the bypass on for one player the bans answer false for them alone (their stack survives
+     * the sweep, their drop joins the level), the other player's stack is swept and their drop never joins; off
+     * again, the stack goes at once.
+     */
+    @GameTest(template = FLOOR, batch = "camafy_bans_bypass")
+    public static void aPlayerWhoBypassesTheBansKeepsABannedStackAndNobodyElseDoes(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        FakePlayer staff = fake(level, "staff", Vec3.atCenterOf(helper.absolutePos(new BlockPos(2, 3, 2))));
+        FakePlayer other = fake(level, "other", Vec3.atCenterOf(helper.absolutePos(new BlockPos(3, 3, 2))));
+        try {
+            staff.getInventory().setItem(0, new ItemStack(Items.TNT, 5));
+            other.getInventory().setItem(0, new ItemStack(Items.TNT, 5));
+            force(server, entry("minecraft:tnt", BanKind.ALL));
+            if (!BanBypass.set(staff, true)) helper.fail("the bypass was not turned on");
+            if (!BanBypass.applies(staff) || BanBypass.applies(other)) helper.fail("the bypass applies to the wrong player");
+            if (ItemBans.isBanned(new ItemStack(Items.TNT), BanKind.USE, staff)) helper.fail("tnt is banned for use for the bypassing player");
+            if (!ItemBans.isBanned(new ItemStack(Items.TNT), BanKind.USE, other)) helper.fail("tnt is not banned for the other player");
+            if (!ItemBans.isBanned(new ItemStack(Items.TNT), BanKind.USE, null)) helper.fail("tnt is not banned for nobody in particular");
+            if (BanEnforcement.sweepPlayer(staff) != 0 || staff.getInventory().getItem(0).getCount() != 5) helper.fail("the sweep took the bypassing player's tnt");
+            if (BanEnforcement.sweepPlayer(other) != 1 || !other.getInventory().getItem(0).isEmpty()) helper.fail("the sweep left the other player's tnt");
+            ItemEntity mine = new ItemEntity(level, staff.getX(), staff.getY() + 0.5, staff.getZ(), new ItemStack(Items.TNT, 1));
+            mine.setThrower(staff.getUUID());
+            if (!level.addFreshEntity(mine)) helper.fail("the bypassing player's drop never joined the level");
+            ItemEntity theirs = new ItemEntity(level, other.getX(), other.getY() + 0.5, other.getZ(), new ItemStack(Items.TNT, 1));
+            theirs.setThrower(other.getUUID());
+            if (level.addFreshEntity(theirs)) helper.fail("the other player's drop joined the level");
+            mine.discard();
+            if (!BanBypass.set(staff, false) || BanBypass.applies(staff)) helper.fail("the bypass was not turned off");
+            if (!staff.getInventory().getItem(0).isEmpty()) helper.fail("the tnt stayed after the bypass ended");
+        } finally {
+            BanBypass.clear();
+            clear(server);
+        }
+        helper.succeed();
+    }
+
+    /** {@code BanMenu.rows}: every banned item once (a wildcard's items without its exception, an NBT entry's stack with its tag), sorted, cached; the search filter. */
+    @GameTest(template = FLOOR, batch = "camafy_bans_menu")
+    public static void theMenuListsEveryBannedItemOnceAndASearchNarrowsIt(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        try {
+            CompoundTag harming = new CompoundTag();
+            harming.putString("Potion", "minecraft:strong_harming");
+            BanEntry tnt = new BanEntry("minecraft:tnt", BanKind.ALL, null, List.of(), "boom", "tests", null);
+            BanEntry wool = new BanEntry("minecraft:*_wool", EnumSet.of(BanKind.JEI), null, List.of("minecraft:white_wool"), null, null, null);
+            BanEntry potion = new BanEntry("minecraft:potion", BanKind.ALL, harming, List.of(), null, null, null);
+            ItemBans.applyNow(server, new BanList(List.of(tnt, wool, potion), false, false), false);
+            List<BanMenu.Row> rows = BanMenu.rows(ItemBans.current());
+            long tnts = rows.stream().filter(r -> r.id().equals("minecraft:tnt")).count();
+            long wools = rows.stream().filter(r -> r.id().endsWith("_wool")).count();
+            long potions = rows.stream().filter(r -> r.id().equals("minecraft:potion")).count();
+            if (tnts != 1 || wools != 15 || potions != 1) helper.fail("rows: " + tnts + " tnt, " + wools + " wool (15 without white), " + potions + " potion; " + rows.size() + " in all");
+            BanMenu.Row t = rows.stream().filter(r -> r.id().equals("minecraft:tnt")).findFirst().orElseThrow();
+            if (!"boom".equals(t.reason()) || !"tests".equals(t.by()) || !t.kinds().equals(BanKind.ALL)) helper.fail("the tnt row: " + t);
+            BanMenu.Row pot = rows.stream().filter(r -> r.id().equals("minecraft:potion")).findFirst().orElseThrow();
+            if (pot.stack().getTag() == null || !"minecraft:strong_harming".equals(pot.stack().getTag().getString("Potion"))) helper.fail("the potion row lost its tag: " + pot.stack().getTag());
+            int red = BanMenu.filter(rows, "red wool").size(), boom = BanMenu.filter(rows, "boom").size(), jei = BanMenu.filter(rows, "jei").size();
+            if (red != 1 || boom != 1 || jei != 15 || BanMenu.filter(rows, "  ") != rows) helper.fail("filter: " + red + " red wool, " + boom + " boom, " + jei + " jei");
+            if (BanMenu.rows(ItemBans.current()) != rows) helper.fail("the rows were built again for the same list");
+        } finally {
+            clear(server);
         }
         helper.succeed();
     }

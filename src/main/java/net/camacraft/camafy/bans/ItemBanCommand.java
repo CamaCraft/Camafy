@@ -2,6 +2,7 @@ package net.camacraft.camafy.bans;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
@@ -11,10 +12,14 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.datafixers.util.Either;
 import net.camacraft.camafy.command.CamafyCommands;
+import net.camacraft.camafy.permission.Permissions;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.item.ItemArgument;
+import net.minecraft.commands.arguments.item.ItemInput;
 import net.minecraft.commands.arguments.item.ItemParser;
 import net.minecraft.commands.arguments.item.ItemPredicateArgument;
 import net.minecraft.core.HolderLookup;
@@ -43,6 +48,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
  * {@code /itemban} (permission 3; also {@code /camafy itemban}):
@@ -52,6 +58,7 @@ import java.util.TreeSet;
  * add mod &lt;modid&gt; [&lt;kinds&gt; [&lt;reason&gt;]]  every item of a mod
  * add pattern &lt;glob&gt; [&lt;kinds&gt; [&lt;reason&gt;]]  an IdMatcher pattern: minecraft:*_wool, /regex/
  * remove &lt;spec&gt;      list [&lt;kind&gt;]      kinds      reload      export &lt;name&gt;      import &lt;name|itemblacklist&gt;      sweep
+ * menu      take &lt;item&gt; [&lt;count&gt;]      bypass [on|off]     staff who need a banned item (0.1.114; {@link BanMenu}, {@link BanBypass})
  * </pre>
  * Kinds are {@code all} or keys joined with plus signs ({@code recipe+jei}; commas work inside quotes). The item node
  * is vanilla's item predicate argument (its completion and errors), the other words are literals or plain strings: no
@@ -86,7 +93,33 @@ public final class ItemBanCommand {
             Map.entry("badSpec", "%s is not an item id, #tag or pattern"),
             Map.entry("disabled", "Item bans are off (bans.enabled in camafy-common.toml)"),
             Map.entry("reason", " for: %s"),
-            Map.entry("deferred", " (clients follow within a second)"));
+            Map.entry("deferred", " (clients follow within a second)"),
+            Map.entry("menu.title", "Banned items"),
+            Map.entry("menu.subtitle", "%s ban(s), %s item(s); bans bypassed for you: %s"),
+            Map.entry("menu.on", "on"),
+            Map.entry("menu.off", "off"),
+            Map.entry("menu.search", "Search by name, id, mod, kind or reason"),
+            Map.entry("menu.bypass.on", "Bypass: on"),
+            Map.entry("menu.bypass.off", "Bypass: off"),
+            Map.entry("menu.bypassTip", "While on, the bans don't apply to you: your items are left alone, and JEI and the creative tabs show the banned items"),
+            Map.entry("menu.cardTip", "Click: take one. Right click: take a stack"),
+            Map.entry("menu.take", "Take 1"),
+            Map.entry("menu.takeN", "Take %s"),
+            Map.entry("menu.by", "by %s"),
+            Map.entry("menu.empty", "No banned item matches"),
+            Map.entry("menu.matches", "%s of %s banned items match (page %s of %s)"),
+            Map.entry("menu.prev", "Previous"),
+            Map.entry("menu.next", "Next"),
+            Map.entry("menu.close", "Close"),
+            Map.entry("menu.changed", "The ban list changed: here it is again"),
+            Map.entry("menu.gave", "Gave you %s x %s"),
+            Map.entry("menu.refused", "You may not take banned items"),
+            Map.entry("menu.noScreen", "The menu can't be shown on your client"),
+            Map.entry("take.notBanned", "%s is not banned: /give works for it"),
+            Map.entry("bypass.on", "Item bans are bypassed for you: your items are left alone, and JEI and the creative tabs show the banned items. /itemban bypass off ends it"),
+            Map.entry("bypass.off", "Item bans apply to you again"),
+            Map.entry("bypass.still", "Item bans are still bypassed for you (/itemban bypass off ends it)"),
+            Map.entry("bypass.suffix", "; the bans are bypassed for you until /itemban bypass off"));
 
     private static final SuggestionProvider<CommandSourceStack> KINDS = (ctx, b) -> SharedSuggestionProvider.suggest(
             List.of("all", "recipe", "inventory", "pickup", "use", "place", "jei", "creative", "recipe+jei", "inventory+pickup", "recipe+jei+creative"), b);
@@ -126,9 +159,13 @@ public final class ItemBanCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext build) {
         HolderLookup<Item> items = build.holderLookup(Registries.ITEM);
-        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("itemban").requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.itemban", 3));
+        // whoever may edit the list, or only take banned items (0.1.114: camafy.command.itemban.take opens the menu, take
+        // and bypass, so a permissions mod can hand that out apart from editing the list; both are level 3 for operators)
+        Predicate<CommandSourceStack> edit = Permissions.require("camafy", "command.itemban", 3);
+        Predicate<CommandSourceStack> take = Permissions.require("camafy", BanMenu.PERMISSION, 3);
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("itemban").requires(edit.or(take));
         root.executes(ctx -> list(ctx, null));
-        root.then(Commands.literal("add")
+        root.then(Commands.literal("add").requires(edit)
                 .then(Commands.literal("hand")
                         .executes(ctx -> addHand(ctx, false, null, null))
                         .then(Commands.literal("nbt")
@@ -145,7 +182,7 @@ public final class ItemBanCommand {
                 .then(Commands.argument("item", ItemPredicateArgument.itemPredicate(build))
                         .executes(ctx -> addItem(ctx, items, null, null))
                         .then(kindsThenReason((ctx, k, r) -> addItem(ctx, items, k, r)))));
-        root.then(Commands.literal("remove")
+        root.then(Commands.literal("remove").requires(edit)
                 .then(Commands.argument("spec", StringArgumentType.greedyString()).suggests(ENTRIES)
                         .executes(ItemBanCommand::remove)));
         root.then(Commands.literal("list")
@@ -153,12 +190,22 @@ public final class ItemBanCommand {
                 .then(Commands.argument("kind", StringArgumentType.word()).suggests(KIND_NAMES)
                         .executes(ctx -> list(ctx, StringArgumentType.getString(ctx, "kind")))));
         root.then(Commands.literal("kinds").executes(ItemBanCommand::kinds));
-        root.then(Commands.literal("reload").executes(ItemBanCommand::reload));
-        root.then(Commands.literal("export")
+        root.then(Commands.literal("reload").requires(edit).executes(ItemBanCommand::reload));
+        root.then(Commands.literal("export").requires(edit)
                 .then(Commands.argument("name", StringArgumentType.word()).executes(ItemBanCommand::export)));
-        root.then(Commands.literal("import")
+        root.then(Commands.literal("import").requires(edit)
                 .then(Commands.argument("name", StringArgumentType.word()).suggests(IMPORTS).executes(ItemBanCommand::importList)));
-        root.then(Commands.literal("sweep").executes(ItemBanCommand::sweep));
+        root.then(Commands.literal("sweep").requires(edit).executes(ItemBanCommand::sweep));
+        root.then(Commands.literal("menu").requires(take).executes(ItemBanCommand::menu));
+        root.then(Commands.literal("take").requires(take)
+                .then(Commands.argument("item", ItemArgument.item(build))
+                        .executes(ctx -> take(ctx, 1))
+                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 64))
+                                .executes(ctx -> take(ctx, IntegerArgumentType.getInteger(ctx, "count"))))));
+        root.then(Commands.literal("bypass").requires(take)
+                .executes(ctx -> bypass(ctx, null))
+                .then(Commands.literal("on").executes(ctx -> bypass(ctx, Boolean.TRUE)))
+                .then(Commands.literal("off").executes(ctx -> bypass(ctx, Boolean.FALSE))));
         dispatcher.register(root);
     }
 
@@ -376,5 +423,39 @@ public final class ItemBanCommand {
         int n = ItemBans.sweep(source.getServer());
         source.sendSuccess(() -> message("swept", n), true);
         return n;
+    }
+
+    // ---- staff taking banned items (0.1.114) -----------------------------------------------------------------------
+
+    /** {@code menu}: the banned items on the player's screen ({@link BanMenu}). */
+    private static int menu(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        return BanMenu.open(ctx.getSource().getPlayerOrException()) ? 1 : 0;
+    }
+
+    /** {@code take <item> [count]}: a banned stack into the player's inventory, the bans bypassed for them from then on. */
+    private static int take(CommandContext<CommandSourceStack> ctx, int count) throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        ItemInput input = ItemArgument.getItem(ctx, "item");
+        int n = Math.max(1, Math.min(count, Math.max(1, input.getItem().getMaxStackSize())));
+        ItemStack stack = input.createItemStack(n, false);
+        if (ItemBans.current().kindsOf(stack).isEmpty()) {
+            source.sendFailure(message("take.notBanned", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()));
+            return 0;
+        }
+        boolean turnedOn = BanMenu.give(player, stack, "/itemban take");
+        Component name = stack.getHoverName();
+        source.sendSuccess(() -> message("menu.gave", n, name).append(turnedOn ? message("bypass.suffix") : Component.empty()), false);
+        return n;
+    }
+
+    /** {@code bypass [on|off]}: the bans off (or on again) for the player alone ({@link BanBypass}); without a word, the other way round. */
+    private static int bypass(CommandContext<CommandSourceStack> ctx, @Nullable Boolean on) throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        boolean now = on != null ? on : !BanBypass.applies(player);
+        BanBypass.set(player, now);
+        source.sendSuccess(() -> message(now ? "bypass.on" : "bypass.off").withStyle(now ? ChatFormatting.YELLOW : ChatFormatting.GREEN), false);
+        return now ? 1 : 0;
     }
 }

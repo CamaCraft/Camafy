@@ -122,7 +122,7 @@
   "client": [
     "client.PlayerModelPronePoseMixin",
     "client.ClientLevelGoodbyeMixin", "client.heracles.HeraclesTutorialDefaultMixin", "client.waystones.WaystoneButtonPriceMixin",
-    "client.twilightforest.TwilightIndicatorBlendMixin", "client.spiffyxgnetum.SpiffyXGnetumOrderMixin",
+    "client.twilightforest.TwilightIndicatorBlendMixin", "client.spiffyxgnetum.SpiffyXGnetumOrderMixin", "client.vanillabackport.DryFoliageTintMixin",
     "client.genesis.PlanetTextureFallbackMixin",
     "client.genesis.PlanetBelowFaceMixin",
     "client.stellarview.ViewCentersByKindMixin",

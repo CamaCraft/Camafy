@@ -11,7 +11,8 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.function.Supplier;
 
 /**
- * {@code camafy:bans}: the whole ban list to a client, on login and after every change (it is small). Optional on
+ * {@code camafy:bans}: the whole ban list to a client, on login and after every change (it is small), with whether
+ * the bans are bypassed for that player ({@link BanBypass}, 0.1.114). Optional on
  * both sides: a client without Camafy gets nothing and the server's rules still hold for it; a client with Camafy on a
  * server without it has no bans. Protocol 1 (0.1.70).
  */
@@ -33,7 +34,7 @@ public final class BanSync {
     /** The list to one player, if their client has the channel. */
     public static void send(ServerPlayer player) {
         if (!NET.hasChannel(player)) return;
-        NET.toPlayer(player, new ListMessage(ItemBans.current().toJsonText()));
+        NET.toPlayer(player, new ListMessage(ItemBans.current().toJsonText(), BanBypass.has(player.getUUID())));
     }
 
     public static void sendAll(MinecraftServer server) {
@@ -41,18 +42,21 @@ public final class BanSync {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) send(player);
     }
 
-    /** The list as JSON text. */
-    public record ListMessage(String json) {
+    /** The list as JSON text, and whether the bans are bypassed for the player it goes to. */
+    public record ListMessage(String json, boolean bypass) {
         static void encode(ListMessage message, FriendlyByteBuf buf) {
             buf.writeUtf(message.json, MAX_CHARS);
+            buf.writeBoolean(message.bypass);
         }
 
         static ListMessage decode(FriendlyByteBuf buf) {
-            return new ListMessage(buf.readUtf(MAX_CHARS));
+            String json = buf.readUtf(MAX_CHARS);
+            boolean bypass = buf.isReadable() && buf.readBoolean(); // a 0.1.113 server sends no flag
+            return new ListMessage(json, bypass);
         }
 
         static void handle(ListMessage message, Supplier<NetworkEvent.Context> ctx) {
-            Packets.handleClient(ctx, () -> () -> net.camacraft.camafy.client.bans.BansClient.onList(message.json));
+            Packets.handleClient(ctx, () -> () -> net.camacraft.camafy.client.bans.BansClient.onList(message.json, message.bypass));
         }
     }
 }

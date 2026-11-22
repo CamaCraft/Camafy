@@ -25,8 +25,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The herds file, {@code config/camafy-herds.json} (0.1.112): which mobs form a herd together and how a herd panics and
- * fights back. Written with the defaults below when missing, read when a server starts and with {@code /herds reload}.
+ * The herds file, {@code config/camafy-herds.json} (0.1.112; the flight settings 0.1.114): which mobs form a herd
+ * together and how a herd panics, runs and fights back. Written with the defaults below when missing, read when a server starts and with {@code /herds reload}.
  *
  * <p>Each group lists entity ids and {@code #tags} ({@code entities}); an id of a mod that isn't installed is skipped, so
  * the defaults can name other mods' animals. Every setting a group leaves out comes from {@code defaults}. With
@@ -43,10 +43,22 @@ public final class HerdRules {
                             int chargeTicks, double giveUpDistance) {
     }
 
-    /** A herd: who is in it, how far a panic reaches and spreads, and how it fights back. */
+    /**
+     * How a herd runs (0.1.114): behind a leader or each on its own; how long each member hesitates before it bolts
+     * ({@code reactMinTicks} to {@code reactMaxTicks}, plus {@code reactPerBlockTicks} per block from the alarm; a
+     * {@code freezeChance} of {@code freezeTicks} more; the hurt one never waits), how much the run's length varies
+     * ({@code panicJitter}, a fraction of {@code panicTicks}), how far a follower's own way bends from the leader's
+     * ({@code scatterDegrees}), how much it heeds the leader against its own flight ({@code followWeight}) and how much
+     * its speed varies ({@code speedJitter}).
+     */
+    public record Flight(boolean leader, int reactMinTicks, int reactMaxTicks, double reactPerBlockTicks, double freezeChance,
+                         int freezeTicks, double panicJitter, double scatterDegrees, double followWeight, double speedJitter) {
+    }
+
+    /** A herd: who is in it, how far a panic reaches and spreads, how it runs, and how it fights back. */
     public record Group(String id, List<String> entities, double radius, double spreadRadius, int spreadDelayTicks,
                         int spreadSteps, boolean needSight, int panicTicks, double speed, int propagateCooldownTicks,
-                        FightBack fightBack) {
+                        FightBack fightBack, Flight flight) {
     }
 
     private record Rules(List<Group> groups, Set<ResourceLocation> exclude, boolean autoPassive, Group auto, String source) {
@@ -56,7 +68,7 @@ public final class HerdRules {
     /** The group of each entity type, worked out on first ask (null: none). */
     private static final Map<EntityType<?>, Group> BY_TYPE = Collections.synchronizedMap(new IdentityHashMap<>());
     private static final Group NONE = new Group("", List.of(), 0, 0, 0, 0, false, 0, 0, 0,
-            new FightBack(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+            new FightBack(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), new Flight(false, 0, 0, 0, 0, 0, 0, 0, 0, 0));
     private static String testJson;
 
     private HerdRules() {}
@@ -200,6 +212,18 @@ public final class HerdRules {
                 clamp(num(fg, fd, "chargeSpeed", 1.6), 0.5, 4),
                 (int) clamp(num(fg, fd, "chargeTicks", 120), 20, 1200),
                 clamp(num(fg, fd, "giveUpDistance", 16.0), 4, 64));
+        int reactMin = (int) clamp(num(g, d, "reactMinTicks", 0), 0, 200);
+        Flight flight = new Flight(
+                bool(g, d, "leader", true),
+                reactMin,
+                (int) Math.max(reactMin, clamp(num(g, d, "reactMaxTicks", 8), 0, 200)),
+                clamp(num(g, d, "reactPerBlockTicks", 1.0), 0, 20),
+                clamp(num(g, d, "freezeChance", 0.15), 0, 1),
+                (int) clamp(num(g, d, "freezeTicks", 20), 0, 200),
+                clamp(num(g, d, "panicJitter", 0.3), 0, 0.9),
+                clamp(num(g, d, "scatterDegrees", 35), 0, 180),
+                clamp(num(g, d, "followWeight", 0.7), 0, 1),
+                clamp(num(g, d, "speedJitter", 0.12), 0, 0.5));
         return new Group(id, List.copyOf(entities),
                 clamp(num(g, d, "radius", 16.0), 1, 64),
                 clamp(num(g, d, "spreadRadius", 8.0), 1, 32),
@@ -209,7 +233,7 @@ public final class HerdRules {
                 (int) clamp(num(g, d, "panicTicks", 120), 20, 1200),
                 clamp(num(g, d, "speed", 1.5), 0.5, 4),
                 (int) clamp(num(g, d, "propagateCooldownTicks", 40), 0, 1200),
-                fight);
+                fight, flight);
     }
 
     private static double num(JsonObject o, JsonObject d, String key, double fallback) {
@@ -244,10 +268,12 @@ public final class HerdRules {
 
     static final String DEFAULT_FILE = """
             {
-              "_help": "Camafy's herds (patches herd_panic and herd_fight_back). A hurt herd animal alarms its herd: they flee away from the attacker, the alarm spreading member to member (spreadRadius, spreadDelayTicks, spreadSteps) up to radius blocks from where it began; needSight asks each one to see the one that alarms it. Babies run after the adults. Leashed, ridden, sitting and named tame animals stay put. fightBack: the chance a hurt adult turns on its attacker instead (helperShare of it for adults within defendRadius, at most maxChargers), more when cornered or with a baby near; it charges at chargeSpeed, lands hits blows of damage and knockback, and gives up after chargeTicks or past giveUpDistance. Groups list entity ids and #tags; ids of mods that aren't installed are skipped. Settings a group leaves out come from defaults. autoPassive: other mods' animals with a panic goal of their own and no attack or target goals of their own are herds of their own kind, with the auto settings. Mobs that already fight back on their own are never touched. /herds reload re-reads this file.",
+              "_help": "Camafy's herds (patches herd_panic and herd_fight_back). A hurt herd animal alarms its herd: they flee away from the attacker, the alarm spreading member to member (spreadRadius, spreadDelayTicks, spreadSteps) up to radius blocks from where it began; needSight asks each one to see the one that alarms it. Babies run after the adults. Leashed, ridden, sitting and named tame animals stay put. With leader on, the herd runs behind a leader (the same adult each time while it lives: the lowest id among the adults in reach) who picks the way away from the attacker where the ground goes on (no cliff, water or wall ahead); the others head roughly where the leader goes, each bent off by up to scatterDegrees and heeding the leader followWeight against its own flight, at the herd's speed give or take speedJitter. Each member waits reactMinTicks to reactMaxTicks plus reactPerBlockTicks per block from the alarm before it bolts (the hurt one at once; a freezeChance of them freezeTicks longer) and runs panicTicks give or take panicJitter. fightBack: the chance a hurt adult turns on its attacker instead (helperShare of it for adults within defendRadius, at most maxChargers), more when cornered or with a baby near; it charges at chargeSpeed, lands hits blows of damage and knockback, and gives up after chargeTicks or past giveUpDistance. Groups list entity ids and #tags; ids of mods that aren't installed are skipped. Settings a group leaves out come from defaults. autoPassive: other mods' animals with a panic goal of their own and no attack or target goals of their own are herds of their own kind, with the auto settings. Mobs that already fight back on their own are never touched. /herds reload re-reads this file.",
               "defaults": {
                 "radius": 16, "spreadRadius": 8, "spreadDelayTicks": 6, "spreadSteps": 4, "needSight": false,
                 "panicTicks": 120, "speed": 1.5, "propagateCooldownTicks": 40,
+                "leader": true, "reactMinTicks": 0, "reactMaxTicks": 8, "reactPerBlockTicks": 1.0, "freezeChance": 0.15, "freezeTicks": 20,
+                "panicJitter": 0.3, "scatterDegrees": 35, "followWeight": 0.7, "speedJitter": 0.12,
                 "fightBack": {
                   "chance": 0.0, "helperShare": 0.5, "defendRadius": 6, "maxChargers": 2,
                   "corneredBonus": 0.2, "defendBabyBonus": 0.25,

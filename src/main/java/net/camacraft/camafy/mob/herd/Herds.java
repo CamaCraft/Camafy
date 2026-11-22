@@ -22,6 +22,12 @@ import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
@@ -45,7 +51,11 @@ import java.util.WeakHashMap;
 /**
  * Herds (0.1.112, patches {@code herd_panic} and {@code herd_fight_back}): a hurt herd animal alarms its herd, which
  * runs away from the attacker, the alarm spreading member to member; and now and then a hurt adult, or one beside it,
- * turns on the attacker for a blow or two instead. The herds and their numbers are {@code config/camafy-herds.json}
+ * turns on the attacker for a blow or two instead. Since 0.1.114 a herd runs behind a leader (the same adult each time
+ * while it lives: the lowest id of the adults in reach), who heads away from the danger where the ground goes on
+ * ({@link #fleeHeading}); the others bolt one after another, not as one (a wait of a few ticks each, longer further from
+ * the alarm, a few frozen a moment longer), head roughly where the leader goes with their own bend and pace, and run
+ * for a length of their own ({@link HerdRules.Flight}). The herds and their numbers are {@code config/camafy-herds.json}
  * ({@link HerdRules}).
  *
  * <p>A herd member is given two goals when it joins a world (running away, charging), ahead of its own; they do
@@ -76,12 +86,17 @@ public final class Herds {
         final HerdRules.Group group;
         final Set<Integer> members = new HashSet<>();
         final long started;
+        /** The hurt one (it bolts at once), the herd's leader for this run and the way the leader set off. */
+        final int victim;
+        @Nullable WeakReference<PathfinderMob> leader;
+        @Nullable Vec3 heading;
 
-        Wave(long id, Vec3 origin, HerdRules.Group group, long started) {
+        Wave(long id, Vec3 origin, HerdRules.Group group, long started, int victim) {
             this.id = id;
             this.origin = origin;
             this.group = group;
             this.started = started;
+            this.victim = victim;
         }
     }
 
@@ -212,7 +227,7 @@ public final class Herds {
     public static synchronized void alarm(PathfinderMob victim, @Nullable Entity cause, Vec3 threatPos, HerdRules.Group g) {
         ServerLevel level = (ServerLevel) victim.level();
         long now = level.getGameTime();
-        Wave wave = new Wave(nextWave++, victim.position(), g, now);
+        Wave wave = new Wave(nextWave++, victim.position(), g, now, victim.getId());
         WAVES.put(wave.id, wave);
         wave.members.add(victim.getId());
         int chargers = 0;
@@ -241,6 +256,15 @@ public final class Herds {
             }
         }
         if (!Patches.isOn(PANIC)) return;
+        if (g.flight().leader()) {
+            // one choice per alarm: the herd in reach of the hurt one, the lowest id among the adults that may run
+            PathfinderMob lead = pickLeader(victim, g, false);
+            if (lead != null) {
+                wave.leader = new WeakReference<>(lead);
+                wave.heading = fleeHeading(lead, threatPos, null);
+            }
+        }
+        if (wave.heading == null) wave.heading = fleeHeading(victim, threatPos, null);
         HerdState vs = state(victim);
         if (vs != null && !vs.charging) panic(victim, vs, cause, threatPos, wave, now);
         schedule(victim, wave, 1, now);
@@ -250,12 +274,125 @@ public final class Herds {
         HerdRules.Group g = groupOf(mob);
         // leashed, ridden, sitting, named and tame, held by another mod: it stays put (the alarm still passes it by)
         if (g == null || !mayMove(mob)) return;
-        s.fleeUntil = now + g.panicTicks();
+        HerdRules.Flight f = g.flight();
+        net.minecraft.util.RandomSource rnd = mob.getRandom();
+        PathfinderMob lead = wave.leader == null ? null : wave.leader.get();
+        boolean leads = f.leader() && lead == mob;
+        long wait = 0;
+        if (mob.getId() != wave.victim && !mob.isBaby()) {
+            // the hurt one bolts at once, and a baby runs the moment the adults do; the rest take a moment each,
+            // longer further from the alarm, a few frozen
+            int span = Math.max(0, f.reactMaxTicks() - f.reactMinTicks());
+            wait = f.reactMinTicks() + (span == 0 ? 0 : rnd.nextInt(span + 1)) + Math.round(Math.sqrt(mob.distanceToSqr(wave.origin)) * f.reactPerBlockTicks());
+            if (leads) wait = Math.min(wait, f.reactMinTicks() + 2);
+            else if (f.freezeChance() > 0 && rnd.nextDouble() < f.freezeChance()) wait += f.freezeTicks();
+        } else if (mob.isBaby()) {
+            wait = f.reactMinTicks();
+        }
+        int run = g.panicTicks();
+        if (f.panicJitter() > 0) run = (int) Math.round(run * (1 + (rnd.nextDouble() * 2 - 1) * f.panicJitter()));
+        // the leader and the babies run the full length: the others follow the one, the one follows the others
+        if (leads || mob.isBaby()) run = Math.max(run, g.panicTicks());
+        s.fleeFrom = now + wait;
+        s.fleeUntil = s.fleeFrom + Math.max(20, run);
+        s.leader = f.leader() ? (leads ? new WeakReference<>(mob) : wave.leader) : null;
+        s.leaderCheckAt = now;
+        s.heading = wave.heading;
+        s.scatter = f.scatterDegrees() <= 0 ? 0 : (rnd.nextDouble() * 2 - 1) * Math.toRadians(f.scatterDegrees());
+        s.pace = f.speedJitter() <= 0 ? 1 : 1 + (rnd.nextDouble() * 2 - 1) * f.speedJitter();
         s.threat = cause == null ? null : new WeakReference<>(cause);
         s.threatPos = threatPos;
         s.wave = wave.id;
         s.alarmedAt = now;
         alarms++;
+    }
+
+    // ---- the leader and the way ----------------------------------------------------------------------------------
+
+    /**
+     * The herd's leader as seen from {@code mob}: the adult with the lowest id among {@code mob} and its herd within the
+     * herd's radius that may run (not a baby, not charging, movable), the same one on every alarm while it lives and
+     * stays; with {@code running}, only ones running now. Null when there is none.
+     */
+    static @Nullable PathfinderMob pickLeader(PathfinderMob mob, HerdRules.Group g, boolean running) {
+        long now = mob.level().getGameTime();
+        PathfinderMob best = null;
+        List<PathfinderMob> around = new ArrayList<>(members(mob, g.radius()));
+        around.add(mob);
+        for (PathfinderMob m : around) {
+            HerdState s = state(m);
+            if (s == null || m.isBaby() || s.charging || !mayMove(m)) continue;
+            if (running && s.fleeUntil <= now) continue;
+            if (best == null || m.getUUID().compareTo(best.getUUID()) < 0) best = m;
+        }
+        return best;
+    }
+
+    /**
+     * The leader {@code mob} runs behind now, or itself when it leads, or null when it runs on its own: the one its wave
+     * named while that one is alive, running, movable and within twice the herd's radius; otherwise, every two seconds,
+     * another running adult of the herd in reach (the lowest id), else itself.
+     */
+    static @Nullable PathfinderMob leaderFor(PathfinderMob mob, HerdState s, HerdRules.Group g, long now) {
+        PathfinderMob lead = s.leader();
+        if (lead != null && lead != mob) {
+            HerdState ls = state(lead);
+            double reach = g.radius() * 2;
+            if (ls == null || !lead.isAlive() || lead.level() != mob.level() || ls.fleeUntil <= now || ls.charging || !mayMove(lead)
+                    || lead.distanceToSqr(mob) > reach * reach) lead = null;
+        }
+        if (lead == null && now - s.leaderCheckAt >= 40) {
+            s.leaderCheckAt = now;
+            lead = pickLeader(mob, g, true);
+            if (lead == null) lead = mob;
+            s.leader = new WeakReference<>(lead);
+        }
+        return lead;
+    }
+
+    /**
+     * The way {@code mob} runs from {@code threat}: away from it, bent to where the ground goes on (no cliff, water,
+     * lava or wall within twelve blocks), kept near the way it already runs ({@code keep}), with a small random twist.
+     * Nine ways and three samples each: a few dozen heightmap reads, once a second for the leader.
+     */
+    static Vec3 fleeHeading(PathfinderMob mob, Vec3 threat, @Nullable Vec3 keep) {
+        Vec3 away = HerdPos.flat(mob.position().subtract(threat));
+        if (away == null) away = keep != null ? keep : new Vec3(-Math.sin(Math.toRadians(mob.getYRot())), 0, Math.cos(Math.toRadians(mob.getYRot())));
+        double base = Math.atan2(away.z, away.x);
+        Vec3 best = away;
+        double bestScore = -1.0E9;
+        for (int i = -4; i <= 4; i++) {
+            double off = i * Math.toRadians(30);
+            Vec3 h = new Vec3(Math.cos(base + off), 0, Math.sin(base + off));
+            double score = Math.cos(off) - terrainPenalty(mob, h) + (keep == null ? 0 : 0.25 * h.dot(keep));
+            if (score > bestScore) {
+                bestScore = score;
+                best = h;
+            }
+        }
+        return HerdPos.turn(best, (mob.getRandom().nextDouble() - 0.5) * Math.toRadians(30));
+    }
+
+    /** What speaks against running the way {@code h} from where {@code mob} stands: 0 for open level ground. */
+    private static double terrainPenalty(PathfinderMob mob, Vec3 h) {
+        if (!(mob.level() instanceof ServerLevel level)) return 0;
+        double penalty = 0;
+        int my = mob.blockPosition().getY();
+        for (int d = 4; d <= 12; d += 4) {
+            int x = Mth.floor(mob.getX() + h.x * d), z = Mth.floor(mob.getZ() + h.z * d);
+            // never a chunk that may still be generating: a missing one is simply unknown ground
+            LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+            if (chunk == null) continue;
+            int surface = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x & 15, z & 15) + 1;
+            if (my < surface - 3) continue; // underground: the heightmap says nothing about the cave floor
+            int drop = my - surface;
+            if (drop > 3) penalty += 0.8 + 0.1 * Math.min(drop, 12);
+            else if (drop < -2) penalty += 0.5;
+            FluidState fluid = chunk.getFluidState(new BlockPos(x, surface - 1, z));
+            if (fluid.is(FluidTags.LAVA)) penalty += 2.0;
+            else if (!fluid.isEmpty()) penalty += 0.6;
+        }
+        return penalty;
     }
 
     private static void schedule(PathfinderMob from, Wave wave, int hop, long now) {
@@ -408,6 +545,31 @@ public final class Herds {
     public static long lastAlarm(Mob mob) {
         HerdState s = state(mob);
         return s == null ? -1 : s.alarmedAt;
+    }
+
+    /** The game time {@code mob} bolts (or bolted) at after its last alarm, or -1: the startle lasts from the alarm to it. */
+    public static long fleeStart(Mob mob) {
+        HerdState s = state(mob);
+        return s == null ? -1 : s.fleeFrom;
+    }
+
+    /**
+     * The leader of {@code mob}'s herd: the one it runs behind (itself when it leads) while it runs; otherwise the one
+     * that would lead on the next alarm. Null when it is in no herd or its herd runs each on its own.
+     */
+    public static @Nullable Mob leaderOf(Mob mob) {
+        HerdState s = state(mob);
+        HerdRules.Group g = groupOf(mob);
+        if (s == null || g == null || !g.flight().leader() || !(mob instanceof PathfinderMob pm)) return null;
+        PathfinderMob lead = s.leader();
+        if (s.fleeUntil > mob.level().getGameTime() && lead != null && lead.isAlive()) return lead;
+        return pickLeader(pm, g, false);
+    }
+
+    /** The way {@code mob} is running (unit, horizontal), or null when it has none. */
+    public static @Nullable Vec3 heading(Mob mob) {
+        HerdState s = state(mob);
+        return s == null ? null : s.heading;
     }
 
     /** Whether {@code mob} is charging an attacker now. */

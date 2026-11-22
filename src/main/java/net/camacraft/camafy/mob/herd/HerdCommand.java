@@ -14,7 +14,7 @@ import net.minecraft.world.entity.Mob;
 /**
  * {@code /herds} (0.1.112, permission {@code camafy.command.herds}, level 2): the herds in force, {@code reload} to
  * re-read {@code config/camafy-herds.json} (mobs already in the worlds join their new herds), and {@code of <mob>}
- * for one mob's herd and what it is doing.
+ * for one mob's herd, what it is doing and who leads it (0.1.114).
  */
 final class HerdCommand {
     private HerdCommand() {}
@@ -42,8 +42,11 @@ final class HerdCommand {
                     if (!(e instanceof Mob mob) || !Herds.member(mob)) {
                         text = id + " is in no herd";
                     } else {
+                        Mob lead = Herds.leaderOf(mob);
+                        String leader = lead == null ? "" : lead == mob ? (Herds.panicking(mob) ? ", leads its herd" : ", would lead its herd")
+                                : (Herds.panicking(mob) ? ", follows " : ", would follow ") + BuiltInRegistries.ENTITY_TYPE.getKey(lead.getType()).getPath() + "#" + lead.getId();
                         text = id + " is in the herd '" + Herds.herdName(mob) + "'" + (Herds.charging(mob) ? ", charging" : Herds.panicking(mob) ? ", running" : ", calm")
-                                + (Herds.hitsLanded(mob) > 0 ? ", " + Herds.hitsLanded(mob) + " blows landed" : "");
+                                + leader + (Herds.hitsLanded(mob) > 0 ? ", " + Herds.hitsLanded(mob) + " blows landed" : "");
                     }
                     ctx.getSource().sendSuccess(() -> Component.literal(text), false);
                     return 1;
