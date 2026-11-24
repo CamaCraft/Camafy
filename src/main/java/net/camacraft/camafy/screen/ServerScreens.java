@@ -500,6 +500,16 @@ public final class ServerScreens {
         switch (input.type) {
             case "input" -> {
                 if (!(raw instanceof String text) || text.length() > input.maxLength()) return null;
+                if (input.numeric()) {
+                    // a whole number: anything else a client sends is read as the digits in it, within the bounds
+                    String digits = text.replaceAll("[^0-9]", "");
+                    if (digits.isEmpty()) return "";
+                    if (digits.length() > 18) digits = digits.substring(0, 18);
+                    long v = Long.parseLong(digits);
+                    if (input.json().has("min")) v = Math.max(v, (long) input.min());
+                    if (input.json().has("max")) v = Math.min(v, (long) input.max());
+                    return Long.toString(v);
+                }
                 boolean lines = input.lines() > 1;
                 for (int i = 0; i < text.length(); i++) {
                     char c = text.charAt(i);

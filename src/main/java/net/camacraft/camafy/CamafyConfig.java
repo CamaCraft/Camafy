@@ -71,6 +71,8 @@ public final class CamafyConfig {
     private static final ForgeConfigSpec.BooleanValue FLUID_LOGGING;
     private static final ForgeConfigSpec.IntValue WEATHER_CLOUD_SYNC_RANGE;
     private static final ForgeConfigSpec.BooleanValue WEATHER_SNOW_LINES;
+    private static final ForgeConfigSpec.BooleanValue WEATHER_NATURAL_DIMENSIONS_ONLY;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> WEATHER_ALSO_IN, WEATHER_NEVER_IN;
     private static final ForgeConfigSpec.BooleanValue GENESIS_PRECISE_SKY_CLOCK;
     private static final ForgeConfigSpec.BooleanValue GENESIS_NEAREST_STAR_CACHE;
     private static final ForgeConfigSpec.BooleanValue GENESIS_TIME_COMMAND_SHOWS_TIME_OF_DAY;
@@ -424,6 +426,23 @@ public final class CamafyConfig {
                         "Seasons winter becomes snow, a blizzard in summer becomes rain, on both sides (the sheet, splashes, sounds,",
                         "isRainingAt, snow layers). Off: a forced kind falls at every temperature, as before 0.1.64.")
                 .define("forcedPrecipitationFollowsTheSnowLine", true);
+        WEATHER_NATURAL_DIMENSIONS_ONLY = b.comment(
+                        "Local weather (cells, and a weather mod's base wind) happens only in dimensions whose type is natural, has",
+                        "sky light and no ceiling: the overworld and its kind, the Aether, the Twilight Forest, VS Genesis' and Ad",
+                        "Astra's planets. A dimension type that is not natural (DimDoors' Limbo and its pockets, Genesis' space)",
+                        "gets none, whatever its sky. Off: sky light and no ceiling alone decide, as before 0.1.115 (wind blew",
+                        "through Limbo). alsoIn and neverIn below win either way; what was decided for a dimension is logged",
+                        "once, when it is first asked.")
+                .define("naturalDimensionsOnly", true);
+        WEATHER_ALSO_IN = b.comment(
+                        "Dimensions that get local weather whatever their type: ids, '*' wildcards (dimdoors:*), type:<dimension type",
+                        "id> or kind:<overworld|nether|end|other>, as Camafy's Dimensions reads them. Empty: none added.")
+                .defineListAllowEmpty("alsoIn", List.of(),
+                        o -> o instanceof String s && net.camacraft.camafy.world.Dimensions.invalidEntries(List.of(s)).isEmpty());
+        WEATHER_NEVER_IN = b.comment(
+                        "Dimensions that never get local weather, in the same grammar; wins over alsoIn. Empty: none taken away.")
+                .defineListAllowEmpty("neverIn", List.of(),
+                        o -> o instanceof String s && net.camacraft.camafy.world.Dimensions.invalidEntries(List.of(s)).isEmpty());
         b.pop();
         b.comment("C2ME (Concurrent Chunk Management Engine)").push("c2me");
         C2ME_STORAGE_THREADS_ALWAYS_WAKE = b.comment(
@@ -988,6 +1007,21 @@ public final class CamafyConfig {
     /** {@code weather.forcedPrecipitationFollowsTheSnowLine} (default true). @since 0.1.64 */
     public static boolean weatherSnowLines() {
         return ConfigUtil.getOr(WEATHER_SNOW_LINES, true);
+    }
+
+    /** {@code weather.naturalDimensionsOnly} (default true). @since 0.1.115 */
+    public static boolean weatherNaturalDimensionsOnly() {
+        return ConfigUtil.getOr(WEATHER_NATURAL_DIMENSIONS_ONLY, true);
+    }
+
+    /** {@code weather.alsoIn} (default empty). @since 0.1.115 */
+    public static List<? extends String> weatherAlsoIn() {
+        return ConfigUtil.getOr(WEATHER_ALSO_IN, List.of());
+    }
+
+    /** {@code weather.neverIn} (default empty). @since 0.1.115 */
+    public static List<? extends String> weatherNeverIn() {
+        return ConfigUtil.getOr(WEATHER_NEVER_IN, List.of());
     }
 
     /** {@code liquids.coatings} (default true). @since 0.1.33 */

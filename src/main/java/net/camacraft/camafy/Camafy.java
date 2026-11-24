@@ -72,6 +72,7 @@ public final class Camafy {
         net.camacraft.camafy.compat.goprone.ProneRules.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Go Prone refused by a host (0.1.95)
         net.camacraft.camafy.compat.matchswitches.MatchSwitches.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Carry On, Vein Mining, Multimine, Waystones refused by a host (0.1.95)
         net.camacraft.camafy.screen.ServerScreens.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:screen: screens the server defines and opens on clients, /screen (0.1.95)
+        net.camacraft.camafy.screen.MerchantButtons.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // buttons server mods add to the merchant screen (0.1.116; nothing until one registers)
         net.camacraft.camafy.economy.Economy.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // the economy hook, its stand-in and /camafy money (0.1.96)
         net.camacraft.camafy.economy.travel.TravelQuotes.init(); // camafy:travel: the price of each trip of an open travel menu, for its list (0.1.107)
         net.camacraft.camafy.announce.Announcements.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // server announcements, /announce, camafy-announcements.json (0.1.108)

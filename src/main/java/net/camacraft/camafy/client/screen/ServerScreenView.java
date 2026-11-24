@@ -564,6 +564,10 @@ public final class ServerScreenView extends Screen {
                             EditBox b = new EditBox(font, 0, 0, boxWidth, 12, text(o, "label"));
                             b.setBordered(false);
                             b.setMaxLength(max);
+                            // a numeric input (0.1.117) takes digits and nothing else: a letter, a sign or a point is refused as typed
+                            if (o.has("numeric") && o.get("numeric").isJsonPrimitive() && o.get("numeric").getAsBoolean()) {
+                                b.setFilter(t -> t.chars().allMatch(ch -> ch >= '0' && ch <= '9'));
+                            }
                             b.setValue(value);
                             b.setHint(hint.copy().withStyle(ChatFormatting.DARK_GRAY));
                             b.setResponder(t -> typed(e, t));
@@ -1261,6 +1265,14 @@ public final class ServerScreenView extends Screen {
             out.put(k, e.type);
             JsonObject o = e.json();
             for (String f : new String[] {"text", "label", "tooltip"}) if (o.has(f)) out.put(k + "." + f, text(o, f).getString());
+            if (o.has("lines") && o.get("lines").isJsonArray()) {
+                StringBuilder lines = new StringBuilder();
+                for (JsonElement l : o.getAsJsonArray("lines")) {
+                    if (lines.length() > 0) lines.append(" | ");
+                    lines.append(Component.Serializer.fromJson(l) == null ? l.toString() : Component.Serializer.fromJson(l).getString());
+                }
+                out.put(k + ".lines", lines.toString());
+            }
             if (o.has("value") && !e.isInput()) out.put(k + ".value", str(o, "value", ""));
             if (o.has("max")) out.put(k + ".max", str(o, "max", ""));
             ItemStack item = o.has("item") ? stack(o.get("item")) : null;

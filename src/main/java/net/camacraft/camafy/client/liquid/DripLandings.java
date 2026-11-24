@@ -2,7 +2,10 @@ package net.camacraft.camafy.client.liquid;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.Particle;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.material.FluidState;
 
 import java.util.Collections;
 import java.util.Map;
@@ -15,6 +18,10 @@ import java.util.WeakHashMap;
  * honey/lava landing particle, whose texture is white) in the falling drip's colour, short-lived like a splash for a
  * thin liquid and lingering like honey's for a thick one ({@code mixin.client.DripLandColourMixin}).
  *
+ * <p>Since 0.1.119 a marked drip that falls into a liquid ends at its surface, without a landing, as vanilla's water
+ * drip does in still water (vanilla ends a drip only in its own liquid's source: a coat's drip fell through flowing
+ * water, lava or a modded liquid and landed on the bottom).
+ *
  * <p>Particles may tick off the render thread (AsyncParticles), so the marks are a synchronised weak map.
  */
 public final class DripLandings {
@@ -25,6 +32,27 @@ public final class DripLandings {
     /** This drip lands in its own colour; {@code thick}: a thick liquid's landing lingers (honey's), a thin one's is a splash's moment. */
     public static void mark(Particle drip, boolean thick) {
         MARKED.put(drip, thick);
+    }
+
+    /**
+     * Whether the drip is one of ours (marked, not yet landed).
+     *
+     * @since 0.1.119
+     */
+    public static boolean isMarked(Particle drip) {
+        return MARKED.containsKey(drip);
+    }
+
+    /**
+     * Whether the point is under the surface of a liquid (any liquid the level holds there, a fluid-logged block's
+     * too). Reads one cell; on a client a chunk that isn't loaded holds no liquid.
+     *
+     * @since 0.1.119
+     */
+    public static boolean underLiquid(BlockGetter level, double x, double y, double z) {
+        BlockPos cell = BlockPos.containing(x, y, z);
+        FluidState fluid = level.getFluidState(cell);
+        return !fluid.isEmpty() && y < cell.getY() + fluid.getHeight(level, cell);
     }
 
     /** Whether the drip was marked, and forgets it. Null: not one of ours. */

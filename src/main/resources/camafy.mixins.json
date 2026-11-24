@@ -7,6 +7,8 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "BiomeTemperatureAccessor",
+    "dimdoors.ServerPacketHandlerClientboundMixin",
+    "cataclysm.SandstonePoisonDartTrapMixin",
     "sereneseasons.SeasonHandlerClockMixin",
     "sereneseasons.WeatherFrequencyMixin",
     "weather.LevelWeatherMixin",
@@ -18,6 +20,7 @@
     "vs.HangingEntityShipyardMixin",
     "vs.ItemFrameShipyardMixin",
     "vs.ShipTerrainMoveSavedMixin",
+    "vs.ClearedChunkAntiXrayMixin",
     "vs.PhysShipForceLedgerMixin",
     "vs.BlockStateInfoWeightlessMixin",
     "vs.VsShipCheckCallbackMixin",

@@ -65,6 +65,16 @@ public final class Screens {
         return new El("input", id).set("max_length", maxLength);
     }
 
+    /**
+     * An input that takes a whole number only (0.1.117): the client's box refuses anything but digits, and the server
+     * reads what a client sends as the digits in it, held to {@code min} and {@code max}. Its value is {@code value}.
+     */
+    public static El number(String id, long min, long max, long value) {
+        int digits = Long.toString(Math.max(Math.abs(min), Math.abs(max))).length();
+        return new El("input", id).set("numeric", true).set("min", min).set("max", max).set("value", Long.toString(value))
+                .set("max_length", Math.max(1, Math.min(18, digits)));
+    }
+
     public static El toggle(String id, Component label, boolean value) {
         return new El("toggle", id).set("label", label).set("value", value);
     }

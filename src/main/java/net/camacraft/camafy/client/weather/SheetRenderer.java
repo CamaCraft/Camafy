@@ -23,6 +23,8 @@ import net.minecraft.world.level.levelgen.Heightmap;
  */
 final class SheetRenderer {
     static final int NONE = 0, RAIN = 1, SNOW = 2;
+    /** The bits of a light packed by the game ({@code LightTexture.pack}: block light in 4-7, sky light in 20-23). */
+    private static final int VANILLA_LIGHT_BITS = 0x00F000F0;
 
     /** A column's style (written into {@code style[0]}) and level, 0 to 1. {@code at} is the column at the sheet's bottom. */
     interface Columns {
@@ -101,8 +103,18 @@ final class SheetRenderer {
                     float u = (float) (random.nextDouble() + time * 0.01 * random.nextGaussian());
                     float w = (float) (random.nextDouble() + (time * (float) random.nextGaussian()) * 0.001);
                     float a = ((1.0F - dist * dist) * 0.3F + 0.5F) * alpha;
-                    int sky = packed >> 16 & 0xFFFF, block = packed & 0xFFFF;
-                    int lv = (sky * 3 + 240) / 4, lu = (block * 3 + 240) / 4;
+                    int lu, lv;
+                    if ((packed & ~VANILLA_LIGHT_BITS) == 0) {
+                        // vanilla's snow is lit a quarter of the way up to full, sky and block alike
+                        int sky = packed >> 16 & 0xFFFF, block = packed & 0xFFFF;
+                        lv = (sky * 3 + 240) / 4;
+                        lu = (block * 3 + 240) / 4;
+                    } else {
+                        // a light packed by another mod (Colorful Lighting's coloured light, 0.1.120): that arithmetic turned
+                        // it into a lightmap coordinate off the map, and the flakes were drawn black; it is passed as it is
+                        lu = packed & 0xFFFF;
+                        lv = packed >>> 16;
+                    }
                     buffer.vertex(x0, yt, z0).uv(0.0F + u, bottom * 0.25F + v + w).color(1.0F, 1.0F, 1.0F, a).uv2(lu, lv).endVertex();
                     buffer.vertex(x1, yt, z1).uv(1.0F + u, bottom * 0.25F + v + w).color(1.0F, 1.0F, 1.0F, a).uv2(lu, lv).endVertex();
                     buffer.vertex(x1, yb, z1).uv(1.0F + u, top * 0.25F + v + w).color(1.0F, 1.0F, 1.0F, a).uv2(lu, lv).endVertex();

@@ -5,17 +5,21 @@ import net.camacraft.camafy.Camafy;
 import net.camacraft.camafy.network.CamafyChannel;
 import net.camacraft.camafy.network.Packets;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraftforge.network.NetworkEvent;
 
+import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
 /**
  * {@code camafy:screen}: screens the server defines, sent to a client that draws them, and what the client reports
  * back. Optional on both sides ({@link CamafyChannel#createOptional}): a client without it is never sent a screen
- * (the host gets the chest menu, or nothing), a client with it on a server without it never sees one. Protocol 1
- * (0.1.95).
+ * (the host gets the chest menu, or nothing), a client with it on a server without it never sees one. Protocol 2
+ * (0.1.95; 2 since 0.1.116: the merchant screen buttons).
  *
  * <p>To a client: {@link Open} (a session, its version, the definition as JSON), {@link Update} (changes to elements
  * of the open screen), {@link Close}. From a client: {@link Event} (a submit or a change: the session, the version
@@ -24,7 +28,7 @@ import java.util.function.Supplier;
  * keeps before anyone hears of it.
  */
 public final class ScreenNet {
-    public static final CamafyChannel NET = CamafyChannel.createOptional(Camafy.id("screen"), "1");
+    public static final CamafyChannel NET = CamafyChannel.createOptional(Camafy.id("screen"), "2");
     /** The most values one event may carry, and the longest text the protocol reads (an input's own limit is lower). */
     public static final int MAX_VALUES = 128;
     public static final int MAX_TEXT = 8192;
@@ -47,6 +51,8 @@ public final class ScreenNet {
         NET.serverbound(Event.class, Event::encode, Event::decode, Event::handle);
         NET.serverbound(Navigate.class, Navigate::encode, Navigate::decode, Navigate::handle);
         NET.serverbound(Closed.class, Closed::encode, Closed::decode, Closed::handle);
+        NET.clientbound(MerchantButtonList.class, MerchantButtonList::encode, MerchantButtonList::decode, MerchantButtonList::handle);
+        NET.serverbound(MerchantClick.class, MerchantClick::encode, MerchantClick::decode, MerchantClick::handle);
     }
 
     // ------------------------------------------------------------- to a client
@@ -188,6 +194,61 @@ public final class ScreenNet {
 
         static void handle(Closed m, Supplier<NetworkEvent.Context> ctx) {
             Packets.handleServer(ctx, player -> ServerScreens.closedByClient(player, m.session));
+        }
+    }
+
+    // ------------------------------------------------- merchant screen buttons (0.1.116)
+
+    /** One button the server adds to a trade menu's screen: its id, label and tooltip. */
+    public record MerchantButton(String id, Component label, @Nullable Component tooltip) {}
+
+    /** The buttons for the trade menu {@code containerId} the client just opened (at most {@link net.camacraft.camafy.screen.MerchantButtons#MAX_BUTTONS}). */
+    public record MerchantButtonList(int containerId, List<MerchantButton> buttons) {
+        static void encode(MerchantButtonList m, FriendlyByteBuf buf) {
+            buf.writeVarInt(m.containerId);
+            int n = Math.min(net.camacraft.camafy.screen.MerchantButtons.MAX_BUTTONS, m.buttons.size());
+            buf.writeVarInt(n);
+            for (int i = 0; i < n; i++) {
+                MerchantButton b = m.buttons.get(i);
+                buf.writeUtf(b.id, net.camacraft.camafy.screen.MerchantButtons.MAX_ID);
+                buf.writeComponent(b.label);
+                buf.writeBoolean(b.tooltip != null);
+                if (b.tooltip != null) buf.writeComponent(b.tooltip);
+            }
+        }
+
+        static MerchantButtonList decode(FriendlyByteBuf buf) {
+            int containerId = buf.readVarInt();
+            int n = buf.readVarInt();
+            if (n < 0 || n > net.camacraft.camafy.screen.MerchantButtons.MAX_BUTTONS) throw new DecoderException("a merchant button list of " + n);
+            List<MerchantButton> list = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                String id = buf.readUtf(net.camacraft.camafy.screen.MerchantButtons.MAX_ID);
+                Component label = buf.readComponent();
+                Component tooltip = buf.readBoolean() ? buf.readComponent() : null;
+                list.add(new MerchantButton(id, label, tooltip));
+            }
+            return new MerchantButtonList(containerId, list);
+        }
+
+        static void handle(MerchantButtonList m, Supplier<NetworkEvent.Context> ctx) {
+            Packets.handleClient(ctx, () -> () -> net.camacraft.camafy.client.screen.MerchantButtonsClient.onButtons(m.containerId, m.buttons));
+        }
+    }
+
+    /** The client clicked a merchant screen button: the trade menu it was on and the button's id, nothing else. */
+    public record MerchantClick(int containerId, String id) {
+        static void encode(MerchantClick m, FriendlyByteBuf buf) {
+            buf.writeVarInt(m.containerId);
+            buf.writeUtf(m.id, net.camacraft.camafy.screen.MerchantButtons.MAX_ID);
+        }
+
+        static MerchantClick decode(FriendlyByteBuf buf) {
+            return new MerchantClick(buf.readVarInt(), buf.readUtf(net.camacraft.camafy.screen.MerchantButtons.MAX_ID));
+        }
+
+        static void handle(MerchantClick m, Supplier<NetworkEvent.Context> ctx) {
+            Packets.handleServer(ctx, player -> net.camacraft.camafy.screen.MerchantButtons.clicked(player, m.containerId, m.id));
         }
     }
 }

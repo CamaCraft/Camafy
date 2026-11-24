@@ -24,6 +24,7 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     private static final Set<String> VS_2_4_11_ONLY = Set.of(
             "net.camacraft.camafy.mixin.vs.ClearedChunkHeightmapsMixin",
             "net.camacraft.camafy.mixin.vs.ShipTerrainMoveSavedMixin",
+            "net.camacraft.camafy.mixin.vs.ClearedChunkAntiXrayMixin",
             "net.camacraft.camafy.mixin.vs.PhysShipForceLedgerMixin",
             "net.camacraft.camafy.mixin.vs.BlockStateInfoWeightlessMixin",
             "net.camacraft.camafy.mixin.vs.VsShipCheckCallbackMixin",
@@ -210,6 +211,20 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.equals(STREAMS_SPLASH_ENGINE_MIXIN) || mixinClassName.equals(STREAMS_SPLASH_MARK_MIXIN)) {
             // 0.1.113: Streams Reflowing 2.17's splashes found by their particle type (client.compat.streamsreflowing.StreamSplashes)
             return modVersionStartsWith("streamsreflowing", "2.17.");
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.dimdoors.")) {
+            // 0.1.115: Dimensional Doors 5.4's clientbound packets sent from a dedicated server (compat.dimdoors.DimDoorsPackets)
+            return modVersionStartsWith("dimdoors", "5.4.") && !"false".equals(System.getProperty("camafy.dimdoorsPackets"));
+        }
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.vs.ClearedChunkAntiXrayMixin")) {
+            // 0.1.118: AntiXray 1.4's section hook told which chunk VS 2.4.11 empties on a ship's dimension change (compat.antixray.AntiXrayChunkContext)
+            String vs = vsVersion();
+            return vs != null && vs.startsWith("2.4.11") && modVersionStartsWith("antixray", "1.4.")
+                    && !"false".equals(System.getProperty("camafy.antiXrayShipMoves"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.cataclysm.")) {
+            // 0.1.118: L_Ender's Cataclysm 3's dart traps hold fire where entities don't tick (compat.cataclysm.DartTraps)
+            return modVersionStartsWith("cataclysm", "3.") && !"false".equals(System.getProperty("camafy.cataclysmDartTraps"));
         }
         if (mixinClassName.startsWith(MULTIMINE_GUARD_MIXINS)) {
             return hasMod("multimine") && !"false".equals(System.getProperty("camafy.multimineGuard"));

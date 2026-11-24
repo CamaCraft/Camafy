@@ -176,6 +176,15 @@ public final class Weathers {
         return Shelter.isExposed(level, pos);
     }
 
+    /**
+     * Whether local weather happens in the level at all: a natural dimension type with sky light and no ceiling, or one
+     * the config names in ({@code weather.alsoIn}), and never one it names out ({@code weather.neverIn}). The default
+     * of every type's spawn rules, and what a weather mod's base wind and its own spawners should ask. Since 0.1.115.
+     */
+    public static boolean localWeatherAllowed(Level level) {
+        return WeatherDimensions.allowed(level);
+    }
+
     /** Every cell the level knows (the server's, or the ones a client was sent). */
     public static List<WeatherCell> cells(Level level) {
         WeatherSource src = level instanceof ServerLevel server ? LevelWeather.of(server) : WeatherHooks.source(level);

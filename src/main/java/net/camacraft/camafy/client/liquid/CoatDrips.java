@@ -44,6 +44,11 @@ import org.joml.Vector3d;
  * {@value #UNDER_TICKS} ticks), about one drip a second per such face with a full coat, at most
  * {@value #SHIP_DRIPS_PER_TICK} a tick off one ship and {@value #ALL_SHIP_DRIPS_PER_TICK} off all of them.
  *
+ * <p>Since 0.1.119 nothing drips under a liquid: a body in any liquid (the fluid heights the client works out for it
+ * each tick, the box touching a liquid's volume) drips only once it is out, a ship's drip whose start lies under a
+ * liquid's surface (the undersides of a ship afloat) is left out, and a drip that falls into a liquid ends there
+ * ({@link DripLandings#underLiquid}). The coat itself is the server's and runs as before.
+ *
  * @since 0.1.33
  */
 public final class CoatDrips {
@@ -89,6 +94,8 @@ public final class CoatDrips {
     private static final Long2LongOpenHashMap SHIP_DRIPS = new Long2LongOpenHashMap();
     private static long clock;
     private static long drips, shipDrips;
+    /** Drips left out because their body was in a liquid or their start under one (0.1.119). */
+    private static long heldInLiquid;
     @Nullable
     private static ClientLevel lastLevel;
 
@@ -155,6 +162,16 @@ public final class CoatDrips {
     /** Drips drawn off entities since the game started (for the harness). */
     public static long drips() {
         return drips;
+    }
+
+    /**
+     * Drips left out since the game started because the body was in a liquid, or a ship's drip would have started
+     * under one (for the harness).
+     *
+     * @since 0.1.119
+     */
+    public static long heldInLiquid() {
+        return heldInLiquid;
     }
 
     /**
@@ -228,6 +245,11 @@ public final class CoatDrips {
                 // fewer drips as the coat runs down: every third tick with a full coat
                 float strength = Math.min(1.0F, left / (float) Math.max(1, coat.max));
                 if (random.nextFloat() >= (0.25F + 0.75F * strength) / DRIP_EVERY) continue;
+                // in a liquid (any: water drips under water make no sense): it drips once it is out (0.1.119)
+                if (entity.isInFluidType()) {
+                    heldInLiquid++;
+                    continue;
+                }
                 AABB box = entity.getBoundingBox();
                 double x = box.minX + random.nextDouble() * box.getXsize();
                 double z = box.minZ + random.nextDouble() * box.getZsize();
@@ -300,6 +322,11 @@ public final class CoatDrips {
                         default -> p.set(ax + u, ay + v, az);
                     }
                     toWorld.transformPosition(p);
+                    // the underside of a ship afloat is in the water: no drip starts under a liquid (0.1.119)
+                    if (DripLandings.underLiquid(level, p.x, p.y, p.z)) {
+                        heldInLiquid++;
+                        continue;
+                    }
                     Particle drip = mc.particleEngine.createParticle(ParticleTypes.FALLING_WATER, p.x, p.y, p.z, 0.0, 0.0, 0.0);
                     if (drip == null) continue;
                     budget--;

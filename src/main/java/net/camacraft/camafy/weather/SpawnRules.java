@@ -130,9 +130,13 @@ public final class SpawnRules {
         }
     }
 
-    /** Dimensions where vanilla weather happens: sky light and no ceiling (the overworld and its kind). */
+    /**
+     * Dimensions where local weather happens: sky light, no ceiling and (by default) a natural dimension type, the
+     * overworld and its kind; see {@link WeatherDimensions#allowed}. Since 0.1.115 a pocket world such as DimDoors'
+     * Limbo, which has a sky but is not natural, gets none.
+     */
     public static boolean weatherDimension(Level level) {
-        return level.dimensionType().hasSkyLight() && !level.dimensionType().hasCeiling();
+        return WeatherDimensions.allowed(level);
     }
 
     public static final class Builder {
@@ -155,7 +159,7 @@ public final class SpawnRules {
             return this;
         }
 
-        /** Only in these dimensions (default: every dimension with sky light and no ceiling). */
+        /** Only in these dimensions (default: {@link SpawnRules#weatherDimension}: a natural sky, no ceiling). */
         @SafeVarargs
         public final Builder dimensions(ResourceKey<Level>... keys) {
             Set<ResourceKey<Level>> set = Set.of(keys);

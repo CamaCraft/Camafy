@@ -325,6 +325,11 @@ public final class ScreenDef {
             return (int) clamp(num(json, "lines", 1), 1, 12);
         }
 
+        /** An input that takes a whole number only (0.1.117): digits, held to its {@code min} and {@code max} where given. */
+        public boolean numeric() {
+            return type.equals("input") && bool(json, "numeric", false);
+        }
+
         public double min() {
             return num(json, "min", 0);
         }
@@ -489,7 +494,21 @@ public final class ScreenDef {
                 case "input" -> {
                     clampInt(o, "max_length", 1, MAX_INPUT_LENGTH);
                     clampInt(o, "lines", 1, 12);
+                    boolean numeric = bool(o, "numeric", false);
+                    o.addProperty("numeric", numeric);
                     String value = str(o, "value", "");
+                    if (numeric) {
+                        // a whole number (0.1.117): digits only, one line, held to min and max where they are given
+                        o.addProperty("lines", 1);
+                        value = value.replaceAll("[^0-9]", "");
+                        if (!value.isEmpty() && (o.has("min") || o.has("max"))) {
+                            long v = value.isEmpty() ? 0 : Long.parseLong(value.length() > 18 ? value.substring(0, 18) : value);
+                            if (o.has("min")) v = Math.max(v, (long) num(o, "min", 0));
+                            if (o.has("max")) v = Math.min(v, (long) num(o, "max", Long.MAX_VALUE));
+                            value = Long.toString(v);
+                        }
+                        o.addProperty("value", value);
+                    }
                     if (value.length() > el.maxLength()) o.addProperty("value", value.substring(0, el.maxLength()));
                     component(o, "hint", where, false);
                     component(o, "label", where, false);
