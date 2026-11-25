@@ -31,7 +31,9 @@ import org.slf4j.LoggerFactory;
 public final class DartTraps {
     private static final Logger LOGGER = LoggerFactory.getLogger("Camafy");
     private static final int CYCLE_TICKS = 20;
-    private static final long LOG_EVERY_NANOS = 60_000_000_000L;
+    /** After the first hold's line (INFO, once per run) a summary goes to the debug log at most this often (0.1.122: the
+     *  owner's server wrote a line a minute for traps in its spawn chunks' outer ring). */
+    private static final long LOG_EVERY_NANOS = 3_600_000_000_000L;
 
     private static int held;
     private static boolean logged;
@@ -50,12 +52,16 @@ public final class DartTraps {
         server.scheduleTick(pos, state.getBlock(), CYCLE_TICKS);
         held++;
         long now = System.nanoTime();
-        if (!logged || now - lastLogNanos >= LOG_EVERY_NANOS) {
+        if (!logged) {
             logged = true;
             lastLogNanos = now;
             LOGGER.info("[Camafy] a Cataclysm dart trap at {} in {} holds fire: its chunk's blocks tick but its entities don't, so a "
-                    + "dart shot there would never fly or land ({} held this run; patch cataclysm_dart_traps)",
-                    pos.toShortString(), server.dimension().location(), held);
+                    + "dart shot there would never fly or land. Further holds are counted and summarised in the debug log once an hour "
+                    + "(patch cataclysm_dart_traps)", pos.toShortString(), server.dimension().location());
+        } else if (now - lastLogNanos >= LOG_EVERY_NANOS) {
+            lastLogNanos = now;
+            LOGGER.debug("[Camafy] Cataclysm dart traps held fire {} times this run (last at {} in {}; patch cataclysm_dart_traps)",
+                    held, pos.toShortString(), server.dimension().location());
         }
         return true;
     }

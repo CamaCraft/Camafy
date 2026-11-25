@@ -233,8 +233,8 @@ public final class SeasonColorCache {
 
     /** One thread's cache: the two biome maps, and the level, counter and season they are good for. */
     private static final class Local {
-        @Nullable
-        ClientLevel level;
+        /** Weakly: a thread that stops colouring (a chunk builder's worker) kept the world it last coloured, left or not (0.1.121). */
+        java.lang.ref.WeakReference<ClientLevel> level = new java.lang.ref.WeakReference<>(null);
         int counter = Integer.MIN_VALUE;
         long seasonKey = NO_SEASON;
         long validatedAt;
@@ -253,15 +253,15 @@ public final class SeasonColorCache {
             ClientLevel now = Minecraft.getInstance().level;
             if (now == null) return false;
             int c = clientCounter(now);
-            if (now == level && c == counter) return seasonKey != NO_SEASON;
+            if (now == level.get() && c == counter) return seasonKey != NO_SEASON;
             long key = c == Integer.MIN_VALUE ? NO_SEASON : clientSeasonKey(now);
             long t = System.currentTimeMillis();
-            if (now != level || key != seasonKey || t - validatedAt > REVALIDATE_MS) {
+            if (now != level.get() || key != seasonKey || t - validatedAt > REVALIDATE_MS) {
                 grass.clear();
                 foliage.clear();
                 validatedAt = t;
             }
-            level = now;
+            if (now != level.get()) level = new java.lang.ref.WeakReference<>(now);
             counter = c;
             seasonKey = key;
             return key != NO_SEASON;

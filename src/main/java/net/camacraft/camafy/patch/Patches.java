@@ -238,7 +238,9 @@ public final class Patches {
             p("join_timeout_grace", "A client that has just joined and is busy loading is not timed out by the keep-alive.",
                     "minecraft", "network.ServerJoinTimeoutGraceMixin", "", ""),
             p("serverbound_limits", "What a client may send a server is held to the game's own packet sizes and a byte rate.",
-                    "minecraft", "network.ServerConnectionListenerLimitsMixin", "", ""));
+                    "minecraft", "network.ServerConnectionListenerLimitsMixin", "", ""),
+            p("client_worlds_released", "A world the client leaves is let go: Valkyrien Skies' client listeners, Point Blank's recipe memos and Sound Physics Perfected's sound maps kept every world left reachable.",
+                    "valkyrienskies pointblank sound_physics_perfected", "vs.EntitySectionStorageShipLoadMixin vs.SeamlessChunksManagerListenersMixin", "camafy.clientWorldsReleased", ""));
 
     private static final Map<String, Patch> BY_ID = new LinkedHashMap<>();
 

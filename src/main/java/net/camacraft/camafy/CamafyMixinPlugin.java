@@ -23,6 +23,8 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     /** Mixins that fix Valkyrien Skies 2.4.11 and must not apply to anything else. */
     private static final Set<String> VS_2_4_11_ONLY = Set.of(
             "net.camacraft.camafy.mixin.vs.ClearedChunkHeightmapsMixin",
+            "net.camacraft.camafy.mixin.vs.EntitySectionStorageShipLoadMixin",
+            "net.camacraft.camafy.mixin.vs.SeamlessChunksManagerListenersMixin",
             "net.camacraft.camafy.mixin.vs.ShipTerrainMoveSavedMixin",
             "net.camacraft.camafy.mixin.vs.ClearedChunkAntiXrayMixin",
             "net.camacraft.camafy.mixin.vs.PhysShipForceLedgerMixin",
