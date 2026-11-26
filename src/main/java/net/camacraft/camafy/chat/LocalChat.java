@@ -94,6 +94,7 @@ public final class LocalChat {
         forge.addListener((RegisterCommandsEvent e) -> ChatCommand.register(e.getDispatcher()));
         forge.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> SHOUT_READY_AT.remove(e.getEntity().getUUID()));
         Teams.listen(LocalChat::teamsChanged);
+        PrivateMessages.init(forge); // 0.1.123: /msg with room for whispers to other servers and ignore lists
     }
 
     // ---- routers ----------------------------------------------------------------------------------------------------
@@ -227,6 +228,22 @@ public final class LocalChat {
             } catch (Throwable t) {
                 LogOnce.error(Camafy.LOGGER, "camafy-chat-router-" + e.id + "-mayHear",
                         "[Camafy] chat router {} threw in mayHear; it is skipped (logged once)", e.id, t);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether every router lets {@code listener} get a line relayed from {@code sender} on another server
+     * ({@link ChatRouter#mayHearRelayed}): a network channel's line, delivered by the mod that relays it. (0.1.125)
+     */
+    public static boolean mayHearRelayed(UUID sender, String senderName, ServerPlayer listener, String channel) {
+        for (Entry e : ROUTERS) {
+            try {
+                if (!e.router.mayHearRelayed(sender, senderName, listener, channel)) return false;
+            } catch (Throwable t) {
+                LogOnce.error(Camafy.LOGGER, "camafy-chat-router-" + e.id + "-mayHearRelayed",
+                        "[Camafy] chat router {} threw in mayHearRelayed; it is skipped (logged once)", e.id, t);
             }
         }
         return true;

@@ -150,6 +150,8 @@ public final class Patches {
             // ---- other mods ----
             p("cataclysm_dart_traps", "L_Ender's Cataclysm's poison dart traps hold fire in a chunk whose blocks tick but whose entities don't (the ring beyond the simulation distance, the spawn chunks' edge): a dart shot there never flew, landed or despawned, and they piled up by the thousand.",
                     "cataclysm", "cataclysm.", "camafy.cataclysmDartTraps", ""),
+            p("aether_dead_revival", "The Aether: a dead player stays dead; the health it saved at logout is not put back on them (a player killed in their first ticks after a login, or saved dead, was brought back on a death screen whose Respawn did nothing).",
+                    "aether", "aether.", "camafy.aetherDeadStayDead", ""),
             p("stream_splashes", "Streams Reflowing's splash particles end when they fall into a solid block (no black squares in riverbeds; 2.14 by its particle class, 2.17 by its particle type).",
                     "streamsreflowing", "client.streamsreflowing.", "", ""),
             p("jei_delete_click", "JEI 15: a click with an item on the cursor deletes it in cheat mode instead of giving another.",
@@ -208,7 +210,7 @@ public final class Patches {
             p("local_chat", "Local text chat: players' chat reaches only who is near, with shout, faction and team channels (/ch) and a channel key.",
                     "minecraft", "chat.", "camafy.chatRouting camafy.localChat", ""),
             p("chat_routing", "Player chat is delivered through Camafy, so a mod's chat rules (Game Start's matches) keep vanilla's signed messages.",
-                    "minecraft", "chat.", "camafy.chatRouting", "gamestart"),
+                    "minecraft", "chat.", "camafy.chatRouting", "gamestart camasocial"),
             p("combat_logging", "Combat tags: a player who logs out in a fight leaves a body that can be killed, and some commands wait out the fight.",
                     "minecraft", "combat.ArmorStandCombatBodyMixin combat.LivingEntityStayDeadMixin", "", ""),
             p("kill_credit", "A kill by a hazard a player made (lava, fire, falling blocks, TNT, traps, the ground broken under someone) counts as that player's, with its own death message (config/camafy-killcredit.json).",

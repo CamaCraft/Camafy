@@ -21,4 +21,14 @@ public interface ChatRouter {
     default boolean mayHear(ServerPlayer sender, ServerPlayer listener) {
         return true;
     }
+
+    /**
+     * Whether {@code listener} may get a line another server relayed from the player {@code sender} (who is not on this
+     * server, so there is no {@link ServerPlayer} for them): a network channel's line ({@code channel}: CamaCraft
+     * Social's {@code global}). Game Start keeps it from players in an isolated match, as it keeps outsiders' chat;
+     * an ignore list keeps it from the player who ignores the sender. Default: yes. (0.1.125)
+     */
+    default boolean mayHearRelayed(java.util.UUID sender, String senderName, ServerPlayer listener, String channel) {
+        return true;
+    }
 }

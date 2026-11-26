@@ -9,6 +9,7 @@
     "BiomeTemperatureAccessor",
     "dimdoors.ServerPacketHandlerClientboundMixin",
     "cataclysm.SandstonePoisonDartTrapMixin",
+    "aether.AetherPlayerCapabilitySavedHealthMixin",
     "sereneseasons.SeasonHandlerClockMixin",
     "sereneseasons.WeatherFrequencyMixin",
     "weather.LevelWeatherMixin",

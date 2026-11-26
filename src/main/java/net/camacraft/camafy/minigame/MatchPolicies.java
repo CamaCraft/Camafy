@@ -130,6 +130,41 @@ public final class MatchPolicies {
     }
 
     /**
+     * The name of the game or match {@code player} is in ({@link MatchPolicy#matchName}): the first host that names one,
+     * or null when none does (a host may still say {@link #inMatch}). For people: a friends list, a status line.
+     * @since 0.1.123
+     */
+    @Nullable
+    public static String matchName(ServerPlayer player) {
+        if (player == null || POLICIES.isEmpty()) return null;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                String name = e.getValue().matchName(player);
+                if (name != null && !name.isBlank()) return name;
+            } catch (Throwable t) {
+                fail(e.getKey(), "matchName", t);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether a host holds {@code player} in a queue or a lobby, waiting for a game ({@link MatchPolicy#inQueue}).
+     * @since 0.1.125
+     */
+    public static boolean inQueue(ServerPlayer player) {
+        if (player == null || POLICIES.isEmpty()) return false;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                if (e.getValue().inQueue(player)) return true;
+            } catch (Throwable t) {
+                fail(e.getKey(), "inQueue", t);
+            }
+        }
+        return false;
+    }
+
+    /**
      * Whether every host lets {@code player} use {@code mechanic} right now ({@link MatchPolicy#mayUse}): asked by the
      * mod that owns the mechanic, on the server, before it lets the player act. A loop over the hosts with one cheap
      * question each; a caller in a tick loop may still keep the answer for a few ticks.

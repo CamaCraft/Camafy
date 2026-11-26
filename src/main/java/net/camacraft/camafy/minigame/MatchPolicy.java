@@ -132,4 +132,22 @@ public interface MatchPolicy {
     default java.util.Collection<ServerPlayer> markAudience(ServerPlayer player) {
         return null;
     }
+
+    /**
+     * The name of the game or match {@code player} is in right now, for people (a friends list saying where a friend
+     * is), or null when this host holds them in none. Default: none. (0.1.123)
+     */
+    @Nullable
+    default String matchName(ServerPlayer player) {
+        return null;
+    }
+
+    /**
+     * Whether {@code player} waits in a queue or a lobby of this host for a game to start (Game Start: a game's lobby
+     * and countdown), as opposed to playing one. {@link #matchName} names the game either way. A friends list says
+     * "waiting for Bed Wars"; joining a friend there is refused as in a match. Default: no. (0.1.125)
+     */
+    default boolean inQueue(ServerPlayer player) {
+        return false;
+    }
 }

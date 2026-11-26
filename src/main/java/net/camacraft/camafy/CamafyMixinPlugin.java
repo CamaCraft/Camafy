@@ -228,6 +228,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             // 0.1.118: L_Ender's Cataclysm 3's dart traps hold fire where entities don't tick (compat.cataclysm.DartTraps)
             return modVersionStartsWith("cataclysm", "3.") && !"false".equals(System.getProperty("camafy.cataclysmDartTraps"));
         }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.aether.")) {
+            // 0.1.124: the Aether 1.20.1-1.5.2 and later puts its saved health back on a living player only (compat.aether.AetherSavedHealth)
+            return isAetherFrom152() && !"false".equals(System.getProperty("camafy.aetherDeadStayDead"));
+        }
         if (mixinClassName.startsWith(MULTIMINE_GUARD_MIXINS)) {
             return hasMod("multimine") && !"false".equals(System.getProperty("camafy.multimineGuard"));
         }
@@ -372,6 +376,30 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mods == null) return false;
         ModFileInfo file = mods.getModFileById(modId);
         return file != null && !file.getMods().isEmpty() && file.getMods().get(0).getVersion().toString().startsWith(prefix);
+    }
+
+    /**
+     * Whether the Aether 1.20.1-1.5.2 or a later build is loading (its versions read "1.20.1-1.5.2-neoforge"): the build
+     * its saved-health repair was written against and those after it, until one that checks for death is known.
+     */
+    private static boolean isAetherFrom152() {
+        LoadingModList mods = LoadingModList.get();
+        if (mods == null) return false;
+        ModFileInfo file = mods.getModFileById("aether");
+        if (file == null || file.getMods().isEmpty()) return false;
+        String version = file.getMods().get(0).getVersion().toString();
+        if (!version.startsWith("1.20.1-")) return false;
+        String[] parts = version.substring("1.20.1-".length()).split("[^0-9]+");
+        if (parts.length < 3) return false;
+        int major, minor, patch;
+        try {
+            major = Integer.parseInt(parts[0]);
+            minor = Integer.parseInt(parts[1]);
+            patch = Integer.parseInt(parts[2]);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        return major > 1 || (major == 1 && (minor > 5 || (minor == 5 && patch >= 2)));
     }
 
     /** Whether Clockwork 0.5.x is loading (its versions read "0.5.6" or "1.20.1-0.5.8-forge-..."). */
