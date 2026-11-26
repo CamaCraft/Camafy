@@ -713,6 +713,7 @@ public final class CamafyConfig {
         net.camacraft.camafy.schedule.ScheduleConfig.define(b); // [schedules] the time zone of every schedule (0.1.108)
         net.camacraft.camafy.announce.AnnounceConfig.define(b); // [announce] server announcements (0.1.108)
         net.camacraft.camafy.compat.champions.ChampionStagesConfig.define(b); // [champions] Champions by Majrusz's difficulty stage (0.1.109)
+        net.camacraft.camafy.protection.LoginProtectionConfig.define(b); // [loginProtection] protected until in control after a login or a hop (0.1.129)
         SPEC = b.build();
     }
 

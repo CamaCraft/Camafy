@@ -127,7 +127,7 @@
   "client": [
     "client.PlayerModelPronePoseMixin",
     "client.ClientLevelGoodbyeMixin", "client.heracles.HeraclesTutorialDefaultMixin", "client.waystones.WaystoneButtonPriceMixin",
-    "client.twilightforest.TwilightIndicatorBlendMixin", "client.spiffyxgnetum.SpiffyXGnetumOrderMixin", "client.vanillabackport.DryFoliageTintMixin",
+    "client.twilightforest.TwilightIndicatorBlendMixin", "client.spiffyxgnetum.SpiffyXGnetumOrderMixin", "client.panoramascreens.PanoramaScreensRealTimeMixin", "client.CubeMapWideFovMixin", "client.fancymenu.FancyMenuPanoramaWideFovMixin", "client.vanillabackport.DryFoliageTintMixin",
     "client.genesis.PlanetTextureFallbackMixin",
     "client.genesis.PlanetBelowFaceMixin",
     "client.stellarview.ViewCentersByKindMixin",
@@ -155,6 +155,7 @@
     "client.LevelRendererRecordsAccessor",
     "client.SoundEngineTickMixin",
     "client.DripLandColourMixin",
+    "client.PortalParticleDyeMixin",
     "client.StormCloudsLevelRendererMixin",
     "client.StormCloudsShaderMixin",
     "client.LightningBoltColourMixin",

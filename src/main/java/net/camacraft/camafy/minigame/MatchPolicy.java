@@ -90,6 +90,8 @@ public interface MatchPolicy {
      * ({@code combatroll:roll}), Go Prone ({@code goprone:prone}), Carry On ({@code carryon:pickup}), Vein Mining
      * ({@code veinmining:vein_mine}), Multimine ({@code multimine:mine}), Waystones ({@code waystones:teleport}) and
      * Ping Wheel ({@code pingwheel:ping}); WallJump Unbound 1.1.2 asks {@code walljumpunbound:double_jump} besides.
+     * Since 0.1.126 Camafy asks it for Xaero's Minimap ({@code xaerominimap:minimap}) and World Map
+     * ({@code xaeroworldmap:world_map}): a refused player sees no minimap and can't open the world map.
      * @since 0.1.92
      */
     default boolean mayUse(ServerPlayer player, net.minecraft.resources.ResourceLocation mechanic) {
@@ -149,5 +151,18 @@ public interface MatchPolicy {
      */
     default boolean inQueue(ServerPlayer player) {
         return false;
+    }
+
+    /**
+     * Whether Camafy's login protection ({@code protection.LoginProtection}) should hold for {@code player}, who has
+     * just logged in, arrived from another server of a network or changed dimension: {@code FALSE} when this host's own
+     * rules decide instead (its spawn protection, a game that puts players into play at once), {@code TRUE} to have it
+     * hold, null to leave it to Camafy (the default: protected until in control). Asked once per arrival, on the
+     * server thread; a host can still end a protection at any time with {@code LoginProtection.end}.
+     * @since 0.1.129
+     */
+    @Nullable
+    default Boolean loginProtection(ServerPlayer player) {
+        return null;
     }
 }

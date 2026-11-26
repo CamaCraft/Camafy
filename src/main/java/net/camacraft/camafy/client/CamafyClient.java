@@ -78,6 +78,8 @@ public final class CamafyClient {
         net.camacraft.camafy.client.screen.ServerScreenClient.init(forgeBus); // screens the server sends (0.1.95; nothing until a server opens one)
         net.camacraft.camafy.client.screen.MerchantButtonsClient.init(forgeBus); // buttons a server adds to the merchant screen (0.1.116; nothing until a server sends them)
         net.camacraft.camafy.client.field.FieldsClient.init(forgeBus, modBus); // fields the server shows: the energy wall and the screen tint (0.1.100; nothing until a server sends one)
+        net.camacraft.camafy.client.portal.DyedPortalsClient.init(forgeBus, modBus); // dyed nether portals: the dyes the server sends, the portal's model and textures (0.1.128, patch dyed_portals)
+        net.camacraft.camafy.client.protection.LoginProtectionClient.init(forgeBus); // login protection: tells a server running it when the world is drawn and the first key (0.1.129; nothing until a server asks)
         net.camacraft.camafy.client.minigame.MatchUiClient.init(forgeBus, modBus); // a match's ability keys, HUD widgets and waypoints (0.1.94; nothing until a server sends them)
         forgeBus.addListener((TickEvent.RenderTickEvent event) -> {
             if (event.phase == TickEvent.Phase.START) GuiEntityRender.resetFrame();

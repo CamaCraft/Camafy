@@ -71,6 +71,7 @@ public final class Camafy {
         net.camacraft.camafy.compat.combatroll.CombatRolls.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Combat Roll refused and tuned by a host (0.1.95)
         net.camacraft.camafy.compat.goprone.ProneRules.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Go Prone refused by a host (0.1.95)
         net.camacraft.camafy.compat.matchswitches.MatchSwitches.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Carry On, Vein Mining, Multimine, Waystones refused by a host (0.1.95)
+        net.camacraft.camafy.compat.xaero.XaeroMapRules.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Xaero's minimap and world map refused by a host (0.1.126)
         net.camacraft.camafy.screen.ServerScreens.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:screen: screens the server defines and opens on clients, /screen (0.1.95)
         net.camacraft.camafy.screen.MerchantButtons.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // buttons server mods add to the merchant screen (0.1.116; nothing until one registers)
         net.camacraft.camafy.economy.Economy.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // the economy hook, its stand-in and /camafy money (0.1.96)
@@ -83,6 +84,8 @@ public final class Camafy {
         net.camacraft.camafy.compat.champions.ChampionStages.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Champions follows Majrusz's per-player difficulty stages (0.1.109)
         net.camacraft.camafy.mob.herd.Herds.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // herds panic together and sometimes fight back, camafy-herds.json, /herds (0.1.112)
         net.camacraft.camafy.combat.blame.KillCredit.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // kills by hazards players made credited to them, camafy-killcredit.json, /killcredit (0.1.112)
+        net.camacraft.camafy.portal.DyedPortals.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch dyed_portals: nether portals dyed by creative players and staff, camafy:portals (0.1.128)
+        net.camacraft.camafy.protection.LoginProtection.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch login_protection: protected until in control after a login, a hop or a dimension change, camafy:protection (0.1.129)
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();
     }

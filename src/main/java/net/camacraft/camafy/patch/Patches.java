@@ -206,6 +206,10 @@ public final class Patches {
                     "vanillabackport", "client.vanillabackport.", "", ""),
             p("dimdoors_packet_direction", "Dimensional Doors' clientbound packets (the Monoliths' particles, pocket syncs, Limbo's decay cracks, item slot updates) are sent from a dedicated server instead of failing with an error line each.",
                     "dimdoors", "dimdoors.", "camafy.dimdoorsPackets", ""),
+            p("panorama_screens_spin", "Panorama Screens' panorama turns by the real time between frames: no fast spin on a loading screen after a stall (it added the last full frame's timer delta again on every loading frame).",
+                    "panorama_screens", "client.panoramascreens.PanoramaScreensRealTimeMixin", "", ""),
+            p("panorama_wide_fov", "Panoramas (the game's, Panorama Screens' and FancyMenu's) keep their 16:9 width on a wider screen: an ultrawide monitor sees the 16:9 view with its top and bottom cut off, not corners stretched into streaks with the cube's seams showing.",
+                    "minecraft fancymenu", "client.CubeMapWideFovMixin client.fancymenu.FancyMenuPanoramaWideFovMixin", "", ""),
             // ---- the game itself ----
             p("local_chat", "Local text chat: players' chat reaches only who is near, with shout, faction and team channels (/ch) and a channel key.",
                     "minecraft", "chat.", "camafy.chatRouting camafy.localChat", ""),
@@ -242,7 +246,11 @@ public final class Patches {
             p("serverbound_limits", "What a client may send a server is held to the game's own packet sizes and a byte rate.",
                     "minecraft", "network.ServerConnectionListenerLimitsMixin", "", ""),
             p("client_worlds_released", "A world the client leaves is let go: Valkyrien Skies' client listeners, Point Blank's recipe memos and Sound Physics Perfected's sound maps kept every world left reachable.",
-                    "valkyrienskies pointblank sound_physics_perfected", "vs.EntitySectionStorageShipLoadMixin vs.SeamlessChunksManagerListenersMixin", "camafy.clientWorldsReleased", ""));
+                    "valkyrienskies pointblank sound_physics_perfected", "vs.EntitySectionStorageShipLoadMixin vs.SeamlessChunksManagerListenersMixin", "camafy.clientWorldsReleased", ""),
+            p("dyed_portals", "Nether portals can be dyed: a creative player, or staff with camafy.portal.dye, right-clicks one with a dye and the whole portal takes its colour (sneaking clears it); every client with Camafy sees it, particles too, and with Colorful Lighting 2.14.4 or newer its light.",
+                    "minecraft colorful_lighting", "client.PortalParticleDyeMixin", "", ""),
+            p("login_protection", "A player who logs in (a network's server hop too) or changes dimension can't be hurt, targeted by mobs or knocked back until they are in control: until they act, press a movement key, walk off or stand idle with the world drawn, at most maxSeconds ([loginProtection]).",
+                    "minecraft", "", "", ""));
 
     private static final Map<String, Patch> BY_ID = new LinkedHashMap<>();
 

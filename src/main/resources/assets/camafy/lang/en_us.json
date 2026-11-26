@@ -28,6 +28,7 @@
   "death.attack.camafy.combatLogout.player": "%1$s was killed by %2$s while logged out",
   "camafy.combat.tagged": "In combat: %s s",
   "camafy.combat.ended": "You are no longer in combat",
+  "camafy.protection.bar": "Protected until you move",
   "camafy.combat.refused": "You can't do that while in combat (%s s left)",
   "camafy.combat.bodyName": "%s (logged out)",
   "camafy.combat.bodyKilled": "Your body was killed while you were away",
@@ -120,6 +121,7 @@
   "camafy.itemban.bypass.off": "Item bans apply to you again",
   "camafy.itemban.bypass.still": "Item bans are still bypassed for you (/itemban bypass off ends it)",
   "camafy.itemban.bypass.suffix": "; the bans are bypassed for you until /itemban bypass off",
+  "camafy.match.world_map_off": "The world map is off in this game",
   "planet.genesis.moon": "Moon",
   "planet.genesis.malachite": "Malachite"
 }

@@ -238,6 +238,25 @@ public final class MatchPolicies {
         return null;
     }
 
+    /**
+     * Whether a host wants Camafy's login protection for {@code player} ({@link MatchPolicy#loginProtection}): the first
+     * host that has a say answers; null when none has (Camafy protects them then).
+     * @since 0.1.129
+     */
+    @Nullable
+    public static Boolean loginProtection(ServerPlayer player) {
+        if (player == null || POLICIES.isEmpty()) return null;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                Boolean answer = e.getValue().loginProtection(player);
+                if (answer != null) return answer;
+            } catch (Throwable t) {
+                fail(e.getKey(), "loginProtection", t);
+            }
+        }
+        return null;
+    }
+
     private static void fail(ResourceLocation id, String what, Throwable t) {
         LogOnce.error(Camafy.LOGGER, "camafy-match-policy-" + id + "-" + what,
                 "Match policy '{}' threw in {}; treating it as permissive", id, what, t);

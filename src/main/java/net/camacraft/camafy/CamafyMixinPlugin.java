@@ -283,6 +283,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith(SPIFFYXGNETUM_CLIENT_MIXINS)) {
             return modVersionStartsWith("spiffyxgnetum", "1.") && !"false".equals(System.getProperty("camafy.spiffyHudOrder"));
         }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.panoramascreens.")) {
+            // 0.1.130: Panorama Screens 1.0's panorama turned by the real time between frames (patch panorama_screens_spin)
+            return modVersionInLine("panorama_screens", "1.0");
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.fancymenu.")) {
+            // 0.1.130: FancyMenu 3.9's panorama keeps its 16:9 width on a wider screen (patch panorama_wide_fov)
+            return modVersionInLine("fancymenu", "3.9");
+        }
         if (mixinClassName.startsWith(JEI_CLIENT_MIXINS)) {
             return modVersionStartsWith("jei", "15.") && hasClassFile("mezz/jei/gui/input/handlers/CheatInputHandler.class")
                     && !hasClassFile("mezz/jei/common/input/IInputTarget.class") && !"false".equals(System.getProperty("camafy.jeiDeleteClick"));
@@ -376,6 +384,19 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mods == null) return false;
         ModFileInfo file = mods.getModFileById(modId);
         return file != null && !file.getMods().isEmpty() && file.getMods().get(0).getVersion().toString().startsWith(prefix);
+    }
+
+    /**
+     * Whether a mod is loading in the line {@code line}: its version is {@code line} itself or {@code line} followed by
+     * anything but a digit ({@code "1.0"} takes 1.0, 1.0.3 and Panorama Screens' "1.0+forge+mc1.20", not 1.01 or 1.1).
+     */
+    private static boolean modVersionInLine(String modId, String line) {
+        LoadingModList mods = LoadingModList.get();
+        if (mods == null) return false;
+        ModFileInfo file = mods.getModFileById(modId);
+        if (file == null || file.getMods().isEmpty()) return false;
+        String version = file.getMods().get(0).getVersion().toString();
+        return version.equals(line) || (version.startsWith(line) && !Character.isDigit(version.charAt(line.length())));
     }
 
     /**
