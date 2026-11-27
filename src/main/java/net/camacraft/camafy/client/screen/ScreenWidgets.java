@@ -34,6 +34,28 @@ final class ScreenWidgets {
         if (!parts.isEmpty()) g.drawString(font, parts.get(0), x, y, colour, false);
     }
 
+    /** The label a control draws on one line, or null (an input, a text area): for the check that none is cut (0.1.132). */
+    @Nullable
+    static Component labelOf(AbstractWidget w) {
+        if (w instanceof Toggle t) return t.label;
+        if (w instanceof ItemSlot s) return s.wide() ? (s.label != null ? s.label : s.stack.getHoverName()) : null;
+        if (w instanceof Slider || w instanceof net.minecraft.client.gui.components.AbstractButton) return w.getMessage();
+        return null;
+    }
+
+    /** The width a control gives its one-line label, in GUI pixels, as its drawing does (0.1.132). */
+    static int labelRoom(AbstractWidget w) {
+        int width = w.getWidth();
+        if (w instanceof Toggle) return width - 24;
+        if (w instanceof CardButton b) {
+            if (b.icon != null && !b.icon.isEmpty()) return width - 28;
+            return b.lines.isEmpty() ? width - 8 : width - 10;
+        }
+        if (w instanceof ItemSlot s) return width - s.size - 17;
+        if (w instanceof Slider) return width - 4;
+        return width - 8;
+    }
+
     static boolean shiftDown() {
         long window = Minecraft.getInstance().getWindow().getWindow();
         return com.mojang.blaze3d.platform.InputConstants.isKeyDown(window, 340) || com.mojang.blaze3d.platform.InputConstants.isKeyDown(window, 344);

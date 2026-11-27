@@ -2,6 +2,7 @@ package net.camacraft.camafy.client.screen;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.camacraft.camafy.Camafy;
 import net.camacraft.camafy.screen.ScreenDef;
@@ -25,21 +26,29 @@ import java.util.Map;
 public final class ServerScreenClient {
     @Nullable
     static ServerScreenView view;
-    static int opened, updates, events, closes, commands;
+    static int opened, updates, events, closes, commands, backs;
 
     private ServerScreenClient() {}
 
     /** Called once from {@code CamafyClient}. */
     public static void init(IEventBus forge) {
-        forge.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> view = null);
+        forge.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
+            view = null;
+            ServerScreenView.forgetLooks();
+        });
     }
 
     public static void onOpen(int session, int version, byte[] json) {
         Minecraft mc = Minecraft.getInstance();
         ScreenDef def;
+        JsonObject back = null;
         try {
-            def = ScreenDef.parse(new String(json, StandardCharsets.UTF_8));
-        } catch (ScreenDef.Invalid e) {
+            JsonElement raw = JsonParser.parseString(new String(json, StandardCharsets.UTF_8));
+            if (raw != null && raw.isJsonObject() && raw.getAsJsonObject().get(ScreenDef.BACK_KEY) instanceof JsonObject b) {
+                back = b;   // the way back, as the server keeps it (0.1.132); a server before it sends none
+            }
+            def = raw != null && raw.isJsonObject() ? ScreenDef.parse(raw.getAsJsonObject()) : ScreenDef.parse(new String(json, StandardCharsets.UTF_8));
+        } catch (ScreenDef.Invalid | RuntimeException e) {
             LogOnce.warn(Camafy.LOGGER, "camafy:screen/client/read", "[Camafy] a screen from the server could not be read: {}", e.getMessage());
             ScreenNet.NET.toServer(new ScreenNet.Closed(session));
             return;
@@ -47,11 +56,11 @@ public final class ServerScreenClient {
         opened++;
         ServerScreenView current = view;
         if (current != null && mc.screen == current && !current.ended) {
-            current.replace(session, version, def);
+            current.replace(session, version, def, back);
             return;
         }
         if (current != null) current.quiet();
-        ServerScreenView next = new ServerScreenView(session, version, def);
+        ServerScreenView next = new ServerScreenView(session, version, def, back);
         view = next;
         mc.setScreen(next);
     }
@@ -95,6 +104,7 @@ public final class ServerScreenClient {
         out.put("events", String.valueOf(events));
         out.put("closes", String.valueOf(closes));
         out.put("commands", String.valueOf(commands));
+        out.put("backs", String.valueOf(backs));
         if (isOpen()) out.putAll(view.snapshot());
         return out;
     }

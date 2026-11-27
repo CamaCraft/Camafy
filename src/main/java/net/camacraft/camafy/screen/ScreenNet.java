@@ -53,6 +53,9 @@ public final class ScreenNet {
         NET.serverbound(Closed.class, Closed::encode, Closed::decode, Closed::handle);
         NET.clientbound(MerchantButtonList.class, MerchantButtonList::encode, MerchantButtonList::decode, MerchantButtonList::handle);
         NET.serverbound(MerchantClick.class, MerchantClick::encode, MerchantClick::decode, MerchantClick::handle);
+        // 0.1.132, last so the earlier messages keep their numbers: a client sends it only to a server whose screens
+        // say they answer it (ScreenDef.BACK_KEY), so a server before 0.1.132 never gets it and the protocol stays 2
+        NET.serverbound(Back.class, Back::encode, Back::decode, Back::handle);
     }
 
     // ------------------------------------------------------------- to a client
@@ -179,6 +182,26 @@ public final class ScreenNet {
 
         static void handle(Navigate m, Supplier<NetworkEvent.Context> ctx) {
             Packets.handleServer(ctx, player -> ServerScreens.navigated(player, m));
+        }
+    }
+
+    /**
+     * The player pressed Back on {@code screen} (0.1.132): to the carried screen before it (the client shows it at
+     * once), or, with none, to the screen this session was opened from (the server opens it again).
+     */
+    public record Back(int session, int version, String screen) {
+        static void encode(Back m, FriendlyByteBuf buf) {
+            buf.writeVarInt(m.session);
+            buf.writeVarInt(m.version);
+            buf.writeUtf(m.screen, ScreenDef.MAX_ID);
+        }
+
+        static Back decode(FriendlyByteBuf buf) {
+            return new Back(buf.readVarInt(), buf.readVarInt(), buf.readUtf(ScreenDef.MAX_ID));
+        }
+
+        static void handle(Back m, Supplier<NetworkEvent.Context> ctx) {
+            Packets.handleServer(ctx, player -> ServerScreens.back(player, m));
         }
     }
 

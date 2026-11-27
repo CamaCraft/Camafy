@@ -189,6 +189,15 @@ public final class Screens {
             return this;
         }
 
+        /**
+         * Whether the screen gets a Back button when it was opened from another screen, or reached from a carried one
+         * (default true; 0.1.132). False: no Back, and the screen it was opened from is not kept.
+         */
+        public ScreenBuilder back(boolean back) {
+            json.addProperty("back", back);
+            return this;
+        }
+
         public ScreenBuilder accent(int argb) {
             json.addProperty("accent", argb);
             return this;

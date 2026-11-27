@@ -82,7 +82,7 @@ public final class ServerScreens {
     private static final Map<UUID, Bucket> RATE = new ConcurrentHashMap<>();
     private static final AtomicInteger NEXT = new AtomicInteger();
     private static final Map<String, List<ScreenHandler>> LISTENERS = new ConcurrentHashMap<>();
-    private static final AtomicLong PASSED = new AtomicLong(), DROPPED = new AtomicLong();
+    private static final AtomicLong PASSED = new AtomicLong(), DROPPED = new AtomicLong(), BACKS = new AtomicLong();
     private static final Map<String, AtomicLong> DROPPED_BY = new ConcurrentHashMap<>();
 
     private ServerScreens() {}
@@ -138,6 +138,15 @@ public final class ServerScreens {
      * so a host can redraw a screen by opening it again. The definition is copied: changing it afterwards changes
      * nothing that is open.
      *
+     * <p><b>The way back</b> (0.1.132). A screen of another id opened while one is open on the player's client (a
+     * click on it opened the next, or the server put one over it) is opened from it: it remembers that screen as the
+     * player left it (its updates, the carried screen on display, what the player had typed and set, its handler), and
+     * the client draws a Back button that opens it again ({@link ScreenEvent.CloseReason#BACK} for the one left,
+     * {@link ScreenEvent.Kind#BACK} for the one that comes back, in a new session). A screen opened again that lies
+     * behind takes the way back it had (never a loop); a redraw (the same id) keeps the way back; at most
+     * {@link #MAX_BACK} screens are remembered. A screen whose definition says {@code "back": false} has no Back and
+     * remembers nothing. Carried screens reached by {@code open} go back the same way, on the client.
+     *
      * @param chest whether a client without the channel gets the chest menu (when the screen fits in one)
      */
     public static Shown open(ServerPlayer player, ScreenDef def, @Nullable ScreenHandler handler, boolean chest) {
@@ -147,6 +156,7 @@ public final class ServerScreens {
         ScreenDef own = def.copy();
         ScreenSession old = OPEN.get(player.getUUID());
         ScreenSession s = new ScreenSession(player.getUUID(), NEXT.incrementAndGet(), own, handler);
+        if (screen && old != null && !old.ended && !old.chest) follow(s, old);
         OPEN.put(player.getUUID(), s);
         if (old != null && !old.ended) {
             // the old one goes without a word to the client: what comes next takes its place there
@@ -158,7 +168,7 @@ public final class ServerScreens {
             finish(player, old, ScreenEvent.CloseReason.REPLACED, false);
         }
         if (screen) {
-            ScreenNet.NET.toPlayer(player, new ScreenNet.Open(s.id, s.version, own.bytes()));
+            ScreenNet.NET.toPlayer(player, new ScreenNet.Open(s.id, s.version, sent(s)));
             return Shown.SCREEN;
         }
         s.chest = true;
@@ -199,6 +209,127 @@ public final class ServerScreens {
 
     public static Shown openJson(ServerPlayer player, String json) {
         return openJson(player, json, null);
+    }
+
+    // ------------------------------------------------------------------ the way back (0.1.132)
+
+    /** Screens a Back can return through, the latest first: older ones are forgotten. */
+    public static final int MAX_BACK = 8;
+
+    /** What a new session takes from the one open before it: the way back, and on a redraw the carried screen on display. */
+    private static void follow(ScreenSession s, ScreenSession old) {
+        if (s.def.id().equals(old.def.id())) {
+            // the host draws its screen again: the way back stays, and so does the carried screen the client keeps showing
+            s.parent = old.parent;
+            if (!old.current.equals(s.def.id()) && s.def.screen(old.current) != null) {
+                s.current = old.current;
+                for (String t : old.trail) if (s.def.screen(t) != null) s.trail.addLast(t);
+            }
+            return;
+        }
+        if (!ScreenDef.backAllowed(s.def.root())) return;
+        ScreenSession.Return from = snapshot(old);
+        // a screen that lies behind, opened again: it goes back where it went before (Back never runs in a circle)
+        for (ScreenSession.Return r = from; r != null; r = r.parent) {
+            if (r.def.id().equals(s.def.id())) {
+                s.parent = r.parent;
+                return;
+            }
+        }
+        s.parent = trim(from, MAX_BACK);
+    }
+
+    @Nullable
+    private static ScreenSession.Return trim(@Nullable ScreenSession.Return r, int keep) {
+        if (r == null || keep <= 0) return null;
+        int depth = 0;
+        for (ScreenSession.Return x = r; x != null; x = x.parent) depth++;
+        if (depth <= keep) return r;
+        return new ScreenSession.Return(r.def, r.handler, r.current, r.trail, trim(r.parent, keep - 1));
+    }
+
+    /** The session as the player leaves it: a copy of its definition with every input's value as the player had it. */
+    private static ScreenSession.Return snapshot(ScreenSession old) {
+        ScreenDef copy = old.def.copy();
+        for (ScreenDef.Screen sc : copy.screens()) {
+            Map<String, Object> held = old.values.get(sc.id);
+            if (held == null) continue;
+            for (ScreenDef.Element in : sc.inputs()) {
+                Object v = held.get(in.id);
+                if (v != null) in.json.add("value", json(v));
+            }
+        }
+        copy.changed();
+        return new ScreenSession.Return(copy, old.handler, old.current, new ArrayList<>(old.trail), old.parent);
+    }
+
+    /** The definition as it is sent for a session: with what the client needs to know of the way back ({@link ScreenDef#BACK_KEY}). */
+    private static byte[] sent(ScreenSession s) {
+        JsonObject root = s.def.json();
+        JsonObject back = new JsonObject();
+        back.addProperty("ok", true);
+        if (s.parent != null) {
+            ScreenDef.Screen was = s.parent.def.screen(s.parent.current);
+            if (was == null) was = s.parent.def.root();
+            if (was.json.has("title")) back.add("to", was.json.get("title"));
+            else back.addProperty("to", s.parent.def.id());
+        }
+        if (!s.current.equals(s.def.id())) back.addProperty("at", s.current);
+        if (!s.trail.isEmpty()) {
+            JsonArray t = new JsonArray();
+            for (String id : s.trail) t.add(id);
+            back.add("trail", t);
+        }
+        if (s.cameBack) back.addProperty("return", true);
+        root.add(ScreenDef.BACK_KEY, back);
+        byte[] out = root.toString().getBytes(StandardCharsets.UTF_8);
+        return out.length <= ScreenDef.MAX_BYTES ? out : s.def.bytes();
+    }
+
+    /**
+     * The player pressed Back: to the carried screen before the one on display, or, with none, the screen this
+     * session was opened from, opened again as the player left it (a new session; its handler hears
+     * {@link ScreenEvent.Kind#BACK}, this one's a {@link ScreenEvent.CloseReason#BACK} close).
+     */
+    static void back(ServerPlayer player, ScreenNet.Back m) {
+        ScreenSession s = sessionOf(player, m.session(), m.version());
+        if (s == null) return;
+        if (!s.current.equals(m.screen())) {
+            drop(player, "back", "\"" + m.screen() + "\" is not on display");
+            return;
+        }
+        if (!s.canGoBack()) {
+            drop(player, "back", "there is no way back from \"" + s.current + "\"");
+            return;
+        }
+        if (!s.trail.isEmpty()) {
+            String to = s.trail.pollLast();
+            if (s.def.screen(to) == null) {
+                drop(player, "back", "\"" + to + "\" is gone");
+                return;
+            }
+            PASSED.incrementAndGet();
+            s.current = to;
+            dispatch(s, new ScreenEvent(ScreenEvent.Kind.NAVIGATE, player, s, s.current, "", s.values(), false, false, null));
+            return;
+        }
+        ScreenSession.Return r = s.parent;
+        PASSED.incrementAndGet();
+        ScreenSession again = new ScreenSession(player.getUUID(), NEXT.incrementAndGet(), r.def, r.handler);
+        if (r.def.screen(r.current) != null) again.current = r.current;
+        for (String t : r.trail) if (r.def.screen(t) != null) again.trail.addLast(t);
+        again.parent = r.parent;
+        again.cameBack = true;
+        BACKS.incrementAndGet();
+        OPEN.put(player.getUUID(), again);
+        finish(player, s, ScreenEvent.CloseReason.BACK, false);
+        ScreenNet.NET.toPlayer(player, new ScreenNet.Open(again.id, again.version, sent(again)));
+        dispatch(again, new ScreenEvent(ScreenEvent.Kind.BACK, player, again, again.current, "", again.values(), false, false, null));
+    }
+
+    /** Screens opened again by Back since the server started (0.1.132). */
+    public static long backs() {
+        return BACKS.get();
     }
 
     // ------------------------------------------------------------------ the server changes it
@@ -375,7 +506,7 @@ public final class ServerScreens {
         return DROPPED.get();
     }
 
-    /** Dropped reports by why: {@code rate}, {@code session}, {@code version}, {@code screen}, {@code element}, {@code value}, {@code navigate}. */
+    /** Dropped reports by why: {@code rate}, {@code session}, {@code version}, {@code screen}, {@code element}, {@code value}, {@code navigate}, {@code back}. */
     public static Map<String, Long> droppedBy() {
         Map<String, Long> out = new TreeMap<>();
         for (Map.Entry<String, AtomicLong> e : DROPPED_BY.entrySet()) out.put(e.getKey(), e.getValue().get());
@@ -547,6 +678,16 @@ public final class ServerScreens {
             return;
         }
         PASSED.incrementAndGet();
+        // the way back through carried screens (0.1.132; the client keeps the same): a screen's own button back to
+        // one it came through goes back to it, anything else is one step further
+        if (s.trail.contains(m.screen())) {
+            while (!s.trail.isEmpty() && !s.trail.pollLast().equals(m.screen())) {
+                // dropped down to it
+            }
+        } else {
+            s.trail.addLast(s.current);
+            while (s.trail.size() > ScreenDef.MAX_SCREENS) s.trail.pollFirst();
+        }
         s.current = m.screen();
         dispatch(s, new ScreenEvent(ScreenEvent.Kind.NAVIGATE, player, s, s.current, "", s.values(), false, false, null));
     }

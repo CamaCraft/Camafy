@@ -76,6 +76,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.darkness.DarknessPin.init(forgeBus); // True Darkness's settings held to the server's while connected (0.1.74)
         net.camacraft.camafy.client.compat.spiffyhud.SpiffyHudOrder.init(forgeBus); // Spiffy HUD's elements over the vignette without Gnetum's cache (0.1.103; nothing without Spiffy x Gnetum)
         net.camacraft.camafy.client.screen.ServerScreenClient.init(forgeBus); // screens the server sends (0.1.95; nothing until a server opens one)
+        net.camacraft.camafy.client.tooltip.CleanTooltips.init(forgeBus); // plain tooltips on items a server marks, [tooltips] hideLines (0.1.132; nothing until a server marks one or the list names a line)
         net.camacraft.camafy.client.screen.MerchantButtonsClient.init(forgeBus); // buttons a server adds to the merchant screen (0.1.116; nothing until a server sends them)
         net.camacraft.camafy.client.field.FieldsClient.init(forgeBus, modBus); // fields the server shows: the energy wall and the screen tint (0.1.100; nothing until a server sends one)
         net.camacraft.camafy.client.portal.DyedPortalsClient.init(forgeBus, modBus); // dyed nether portals: the dyes the server sends, the portal's model and textures (0.1.128, patch dyed_portals)

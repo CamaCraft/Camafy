@@ -347,6 +347,7 @@ public final class CamafyClientConfig {
         net.camacraft.camafy.client.voicechat.VoiceClientConfig.define(b); // [voice] the team voice key (0.1.65)
         net.camacraft.camafy.client.gui.TabListRule.define(b); // [playerList] vanilla's tab-list rule in single player (0.1.66)
         net.camacraft.camafy.client.field.FieldClientConfig.define(b); // [fields] how fields are drawn (0.1.100)
+        net.camacraft.camafy.client.tooltip.TooltipConfig.define(b); // [tooltips] plain items, lines taken out of every tooltip (0.1.132)
         SPEC = b.build();
     }
 

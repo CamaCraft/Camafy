@@ -34,7 +34,9 @@ import net.minecraft.world.item.Items;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -82,6 +84,20 @@ public final class ServerScreenView extends Screen {
     int left, top, panelW, panelH;
     private int headerH, bodyTop, bodyBottom, footerTop, footerH;
 
+    /** The way back (0.1.132): whether the server answers Back, the title of the screen this one was opened from. */
+    private boolean backOk;
+    @Nullable
+    private Component backTo;
+    /** The carried screens behind the one on display, the latest last (the server keeps the same). */
+    private final Deque<String> trail = new ArrayDeque<>();
+    /** Back to the screen this one was opened from was asked for: the server's answer is awaited (since when). */
+    private long backAsked;
+    /** How the screens this client left for others looked (scroll, tabs), by id, for when Back brings one again. */
+    private static final Map<String, Look> LOOKS = new LinkedHashMap<>();
+    private static final int LOOKS_KEPT = 8;
+
+    private record Look(Map<String, Double> scroll, Map<String, String> tabs) {}
+
     record Rect(int x, int y, int w, int h) {
         boolean contains(double px, double py) {
             return px >= x && py >= y && px < x + w && py < y + h;
@@ -107,13 +123,48 @@ public final class ServerScreenView extends Screen {
         }
     }
 
-    ServerScreenView(int session, int version, ScreenDef def) {
+    ServerScreenView(int session, int version, ScreenDef def, @Nullable JsonObject back) {
         super(Component.empty());
         this.session = session;
         this.version = version;
         this.def = def;
         this.screen = def.root();
         resetValues();
+        readBack(back, true);
+    }
+
+    /** What the server said of the way back; {@code place} also takes the carried screen it shows and the way there. */
+    private void readBack(@Nullable JsonObject back, boolean place) {
+        backOk = back != null && bool(back, "ok", false);
+        backTo = back != null && back.has("to") ? text(back, "to") : null;
+        backAsked = 0;
+        if (!place) return;
+        trail.clear();
+        if (back == null) return;
+        if (back.get("trail") instanceof JsonArray t) {
+            for (JsonElement e : t) if (e.isJsonPrimitive() && def.screen(e.getAsString()) != null) trail.addLast(e.getAsString());
+        }
+        ScreenDef.Screen at = back.has("at") ? def.screen(str(back, "at", "")) : null;
+        if (at != null) screen = at;
+        if (bool(back, "return", false)) {
+            Look look = LOOKS.remove(def.id());
+            if (look != null) {
+                scroll.putAll(look.scroll);
+                tabChoice.putAll(look.tabs);
+            }
+        }
+    }
+
+    /** Keeps how this screen looks, for a Back that brings it again. */
+    private void rememberLook() {
+        LOOKS.remove(def.id());
+        LOOKS.put(def.id(), new Look(new HashMap<>(scroll), new HashMap<>(tabChoice)));
+        while (LOOKS.size() > LOOKS_KEPT) LOOKS.remove(LOOKS.keySet().iterator().next());
+    }
+
+    /** Called when the player leaves the server. */
+    static void forgetLooks() {
+        LOOKS.clear();
     }
 
     // ------------------------------------------------------------------ the session
@@ -137,8 +188,9 @@ public final class ServerScreenView extends Screen {
     }
 
     /** Another session's screen in this one's place: what the player set is kept where the screen is the same one. */
-    void replace(int session, int version, ScreenDef next) {
+    void replace(int session, int version, ScreenDef next, @Nullable JsonObject back) {
         boolean same = next.id().equals(def.id());
+        if (!same) rememberLook();
         Map<String, Map<String, Object>> old = new HashMap<>(values);
         String current = screen.id;
         this.session = session;
@@ -158,11 +210,16 @@ public final class ServerScreenView extends Screen {
             }
             ScreenDef.Screen keep = next.screen(current);
             screen = keep != null ? keep : next.root();
+            // the way through carried screens stays the player's (what they did since the server drew it counts)
+            trail.removeIf(id -> next.screen(id) == null);
+            if (keep == null) trail.clear();
+            readBack(back, false);
         } else {
             screen = next.root();
             scroll.clear();
             tabChoice.clear();
             focusKey = null;
+            readBack(back, true);
         }
         dropWidgets();
         if (minecraft != null) relayout(true);
@@ -221,6 +278,11 @@ public final class ServerScreenView extends Screen {
         for (AbstractWidget w : widgets.values()) {
             if (w instanceof EditBox box) box.tick();
             else if (w instanceof MultiLineEditBox area) area.tick();
+        }
+        // a Back the server did not answer (it dropped the report) can be pressed again after a while
+        if (backAsked != 0 && System.currentTimeMillis() - backAsked > 2000) {
+            backAsked = 0;
+            relayout(false);
         }
         // a text input tells the server of a change after a short pause in the typing
         if (!typed.isEmpty()) {
@@ -319,10 +381,13 @@ public final class ServerScreenView extends Screen {
         boolean subtitle = sj.has("subtitle") && !text(sj, "subtitle").getString().isEmpty();
         headerH = subtitle ? 34 : 24;
         int contentW = panelW - 2 * PAD;
-        // the footer row
+        // the footer row, after the Back button where there is a way back (0.1.132)
         List<ScreenDef.Element> footer = visible(screen.footer());
+        boolean back = canGoBack();
+        int backW = back ? Math.min(contentW, buttonMin(backLabel(), false)) : 0;
+        int footW = back ? Math.max(10, contentW - backW - GAP) : contentW;
         footerH = 0;
-        if (!footer.isEmpty()) footerH = row(footer, 0, 0, contentW, null, false, "center", GAP) + 10;
+        if (!footer.isEmpty() || back) footerH = Math.max(back ? 20 : 0, row(footer, 0, 0, footW, null, false, "center", GAP)) + 10;
         // the body, measured to see whether it scrolls
         List<ScreenDef.Element> body = visible(screen.body());
         int contentH = column(body, 0, 0, contentW, null, false, GAP);
@@ -345,13 +410,28 @@ public final class ServerScreenView extends Screen {
         double s = Mth.clamp(scroll.getOrDefault("", 0.0), 0, bodyRegion.max());
         scroll.put("", s);
         column(body, left + PAD, bodyTop - (int) s, bodyW, bodyView, true, GAP);
-        if (!footer.isEmpty()) {
-            Rect footView = new Rect(left + 1, footerTop, panelW - 2, footerH);
-            row(footer, left + PAD, footerTop + 5, contentW, footView, true, "center", GAP);
+        Rect footView = new Rect(left + 1, footerTop, panelW - 2, footerH);
+        if (!footer.isEmpty()) row(footer, left + PAD + (back ? backW + GAP : 0), footerTop + 5, footW, footView, true, "center", GAP);
+        if (back) {
+            ScreenWidgets.CardButton b = (ScreenWidgets.CardButton) widget("$back", () -> {
+                ScreenWidgets.CardButton nb = new ScreenWidgets.CardButton(0, 0, 10, 10, backLabel(), press -> back());
+                Component to = backTarget();
+                if (to != null) nb.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatableWithFallback("camafy.screen.back_to", "Back to %s", to)));
+                return nb;
+            });
+            place(b, null, left + PAD, footerTop + 5, backW, 20, footView);
+            b.active = backAsked == 0;
+        } else {
+            AbstractWidget stale = widgets.remove("$back");
+            if (stale != null) {
+                removeWidget(stale);
+                clipOf.remove(stale);
+            }
         }
         if (bool(sj, "escape", true)) {
             ThemedButton x = (ThemedButton) widget("$close", () -> ThemedButton.of(Component.literal("×"), 0, 0, 16, 16, b -> onClose())
-                    .tooltip(Component.translatable("gui.done")));
+                    .tooltip(Component.translatableWithFallback("camafy.screen.close", "Close")));
             place(x, null, left + panelW - 20, top + 4, 16, 16, new Rect(left, top, panelW, headerH));
         }
         if (focusKey != null && getFocused() == null) {
@@ -378,37 +458,73 @@ public final class ServerScreenView extends Screen {
         return h;
     }
 
+    /**
+     * A row: each child at least as wide as its label needs ({@link #minWidth}); a child with a width of its own is
+     * given it, or what its label needs where that is more; in a stretching row the others share the rest, each at
+     * least what it needs. Children that do not fit side by side go on to another line (0.1.132; before, a row too
+     * narrow cut every child alike and a label scrolled inside its button). Returns its height.
+     */
     private int row(List<ScreenDef.Element> list, int x, int y, int w, @Nullable Rect clip, boolean place, String align, int gap) {
         List<ScreenDef.Element> kids = visible(list);
         if (kids.isEmpty()) return 0;
-        int n = kids.size();
-        int[] widths = new int[n];
-        int fixed = 0, flex = 0;
         boolean stretch = align.equals("stretch");
+        int n = kids.size();
+        int[] base = new int[n];
+        boolean[] flex = new boolean[n];
         for (int i = 0; i < n; i++) {
-            int fw = num(kids.get(i).json(), "width", 0);
-            if (fw > 0) {
-                widths[i] = Math.min(fw, w);
-                fixed += widths[i];
-            } else if (stretch) {
-                flex++;
-            } else {
-                widths[i] = natural(kids.get(i), w);
-                fixed += widths[i];
-            }
+            ScreenDef.Element k = kids.get(i);
+            int min = Math.min(w, minWidth(k, w));
+            int fw = num(k.json(), "width", 0);
+            if (fw > 0 && !k.type.equals("image")) base[i] = Math.min(w, Math.max(fw, min));
+            else if (fw > 0) base[i] = Math.min(w, fw);
+            else if (stretch) {
+                base[i] = min;
+                flex[i] = true;
+            } else base[i] = Math.min(w, Math.max(natural(k, w), min));
         }
-        int free = w - fixed - gap * (n - 1);
-        if (stretch && flex > 0) {
-            int each = Math.max(10, free / flex);
-            for (int i = 0; i < n; i++) if (widths[i] == 0) widths[i] = each;
-            free = 0;
-        } else if (!stretch) {
-            int total = fixed + gap * (n - 1);
-            if (total > w) {   // too wide: shrink every child alike
-                double f = (double) (w - gap * (n - 1)) / Math.max(1, fixed);
-                for (int i = 0; i < n; i++) widths[i] = Math.max(10, (int) (widths[i] * f));
-                free = 0;
+        int h = 0, start = 0;
+        while (start < n) {
+            int end = start + 1, used = base[start];
+            while (end < n && used + gap + base[end] <= w) used += gap + base[end++];
+            if (start > 0) h += gap;
+            h += line(kids, base, flex, start, end, x, y + h, w, clip, place, align, gap);
+            start = end;
+        }
+        return h;
+    }
+
+    /** One line of a row: children {@code from} to {@code to}, each at least its {@code base} width. */
+    private int line(List<ScreenDef.Element> kids, int[] base, boolean[] flex, int from, int to, int x, int y, int w, @Nullable Rect clip,
+                     boolean place, String align, int gap) {
+        int m = to - from;
+        int[] widths = new int[m];
+        int taken = gap * (m - 1), flexes = 0;
+        for (int i = 0; i < m; i++) {
+            widths[i] = base[from + i];
+            taken += widths[i];
+            if (flex[from + i]) flexes++;
+        }
+        int free = w - taken;
+        if (flexes > 0) {
+            // the stretching children share what is left: alike where they can, each at least what it needs
+            int pool = free;
+            for (int i = 0; i < m; i++) if (flex[from + i]) pool += widths[i];
+            boolean[] settled = new boolean[m];
+            int left = flexes;
+            for (boolean again = true; again && left > 0; ) {
+                again = false;
+                int share = pool / left;
+                for (int i = 0; i < m; i++) {
+                    if (!flex[from + i] || settled[i] || widths[i] <= share) continue;
+                    settled[i] = true;
+                    pool -= widths[i];
+                    left--;
+                    again = true;
+                }
             }
+            int share = left > 0 ? Math.max(10, pool / left) : 0;
+            for (int i = 0; i < m; i++) if (flex[from + i] && !settled[i]) widths[i] = share;
+            free = 0;
         }
         int cx = x + switch (align) {
             case "center" -> Math.max(0, free) / 2;
@@ -416,8 +532,8 @@ public final class ServerScreenView extends Screen {
             default -> 0;
         };
         int h = 0;
-        for (int i = 0; i < n; i++) {
-            h = Math.max(h, lay(kids.get(i), cx, y, widths[i], clip, place));
+        for (int i = 0; i < m; i++) {
+            h = Math.max(h, lay(kids.get(from + i), cx, y, widths[i], clip, place));
             cx += widths[i] + gap;
         }
         return h;
@@ -437,8 +553,95 @@ public final class ServerScreenView extends Screen {
             case "toggle" -> Math.min(w, font.width(text(o, "label")) + 30);
             case "image" -> Math.min(w, num(o, "width", num(o, "region_width", 16)));
             case "spacer" -> num(o, "width", 8);
+            // layouts as wide as what they hold (0.1.132; before, every layout counted 120 in a row, and a row of
+            // buttons in a footer was squeezed into it)
+            case "row" -> {
+                int sum = 0, n = 0, gap = num(o, "gap", GAP);
+                for (ScreenDef.Element k : visible(e.children())) {
+                    int fw = num(k.json(), "width", 0);
+                    sum += Math.max(fw > 0 ? fw : natural(k, w), minWidth(k, w));
+                    n++;
+                }
+                yield Math.min(w, sum + gap * Math.max(0, n - 1));
+            }
+            case "column", "list", "panel" -> {
+                int most = 0;
+                for (ScreenDef.Element k : visible(e.children())) {
+                    int fw = num(k.json(), "width", 0);
+                    most = Math.max(most, Math.max(fw > 0 ? fw : natural(k, w), minWidth(k, w)));
+                }
+                int pad = e.type.equals("column") ? 0 : 12;
+                if (e.type.equals("panel") && o.has("title")) most = Math.max(most, font.width(ScreenWidgets.bold(text(o, "title"))));
+                yield Math.min(w, Math.max(most + pad, e.type.equals("column") ? 0 : 40));
+            }
+            case "grid" -> {
+                int cols = Mth.clamp(num(o, "columns", 2), 1, 16), gap = num(o, "gap", GAP), most = 0;
+                for (ScreenDef.Element k : visible(e.children())) most = Math.max(most, Math.max(natural(k, w), minWidth(k, w)));
+                yield Math.min(w, cols * most + gap * (cols - 1));
+            }
             default -> Math.min(w, 120);
         };
+    }
+
+    /** The least width a button needs to show its label whole: the label, its padding and its icon. */
+    private int buttonMin(Component label, boolean icon) {
+        return Math.max(20, font.width(label) + (icon ? 30 : 12));
+    }
+
+    /**
+     * The least width an element needs so that no label of it is cut (0.1.132): a button's label with its padding
+     * and icon, a toggle's or a slider's label, a choice's widest option, a layout's widest child. Texts wrap and
+     * take what they are given down to 40.
+     */
+    private int minWidth(ScreenDef.Element e, int w) {
+        JsonObject o = e.json();
+        return switch (e.type) {
+            case "button" -> buttonMin(text(o, "label"), o.has("icon"));
+            case "toggle" -> font.width(text(o, "label")) + 26;
+            case "slider" -> {
+                Component label = text(o, "label");
+                int decimals = num(o, "decimals", 0);
+                String most = String.format(Locale.ROOT, "%." + Math.max(decimals, e.step() > 0 && e.step() < 1 ? 1 : 0) + "f", Math.max(Math.abs(e.min()), Math.abs(e.max())));
+                int value = font.width((e.min() < 0 ? "-" : "") + most);
+                yield (label.getString().isEmpty() ? 0 : font.width(label) + font.width(": ")) + value + 8;
+            }
+            case "choice" -> {
+                Component label = text(o, "label");
+                int widest = 0;
+                for (String id : e.options()) widest = Math.max(widest, font.width(optionLabel(e, id)));
+                if ("row".equals(str(o, "style", "cycle"))) yield Math.max(font.width(label), widest + 12);
+                yield (label.getString().isEmpty() ? 0 : font.width(label) + font.width(": ")) + widest + 12;
+            }
+            case "text" -> Math.min(40, natural(e, w));
+            case "item", "head", "image", "spacer" -> natural(e, w);
+            case "input" -> Math.max(40, o.has("label") ? Math.min(font.width(text(o, "label")), 120) : 0);
+            case "row", "column", "list", "grid" -> {
+                int most = 0;
+                for (ScreenDef.Element k : visible(e.children())) most = Math.max(most, minWidth(k, w));
+                yield most + (e.type.equals("list") ? 10 : 0);
+            }
+            case "panel" -> {
+                int most = o.has("title") ? font.width(ScreenWidgets.bold(text(o, "title"))) : 0;
+                for (ScreenDef.Element k : visible(e.children())) most = Math.max(most, minWidth(k, w));
+                yield most + 12;
+            }
+            case "tabs" -> {
+                int most = 0;
+                for (ScreenDef.Element t : visible(e.children())) {
+                    most = Math.max(most, font.width(text(t.json(), "label")) + 12);
+                    for (ScreenDef.Element k : visible(t.children())) most = Math.max(most, minWidth(k, w));
+                }
+                yield most;
+            }
+            default -> 10;
+        };
+    }
+
+    /** How many of {@code n} pieces of at least {@code need} each fit on a line {@code w} wide, {@code gap} apart (1 at the least). */
+    private static int perLine(int n, int need, int w, int gap) {
+        int k = Math.max(1, n);
+        while (k > 1 && (w - gap * (k - 1)) / k < need) k--;
+        return k;
     }
 
     private String key(ScreenDef.Element e) {
@@ -470,7 +673,8 @@ public final class ServerScreenView extends Screen {
     private int lay(ScreenDef.Element e, int x, int y, int w, @Nullable Rect clip, boolean place) {
         JsonObject o = e.json();
         int fixedW = num(o, "width", 0);
-        if (fixedW > 0 && !e.type.equals("image")) w = Math.min(w, fixedW);
+        // a width of its own, but never narrower than its label needs (0.1.132)
+        if (fixedW > 0 && !e.type.equals("image")) w = Math.min(w, Math.max(fixedW, minWidth(e, w)));
         switch (e.type) {
             case "text" -> {
                 double scale = o.has("scale") ? o.get("scale").getAsDouble() : 1;
@@ -613,22 +817,27 @@ public final class ServerScreenView extends Screen {
                     return 20;
                 }
                 int labelH = o.has("label") ? 11 : 0;
+                // as many options to a line as fit with their labels whole (0.1.132)
+                int widest = 0;
+                for (String id : ids) widest = Math.max(widest, buttonMin(optionLabel(e, id), false));
+                int per = perLine(ids.size(), widest, w, GAP);
+                int lines = Math.max(1, (ids.size() + per - 1) / per);
                 if (place) {
                     if (labelH > 0) nodes.add(new Node(e, "label", x, y, w, 10, clip, text(o, "label")));
-                    int n = Math.max(1, ids.size());
-                    int each = Math.max(10, (w - GAP * (n - 1)) / n);
                     for (int i = 0; i < ids.size(); i++) {
                         String opt = ids.get(i);
+                        int row = i / per, col = i % per, inRow = Math.min(per, ids.size() - row * per);
+                        int each = Math.max(10, (w - GAP * (inRow - 1)) / inRow);
                         ScreenWidgets.CardButton seg = (ScreenWidgets.CardButton) widget(key(e) + "/" + opt, () -> {
                             ScreenWidgets.CardButton nb = new ScreenWidgets.CardButton(0, 0, 10, 10, optionLabel(e, opt), press -> choose(e, opt));
                             tooltip(nb, o);
                             return nb;
                         });
                         seg.selected(opt.equals(now));
-                        place(seg, e, x + i * (each + GAP), y + labelH, i == ids.size() - 1 ? w - i * (each + GAP) : each, 20, clip);
+                        place(seg, e, x + col * (each + GAP), y + labelH + row * (20 + GAP), col == inRow - 1 ? w - col * (each + GAP) : each, 20, clip);
                     }
                 }
-                return labelH + 20;
+                return labelH + lines * 20 + (lines - 1) * GAP;
             }
             case "slider" -> {
                 if (place) {
@@ -652,8 +861,12 @@ public final class ServerScreenView extends Screen {
             }
             case "grid" -> {
                 int cols = Mth.clamp(num(o, "columns", 2), 1, 16), gap = num(o, "gap", GAP);
-                int cw = Math.max(10, (w - gap * (cols - 1)) / cols);
                 List<ScreenDef.Element> kids = visible(e.children());
+                // fewer columns where a child's label would not fit in one (0.1.132)
+                int need = 0;
+                for (ScreenDef.Element k : kids) need = Math.max(need, minWidth(k, w));
+                cols = perLine(cols, need, w, gap);
+                int cw = Math.max(10, (w - gap * (cols - 1)) / cols);
                 int h = 0;
                 for (int r = 0; r * cols < kids.size(); r++) {
                     int rh = 0;
@@ -691,20 +904,26 @@ public final class ServerScreenView extends Screen {
                 String chosen = tabChoice.getOrDefault(e.id, str(o, "value", tabs.get(0).id));
                 ScreenDef.Element current = tabs.get(0);
                 for (ScreenDef.Element t : tabs) if (t.id.equals(chosen)) current = t;
+                // as many tabs to a line as fit with their labels whole (0.1.132)
+                int n = tabs.size(), widest = 0;
+                for (ScreenDef.Element t : tabs) widest = Math.max(widest, buttonMin(text(t.json(), "label"), false));
+                int per = perLine(n, widest, w, 2);
+                int lines = (n + per - 1) / per;
+                int headsH = lines * 18 + (lines - 1) * 2;
                 if (place) {
-                    int n = tabs.size();
-                    int each = Math.max(10, (w - 2 * (n - 1)) / n);
                     for (int i = 0; i < n; i++) {
                         ScreenDef.Element t = tabs.get(i);
+                        int row = i / per, col = i % per, inRow = Math.min(per, n - row * per);
+                        int each = Math.max(10, (w - 2 * (inRow - 1)) / inRow);
                         ScreenWidgets.CardButton head = (ScreenWidgets.CardButton) widget(key(e) + "/tab/" + t.id, () -> new ScreenWidgets.CardButton(0, 0, 10, 10, text(t.json(), "label"), press -> {
                             tabChoice.put(e.id, t.id);
                             relayout(false);
                         }));
                         head.selected(t == current);
-                        place(head, t, x + i * (each + 2), y, i == n - 1 ? w - i * (each + 2) : each, 18, clip);
+                        place(head, t, x + col * (each + 2), y + row * 20, col == inRow - 1 ? w - col * (each + 2) : each, 18, clip);
                     }
                 }
-                return 18 + GAP + column(current.children(), x, y + 18 + GAP, w, clip, place, num(current.json(), "gap", GAP));
+                return headsH + GAP + column(current.children(), x, y + headsH + GAP, w, clip, place, num(current.json(), "gap", GAP));
             }
             case "spacer" -> {
                 return num(o, "height", 6);
@@ -845,6 +1064,15 @@ public final class ServerScreenView extends Screen {
             ScreenDef.Screen next = def.screen(open);
             if (next != null) {
                 ScreenNet.NET.toServer(new ScreenNet.Navigate(session, version, open));
+                // the way back through carried screens, kept as the server keeps it (0.1.132)
+                if (trail.contains(open)) {
+                    while (!trail.isEmpty() && !trail.pollLast().equals(open)) {
+                        // dropped down to it
+                    }
+                } else {
+                    trail.addLast(screen.id);
+                    while (trail.size() > ScreenDef.MAX_SCREENS) trail.pollFirst();
+                }
                 screen = next;
                 dropWidgets();
                 focusKey = null;
@@ -854,6 +1082,62 @@ public final class ServerScreenView extends Screen {
             }
         }
         if (close) onClose();
+    }
+
+    // ------------------------------------------------------------------ the way back (0.1.132)
+
+    /**
+     * Whether the screen on display shows Back: the server answers it, the screen allows it, and there is a carried
+     * screen before it (unless the screen has a button of its own that goes there) or a screen it was opened from.
+     */
+    boolean canGoBack() {
+        if (!backOk || !ScreenDef.backAllowed(screen)) return false;
+        if (!trail.isEmpty()) return !opensItself(trail.peekLast());
+        return backTo != null;
+    }
+
+    /** Whether a usable element of the screen on display opens that screen (a Back of the host's own). */
+    private boolean opensItself(String target) {
+        for (ScreenDef.Element e : screen.elements()) {
+            if (!e.usable()) continue;
+            for (JsonElement a : e.actions()) {
+                if (a.isJsonObject() && "open".equals(str(a.getAsJsonObject(), "type", "")) && target.equals(str(a.getAsJsonObject(), "screen", ""))) return true;
+            }
+        }
+        return false;
+    }
+
+    private static Component backLabel() {
+        return Component.literal("« ").append(Component.translatable("gui.back"));
+    }
+
+    /** The title of where Back goes, or null. */
+    @Nullable
+    private Component backTarget() {
+        if (!trail.isEmpty()) {
+            ScreenDef.Screen to = def.screen(trail.peekLast());
+            return to == null ? null : text(to.json(), "title");
+        }
+        return backTo;
+    }
+
+    /** Back: to the carried screen before this one at once, or the server opens the screen this one was opened from. */
+    private void back() {
+        if (ended || minecraft == null || backAsked != 0 || !canGoBack()) return;
+        ServerScreenClient.backs++;
+        ScreenNet.NET.toServer(new ScreenNet.Back(session, version, screen.id));
+        if (!trail.isEmpty()) {
+            ScreenDef.Screen next = def.screen(trail.pollLast());
+            if (next == null) return;
+            screen = next;
+            dropWidgets();
+            focusKey = null;
+            super.setFocused(null);
+            relayout(true);
+            return;
+        }
+        backAsked = System.currentTimeMillis();
+        relayout(false);
     }
 
     /** {@code $(id)} filled in from the inputs, as in a 1.21.6 dialog's command template. */
@@ -1281,12 +1565,27 @@ public final class ServerScreenView extends Screen {
             out.put(k + ".enabled", String.valueOf(e.enabled()));
         }
         for (Map.Entry<String, Object> v : values.getOrDefault(screen.id, Map.of()).entrySet()) out.put("element." + v.getKey() + ".value", String.valueOf(v.getValue()));
+        StringBuilder cut = new StringBuilder();
+        int checked = 0;
         for (Map.Entry<String, AbstractWidget> w : widgets.entrySet()) {
             AbstractWidget widget = w.getValue();
             Rect c = clipOf.get(widget);
             boolean seen = widget.visible && (c == null || c.contains(widget.getX() + widget.getWidth() / 2.0, widget.getY() + widget.getHeight() / 2.0));
             out.put("widget." + w.getKey(), widget.getX() + " " + widget.getY() + " " + widget.getWidth() + " " + widget.getHeight() + (seen ? "" : " hidden"));
+            // whether its label is drawn whole (0.1.132): the label's width against the room the widget gives it
+            Component label = ScreenWidgets.labelOf(widget);
+            if (!seen || label == null || label.getString().isEmpty()) continue;
+            checked++;
+            int need = font.width(label), room = ScreenWidgets.labelRoom(widget);
+            out.put("label." + w.getKey(), need + "/" + room);
+            if (need > room) cut.append(cut.length() == 0 ? "" : "; ").append(w.getKey()).append(" \"").append(label.getString()).append("\" ").append(need).append(">").append(room);
         }
+        out.put("labels.checked", String.valueOf(checked));
+        out.put("labels.cut", cut.toString());
+        out.put("back", String.valueOf(canGoBack()));
+        Component to = backTarget();
+        if (to != null) out.put("back.to", to.getString());
+        out.put("trail", String.join(">", trail));
         if (focusKey != null) out.put("focus", focusKey);
         return out;
     }

@@ -4,8 +4,12 @@ import com.google.gson.JsonObject;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -40,6 +44,14 @@ public final class ScreenSession {
     final Map<Integer, String> slots = new HashMap<>();
     /** The chest is being reopened for another carried screen: its close is not the session's. */
     boolean switching;
+
+    /** The screen this one was opened from, as the player left it (0.1.132): where Back goes once {@link #trail} is empty. */
+    @Nullable
+    Return parent;
+    /** The carried screens the player went through to reach the one on display, the latest last (Back goes to it). */
+    final Deque<String> trail = new ArrayDeque<>();
+    /** Opened again by Back (0.1.132). */
+    boolean cameBack;
 
     ScreenSession(UUID player, int id, ScreenDef def, @Nullable ScreenHandler handler) {
         this.player = player;
@@ -118,6 +130,57 @@ public final class ScreenSession {
     public ScreenValues values(String screen) {
         Map<String, Object> v = values.get(screen);
         return v == null ? ScreenValues.EMPTY : new ScreenValues(v);
+    }
+
+    /** Whether the player can go Back from the screen on display: to a carried screen before it, or to the screen this one was opened from (0.1.132). */
+    public boolean canGoBack() {
+        return !chest && ScreenDef.backAllowed(def.screen(current)) && (!trail.isEmpty() || parent != null);
+    }
+
+    /** The id of the screen this one was opened from (the one Back reopens), or null (0.1.132). */
+    @Nullable
+    public String parentId() {
+        return parent == null ? null : parent.def.id();
+    }
+
+    /** How many screens lie behind this one, the ones it was opened from (0.1.132). */
+    public int depth() {
+        int n = 0;
+        for (Return r = parent; r != null; r = r.parent) n++;
+        return n;
+    }
+
+    /** Whether this session was opened again by the player's Back (0.1.132; its handler heard {@link ScreenEvent.Kind#BACK}). */
+    public boolean cameBack() {
+        return cameBack;
+    }
+
+    /** The carried screens behind the one on display, the oldest first (0.1.132). */
+    public List<String> trail() {
+        return new ArrayList<>(trail);
+    }
+
+    /**
+     * A screen as the player left it for one opened from it (0.1.132): its definition with every update and the
+     * player's values written in, the carried screen on display and the way there, its handler, and the screen it was
+     * opened from in turn. Back opens it again as a new session.
+     */
+    static final class Return {
+        final ScreenDef def;
+        @Nullable
+        final ScreenHandler handler;
+        final String current;
+        final List<String> trail;
+        @Nullable
+        final Return parent;
+
+        Return(ScreenDef def, @Nullable ScreenHandler handler, String current, List<String> trail, @Nullable Return parent) {
+            this.def = def;
+            this.handler = handler;
+            this.current = current;
+            this.trail = trail;
+            this.parent = parent;
+        }
     }
 
     @Override

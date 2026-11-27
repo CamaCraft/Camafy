@@ -27,10 +27,17 @@ public record ScreenEvent(Kind kind, ServerPlayer player, ScreenSession session,
         SUBMIT,
         /** An input with a {@code submit} in its {@code on_change} changed. */
         CHANGE,
-        /** The player went to a carried screen (an {@code open} action). */
+        /** The player went to a carried screen (an {@code open} action), or back to the one before it (Back). */
         NAVIGATE,
         /** The screen is gone; {@link #reason} says why. Sent for every session exactly once. */
-        CLOSE
+        CLOSE,
+        /**
+         * The player came back to this screen with Back from a screen that was opened from it (0.1.132). The session is
+         * a new one ({@link ScreenSession#cameBack()} true) holding the definition, the carried screen on display and
+         * the values as the player left them, with the handler that opened it: a host that keeps state per session
+         * takes the new one here (or opens its screen again, which keeps the way back).
+         */
+        BACK
     }
 
     public enum CloseReason {
@@ -41,6 +48,8 @@ public record ScreenEvent(Kind kind, ServerPlayer player, ScreenSession session,
         /** Another screen took its place ({@link ServerScreens#open} while it was open). */
         REPLACED,
         /** The player logged out, or the server stopped. */
-        LEFT
+        LEFT,
+        /** The player went Back to the screen this one was opened from (0.1.132): that screen is open again in its place. */
+        BACK
     }
 }

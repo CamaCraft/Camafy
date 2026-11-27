@@ -36,6 +36,7 @@ import java.util.regex.Pattern;
  *  "subtitle": "...", "accent": "#7FA2FF",
  *  "width": 320, "height": 0,            // GUI pixels; height 0: as tall as the content, up to the window
  *  "escape": true,                       // Escape closes it
+ *  "back": true,                         // a Back button where it was opened from another screen (0.1.132)
  *  "body": [ elements ], "footer": [ elements ],
  *  "screens": {"<id>": { a screen }}}    // carried along: an "open" action shows one without asking the server
  * }</pre>
@@ -71,6 +72,13 @@ public final class ScreenDef {
     public static final Set<String> ACTIONS = Set.of("submit", "close", "open", "command", "suggest", "copy", "url", "sound");
 
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_.:/\\-]{1," + MAX_ID + "}|#[0-9]{1,6}");
+    /**
+     * The key of what the server adds to a definition it sends about the way back (0.1.132): {@code {"ok": true}} (it
+     * answers Back), {@code "to"} (the title of the screen this one was opened from, when there is one), {@code "at"}
+     * and {@code "trail"} (the carried screen on display and the ones before it), {@code "return"} (opened again by
+     * Back). Not part of the format: a definition's own is dropped.
+     */
+    public static final String BACK_KEY = "$back";
 
     private final JsonObject json;
     private final Map<String, Screen> screens;
@@ -192,6 +200,11 @@ public final class ScreenDef {
     public byte[] bytes() {
         if (bytes == null) bytes = json.toString().getBytes(StandardCharsets.UTF_8);
         return bytes;
+    }
+
+    /** Its elements were changed in place: {@link #bytes} is worked out again. */
+    void changed() {
+        bytes = null;
     }
 
     /** Elements across every screen. */
@@ -375,6 +388,8 @@ public final class ScreenDef {
             clampInt(json, "height", 0, 1024);
             if (json.has("accent")) json.addProperty("accent", colour(json.get("accent"), 0xFF7FA2FF));
             json.addProperty("escape", bool(json, "escape", true));
+            if (json.has("back")) json.addProperty("back", bool(json, "back", true));
+            json.remove(BACK_KEY);   // what the server says of the way back is its own, never a definition's
             s.body.addAll(list(s, json, "body", null, 0));
             s.footer.addAll(list(s, json, "footer", null, 0));
             return s;
@@ -960,6 +975,11 @@ public final class ScreenDef {
         JsonArray a = new JsonArray();
         a.add(e);
         return a;
+    }
+
+    /** Whether a screen shows a Back button where there is somewhere to go back to ({@code "back"}, default true; 0.1.132). */
+    public static boolean backAllowed(@Nullable Screen screen) {
+        return screen != null && bool(screen.json, "back", true);
     }
 
     // ------------------------------------------------------------------ helpers (both sides)
