@@ -46,9 +46,9 @@ import java.util.function.Supplier;
 
 /**
  * A screen the server sent, drawn in the dashboard look: a centred panel with a header band (title, subtitle, the
- * accent stripe, a close button when Escape may close it), the body (scrolls when it is taller than the window
- * allows) and the footer row. Every layout is in GUI pixels, so it follows the GUI scale; the panel never leaves the
- * window. The game does not pause.
+ * accent stripe, a close button when Escape may close it and the footer has no Close of its own), the body (scrolls
+ * when it is taller than the window allows) and the footer row. Every layout is in GUI pixels, so it follows the GUI
+ * scale; the panel never leaves the window. The game does not pause.
  *
  * <p>The view keeps what the player has typed, ticked and slid per screen of the session, the scroll of the body and
  * of each list, the chosen tab of each tabs element and the focused control, across updates, a resize and a screen
@@ -83,6 +83,11 @@ public final class ServerScreenView extends Screen {
 
     int left, top, panelW, panelH;
     private int headerH, bodyTop, bodyBottom, footerTop, footerH;
+    /** The header's × is shown (0.1.133: only where Escape closes the screen and its footer has no Close of its own). */
+    private boolean headerClose;
+    /** The footer's own Close, the one close control the screen shows, or null. */
+    @Nullable
+    private String footerCloseId;
 
     /** The way back (0.1.132): whether the server answers Back, the title of the screen this one was opened from. */
     private boolean backOk;
@@ -429,15 +434,63 @@ public final class ServerScreenView extends Screen {
                 clipOf.remove(stale);
             }
         }
-        if (bool(sj, "escape", true)) {
+        // one close control (0.1.133): a footer with a Close of its own (a button that only closes) takes the header's ×
+        // away; a screen without one keeps the ×, so every screen Escape closes can be closed by a click
+        ScreenDef.Element ownClose = footerClose(footer);
+        footerCloseId = ownClose == null ? null : ownClose.id;
+        headerClose = bool(sj, "escape", true) && ownClose == null;
+        if (headerClose) {
             ThemedButton x = (ThemedButton) widget("$close", () -> ThemedButton.of(Component.literal("×"), 0, 0, 16, 16, b -> onClose())
                     .tooltip(Component.translatableWithFallback("camafy.screen.close", "Close")));
             place(x, null, left + panelW - 20, top + 4, 16, 16, new Rect(left, top, panelW, headerH));
+        } else {
+            AbstractWidget stale = widgets.remove("$close");
+            if (stale != null) {
+                removeWidget(stale);
+                clipOf.remove(stale);
+            }
         }
         if (focusKey != null && getFocused() == null) {
             AbstractWidget f = widgets.get(focusKey);
             if (f != null && f.visible) super.setFocused(f);
         }
+    }
+
+    /**
+     * The footer's own Close (0.1.133): the first usable button in the footer (in a row or other layout of it too) whose
+     * actions close the screen and do nothing else (a sound may go with it): the same as the header's ×. Null when
+     * there is none (a footer of buttons that send, open or run something keeps the ×).
+     */
+    @Nullable
+    static ScreenDef.Element footerClose(List<ScreenDef.Element> footer) {
+        for (ScreenDef.Element e : footer) {
+            ScreenDef.Element found = closeIn(e);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    @Nullable
+    private static ScreenDef.Element closeIn(ScreenDef.Element e) {
+        if (!e.visible()) return null;
+        if (e.type.equals("button")) return e.usable() && closesOnly(e.actions()) ? e : null;
+        for (ScreenDef.Element c : e.children()) {
+            ScreenDef.Element found = closeIn(c);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /** Actions that close the screen and do nothing else but play a sound. */
+    static boolean closesOnly(JsonArray actions) {
+        boolean close = false;
+        for (JsonElement a : actions) {
+            if (!a.isJsonObject()) return false;
+            String type = str(a.getAsJsonObject(), "type", "");
+            if (type.equals("close")) close = true;
+            else if (!type.equals("sound")) return false;
+        }
+        return close;
     }
 
     private List<ScreenDef.Element> visible(List<ScreenDef.Element> list) {
@@ -1183,7 +1236,7 @@ public final class ServerScreenView extends Screen {
         DashboardTheme.panel(g, left, top, panelW, panelH);
         DashboardTheme.header(g, left, top, panelW, headerH, accent);
         JsonObject sj = screen.json();
-        int titleRoom = panelW - 20 - (bool(sj, "escape", true) ? 20 : 0);
+        int titleRoom = panelW - 20 - (headerClose ? 20 : 0);
         List<FormattedCharSequence> title = font.split(ScreenWidgets.bold(text(sj, "title")), Math.max(20, titleRoom));
         if (!title.isEmpty()) g.drawString(font, title.get(0), left + 10, top + 8, DashboardTheme.TEXT, false);
         if (headerH > 24) {
@@ -1582,6 +1635,9 @@ public final class ServerScreenView extends Screen {
         }
         out.put("labels.checked", String.valueOf(checked));
         out.put("labels.cut", cut.toString());
+        // the close controls (0.1.133): the header's × and the footer's own Close; one of them where Escape closes
+        out.put("close.header", String.valueOf(headerClose));
+        out.put("close.footer", footerCloseId == null ? "" : footerCloseId);
         out.put("back", String.valueOf(canGoBack()));
         Component to = backTarget();
         if (to != null) out.put("back.to", to.getString());

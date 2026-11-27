@@ -247,8 +247,8 @@ public final class Patches {
                     "minecraft", "network.ServerConnectionListenerLimitsMixin", "", ""),
             p("client_worlds_released", "A world the client leaves is let go: Valkyrien Skies' client listeners, Point Blank's recipe memos and Sound Physics Perfected's sound maps kept every world left reachable.",
                     "valkyrienskies pointblank sound_physics_perfected", "vs.EntitySectionStorageShipLoadMixin vs.SeamlessChunksManagerListenersMixin", "camafy.clientWorldsReleased", ""),
-            p("dyed_portals", "Nether portals can be dyed: a creative player, or staff with camafy.portal.dye, right-clicks one with a dye and the whole portal takes its colour (sneaking clears it); every client with Camafy sees it, particles too, and with Colorful Lighting 2.14.4 or newer its light.",
-                    "minecraft colorful_lighting", "client.PortalParticleDyeMixin", "", ""),
+            p("dyed_portals", "Nether portals can be dyed: a creative player, or staff with camafy.portal.dye, right-clicks one with a dye and the whole portal takes its colour (sneaking clears it); every client with Camafy sees it, particles too, the swirl over the screen of a player standing in it, and with Colorful Lighting 2.14.4 or newer its light.",
+                    "minecraft colorful_lighting", "client.PortalParticleDyeMixin client.PortalOverlayDyeMixin", "", ""),
             p("login_protection", "A player who logs in (a network's server hop too) or changes dimension can't be hurt, targeted by mobs or knocked back until they are in control: until they act, press a movement key, walk off or stand idle with the world drawn, at most maxSeconds ([loginProtection]).",
                     "minecraft", "", "", ""));
 

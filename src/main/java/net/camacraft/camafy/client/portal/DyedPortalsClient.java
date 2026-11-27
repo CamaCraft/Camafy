@@ -5,7 +5,9 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.camacraft.camafy.portal.DyedPortals;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.block.BlockModelShaper;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.BlockPos;
@@ -14,8 +16,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.ModelEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 
@@ -27,7 +31,8 @@ import java.util.Map;
  * The client half of dyed nether portals ({@link DyedPortals}, patch {@code dyed_portals}): the dyes of the portal
  * blocks of the client's dimension, as the server sends them over {@code camafy:portals}, kept until the server sends
  * the whole set again, the client changes world or logs out. A change redraws the chunk sections it touches; the
- * portal's model ({@link DyedPortalModel}), particles ({@code mixin.client.PortalParticleDyeMixin}) and, with Colorful
+ * portal's model ({@link DyedPortalModel}), particles ({@code mixin.client.PortalParticleDyeMixin}), the swirl over the
+ * screen while the player stands in it ({@code mixin.client.PortalOverlayDyeMixin}, 0.1.133) and, with Colorful
  * Lighting, light ({@link DyedPortalLight}, 0.1.131: a change also has the light spread again) read the dyes here.
  *
  * <p>The map is replaced, never changed in place, so the chunk meshing threads read it without a lock. Costs nothing
@@ -43,6 +48,13 @@ public final class DyedPortalsClient {
     private static volatile State state = State.NONE;
     private static int received;
     private static boolean registered;
+    /**
+     * The dye of the portal the player stands in, kept while the swirl over the screen fades after they step out
+     * (0.1.133); -1 for the game's purple. Set by the client tick, read on the render thread (the same thread).
+     */
+    private static int overlayDye = -1;
+    /** How often the swirl was drawn in a dye's colours, for tests. */
+    private static long overlayDyed;
 
     private DyedPortalsClient() {}
 
@@ -51,7 +63,13 @@ public final class DyedPortalsClient {
         if (registered || !DyedPortals.enabled()) return;
         registered = true;
         forge.addListener((ClientPlayerNetworkEvent.LoggingIn e) -> state = State.NONE);
-        forge.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> state = State.NONE);
+        forge.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
+            state = State.NONE;
+            overlayDye = -1;
+        });
+        forge.addListener((TickEvent.ClientTickEvent e) -> {
+            if (e.phase == TickEvent.Phase.END) tickOverlay();
+        });
         forge.addListener((LevelEvent.Load e) -> {
             // a new client world (a change of dimension): its dyes come with the server's next set
             if (e.getLevel() instanceof ClientLevel level && !level.dimension().location().toString().equals(state.dimension)) state = State.NONE;
@@ -138,6 +156,56 @@ public final class DyedPortalsClient {
         for (long s : sections) mc.levelRenderer.setSectionDirty(SectionPos.x(s), SectionPos.y(s), SectionPos.z(s));
     }
 
+    // ------------------------------------------------------------------ the swirl over the screen (0.1.133)
+
+    /**
+     * After each client tick: while the game's portal swirl is up (the player's portal time above 0, as the game's
+     * overlay asks), the portal blocks the player's box touches decide its colour: the dye most of them have, or purple
+     * when most are undyed. Out of every portal the colour is kept, so the swirl fades out in the colour it had; once
+     * it is gone the next one starts purple. Nothing is read while the swirl is down.
+     */
+    private static void tickOverlay() {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null || (p.spinningEffectIntensity <= 0F && p.oSpinningEffectIntensity <= 0F)) {
+            overlayDye = -1;
+            return;
+        }
+        Long2ByteOpenHashMap dyes = state.dyes;
+        // the blocks the game itself finds the player inside (Entity.checkInsideBlocks: the box shrunk by 1e-7)
+        AABB box = p.getBoundingBox().deflate(1.0E-7);
+        int[] counts = new int[17];
+        boolean any = false;
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int x = Mth.floor(box.minX); x <= Mth.floor(box.maxX); x++) {
+            for (int y = Mth.floor(box.minY); y <= Mth.floor(box.maxY); y++) {
+                for (int z = Mth.floor(box.minZ); z <= Mth.floor(box.maxZ); z++) {
+                    at.set(x, y, z);
+                    if (!p.level().getBlockState(at).is(Blocks.NETHER_PORTAL)) continue;
+                    any = true;
+                    int dye = dyes.isEmpty() ? -1 : dyes.get(at.asLong());
+                    counts[dye < 0 || dye > 15 ? 0 : dye + 1]++;
+                }
+            }
+        }
+        if (!any) return;
+        int best = 0;
+        for (int i = 1; i < counts.length; i++) if (counts[i] > counts[best]) best = i;
+        overlayDye = best - 1;
+    }
+
+    /**
+     * The sprite the game's portal swirl is drawn with ({@code mixin.client.PortalOverlayDyeMixin}): the dye's copy of
+     * the portal texture while the player stands in (or last touched) a dyed portal, else the game's own.
+     */
+    public static TextureAtlasSprite overlaySprite(TextureAtlasSprite game) {
+        int dye = overlayDye;
+        if (dye < 0 || dye > 15) return game;
+        TextureAtlasSprite dyed = DyedPortalTextures.sprite(dye);
+        if (dyed == null) return game;   // the textures were not made: purple, as without the patch
+        overlayDyed++;
+        return dyed;
+    }
+
     // ------------------------------------------------------------------ reading (any thread)
 
     /** The dye id (0 to 15) of a portal block of the client's world, or -1. */
@@ -157,7 +225,8 @@ public final class DyedPortalsClient {
 
     /**
      * For the harness: what the client holds ({@code dimension}, {@code blocks}, {@code received}, {@code dye.<name>}
-     * blocks per dye, {@code textures} made at the last reload).
+     * blocks per dye, {@code textures} made at the last reload, {@code overlay} the swirl's colour: a dye's name or
+     * {@code purple}, {@code overlay.dyedFrames} how often it was drawn dyed).
      */
     public static Map<String, String> snapshot() {
         Map<String, String> out = new LinkedHashMap<>();
@@ -170,6 +239,9 @@ public final class DyedPortalsClient {
         for (DyeColor d : DyeColor.values()) if (per[d.getId()] > 0) out.put("dye." + d.getName(), String.valueOf(per[d.getId()]));
         out.put("textures", String.valueOf(DyedPortalTextures.lastCount));
         out.put("light", DyedPortalLight.status());
+        int o = overlayDye;
+        out.put("overlay", o < 0 || o > 15 ? "purple" : DyeColor.byId(o).getName());
+        out.put("overlay.dyedFrames", String.valueOf(overlayDyed));
         return out;
     }
 }

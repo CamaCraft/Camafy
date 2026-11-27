@@ -156,6 +156,7 @@
     "client.SoundEngineTickMixin",
     "client.DripLandColourMixin",
     "client.PortalParticleDyeMixin",
+    "client.PortalOverlayDyeMixin",
     "client.StormCloudsLevelRendererMixin",
     "client.StormCloudsShaderMixin",
     "client.LightningBoltColourMixin",
