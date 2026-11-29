@@ -57,6 +57,8 @@ public final class DhLodNearClip {
     /** The harness's live override of {@code render.distantHorizonsLodsHiddenInFluids} (null: the config). */
     public static volatile Boolean hideOverride;
     private static final boolean HIDE_FORCED_OFF = "false".equals(System.getProperty("camafy.dhLodsHiddenInFluids"));
+    /** The harness's way to draw no LOD at all with Distant Horizons running as before (its fog, its vanilla fade): set live (0.1.134). */
+    public static volatile boolean hideAllForHarness;
 
     /** How many frames' LOD clips this has moved (the harness reads it). */
     public static int applied() {
@@ -106,7 +108,7 @@ public final class DhLodNearClip {
      */
     public static void apply(int clipLocation, int ditherLocation, float nearClipBlocks) {
         if (clipLocation < 0) return;
-        boolean hide = hiddenNow();
+        boolean hide = hiddenNow() || hideAllForHarness;
         boolean atFade = CamafyClientConfig.distantHorizonsLodsStartAtVanillaFade()
                 && !"false".equals(System.getProperty("camafy.dhLodsStartAtVanillaFade"));
         if (!hide && !atFade) return;

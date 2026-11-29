@@ -14,4 +14,13 @@ public interface PartyProvider {
     /** The party {@code player} is in, or null. */
     @Nullable
     Parties.Party partyOf(UUID player);
+
+    /**
+     * Asks {@code member}, who is in a match, a queue or a lobby, whether to leave it and follow {@code leader}
+     * ({@link Parties#offerFollow}). True when the member was asked; false when the provider won't ask (the default).
+     * @since 0.1.134
+     */
+    default boolean offerFollow(net.minecraft.server.level.ServerPlayer member, UUID leader, String what, Runnable onFollow) {
+        return false;
+    }
 }

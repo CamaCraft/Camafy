@@ -3,8 +3,8 @@
   "_texts": "Texts take & colour codes (&6 gold, &l bold, &r reset) and \\n for a new line. Placeholders: {player} {uuid} {online} {max} {server} {dimension} {x} {y} {z} {date} {time}, and per event {advancement} {death} {killer} {entity} {victim} {command}.",
   "serverName": "CamaCraft",
   "serverList": {
-    "_comment": "The text under the server's name in the multiplayer list (server.properties' motd while this is absent). One text, or several picked by day, in turn or at random every 'every' seconds.",
-    "motd": ["&6&lCamaCraft&r\\n&7Survival, ships and space", "&6&lCamaCraft&r\\n&7New this week: the Armory"],
+    "_comment": "The text under the server's name in the multiplayer list (server.properties' motd while this is absent). One text, or several picked by day, in turn or at random every 'every' seconds. Placeholders, filled every second: {online} players here, {max} the room here, {network_online} players on every server of the network, {server}, {date}, {time}.",
+    "motd": ["&6&lCamaCraft&r\\n&7Survival, ships and space: &a{network_online} &7playing", "&6&lCamaCraft&r\\n&7New this week: the Armory"],
     "pick": "cycle",
     "every": 300
   },

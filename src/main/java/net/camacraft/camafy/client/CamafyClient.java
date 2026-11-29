@@ -58,8 +58,11 @@ public final class CamafyClient {
         net.camacraft.camafy.client.season.dh.DistantHorizonsSeasonColors.init(forgeBus); // DH's LODs in the season's colours (0.1.59)
         net.camacraft.camafy.client.season.dh.DhLodBlockColors.init(forgeBus); // DH's LODs take the game's block colours (0.1.63)
         net.camacraft.camafy.client.season.dh.DhLiquidColors.init(); // DH's LODs show modded liquids in their own colour (0.1.111)
+        net.camacraft.camafy.client.season.dh.DhLodChunkUpdates.init(forgeBus); // DH's LODs take the blocks that change in loaded chunks (0.1.134, patch dh_lods_follow_changes)
         net.camacraft.camafy.client.sereneseasons.SeasonColorCache.init(forgeBus); // Serene Seasons' colours cached per biome, colour and season (0.1.72)
         net.camacraft.camafy.client.vs.ShipBiomes.bootstrap(forgeBus);
+        net.camacraft.camafy.client.vs.ShipSkyLight.bootstrap(forgeBus); // ships lit by the sky round them, not the shipyard's (0.1.134, patch ship_sky_light)
+        net.camacraft.camafy.client.compat.smoothmovement.SmoothMovementSprints.init(forgeBus); // Smooth Movement's client takes the server for normal again right after a /tick sprint (0.1.134, patch smooth_movement_tick_rate)
         net.camacraft.camafy.client.genesis.PlanetTextures.init(forgeBus);
         net.camacraft.camafy.client.genesis.RuntimePlanetsClient.init();
         net.camacraft.camafy.client.genesis.WillowPlanksPack.init(modBus); // Genesis' Withering Willow planks get a texture, so Every Compat's and Supplementaries' blocks of that wood do (0.1.106)
@@ -73,6 +76,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.bans.BansClient.init(forgeBus, modBus); // item bans: the synced list, the creative tabs, JEI (0.1.70)
         net.camacraft.camafy.client.leak.LeftWorlds.init(forgeBus); // worlds left on the client let go by the mods that held them (0.1.121, patch client_worlds_released)
         net.camacraft.camafy.client.enchant.EnchantClient.init(forgeBus); // enchantment control: the synced rules, books left out of JEI and the tabs (0.1.109)
+        net.camacraft.camafy.client.itemstats.ItemStatsClient.init(forgeBus); // item stats: the server's rules, for tooltips and mining (0.1.134, patch item_stats)
         net.camacraft.camafy.client.darkness.DarknessPin.init(forgeBus); // True Darkness's settings held to the server's while connected (0.1.74)
         net.camacraft.camafy.client.compat.spiffyhud.SpiffyHudOrder.init(forgeBus); // Spiffy HUD's elements over the vignette without Gnetum's cache (0.1.103; nothing without Spiffy x Gnetum)
         net.camacraft.camafy.client.screen.ServerScreenClient.init(forgeBus); // screens the server sends (0.1.95; nothing until a server opens one)
@@ -80,7 +84,10 @@ public final class CamafyClient {
         net.camacraft.camafy.client.screen.MerchantButtonsClient.init(forgeBus); // buttons a server adds to the merchant screen (0.1.116; nothing until a server sends them)
         net.camacraft.camafy.client.field.FieldsClient.init(forgeBus, modBus); // fields the server shows: the energy wall and the screen tint (0.1.100; nothing until a server sends one)
         net.camacraft.camafy.client.portal.DyedPortalsClient.init(forgeBus, modBus); // dyed nether portals: the dyes the server sends, the portal's model and textures (0.1.128, patch dyed_portals)
+        net.camacraft.camafy.client.social.DisplayNamesClient.init(forgeBus); // shown names the server sends, on name tags (0.1.134; nothing until a server sends one)
+        net.camacraft.camafy.client.skin.PlayerSkinsClient.init(forgeBus); // skins the server gives listed players, swapped at once (0.1.134; nothing until a server sends one)
         net.camacraft.camafy.client.protection.LoginProtectionClient.init(forgeBus); // login protection: tells a server running it when the world is drawn and the first key (0.1.129; nothing until a server asks)
+        net.camacraft.camafy.client.map.MapMarkersClient.init(forgeBus); // places a server shows on the maps, as Xaero waypoints (0.1.136; nothing until a server sends a group)
         net.camacraft.camafy.client.minigame.MatchUiClient.init(forgeBus, modBus); // a match's ability keys, HUD widgets and waypoints (0.1.94; nothing until a server sends them)
         forgeBus.addListener((TickEvent.RenderTickEvent event) -> {
             if (event.phase == TickEvent.Phase.START) GuiEntityRender.resetFrame();

@@ -165,4 +165,40 @@ public interface MatchPolicy {
     default Boolean loginProtection(ServerPlayer player) {
         return null;
     }
+
+    /**
+     * Whether Camafy's combat tags ({@code combat.Combat}, patch {@code combat_logging}) may hold for {@code player}
+     * where they are now: {@code FALSE} where this host's rules have no fights that count (a hub, a lobby, a game whose
+     * fights cost nothing), so no hit tags them, a tag they carry is dropped and they leave no body when they log out;
+     * null for no opinion (the default). {@code TRUE} counts as no opinion. Asked on the server thread, whenever a tag
+     * would be given and while one is held.
+     * @since 0.1.134
+     */
+    @Nullable
+    default Boolean combatTags(ServerPlayer player) {
+        return null;
+    }
+
+    /**
+     * Takes {@code player} out of the match, queue or lobby this host holds them in, the way the host's own leave does
+     * (Game Start: the game's leave, their inventory given back), because they chose to go elsewhere (a party member who
+     * follows their leader). True when this host held them and let them go; false when it holds them in nothing, or
+     * keeps them (a jail). Server thread. Default: false.
+     * @since 0.1.134
+     */
+    default boolean leaveMatch(ServerPlayer player) {
+        return false;
+    }
+
+    /**
+     * Whether this host holds {@code player}'s own inventory aside right now (Game Start: the hub, a game, a tutorial
+     * keep a snapshot of the player's own items and give it back when they leave, clearing whatever the inventory then
+     * holds). While true, an item another mod gives the player, or takes out of storage into their inventory (a kit, an
+     * ender chest opened by command, a reward, a shop purchase, a trade), would be wiped or carried out of the game:
+     * such mods refuse or keep the grant for later. Default: no. Asked on the server thread; must answer at once.
+     * @since 0.1.134
+     */
+    default boolean holdsInventory(ServerPlayer player) {
+        return false;
+    }
 }

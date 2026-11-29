@@ -257,8 +257,60 @@ public final class MatchPolicies {
         return null;
     }
 
+    /**
+     * Whether Camafy's combat tags may hold for {@code player} now ({@link MatchPolicy#combatTags}): false when any host
+     * says {@code FALSE}, true otherwise.
+     * @since 0.1.134
+     */
+    public static boolean combatTags(ServerPlayer player) {
+        if (player == null || POLICIES.isEmpty()) return true;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                if (Boolean.FALSE.equals(e.getValue().combatTags(player))) return false;
+            } catch (Throwable t) {
+                fail(e.getKey(), "combatTags", t);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Asks the hosts to take {@code player} out of the match, queue or lobby they hold them in, the way each host's own
+     * leave does ({@link MatchPolicy#leaveMatch}): true when one did. Server thread.
+     * @since 0.1.134
+     */
+    public static boolean leaveMatch(ServerPlayer player) {
+        if (player == null || POLICIES.isEmpty()) return false;
+        boolean left = false;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                left |= e.getValue().leaveMatch(player);
+            } catch (Throwable t) {
+                fail(e.getKey(), "leaveMatch", t);
+            }
+        }
+        return left;
+    }
+
     private static void fail(ResourceLocation id, String what, Throwable t) {
         LogOnce.error(Camafy.LOGGER, "camafy-match-policy-" + id + "-" + what,
                 "Match policy '{}' threw in {}; treating it as permissive", id, what, t);
+    }
+
+    /**
+     * Whether any host holds {@code player}'s own inventory aside right now ({@link MatchPolicy#holdsInventory}): a mod
+     * that gives items, or moves items from storage into the player's inventory, refuses or defers while this is true.
+     * @since 0.1.134
+     */
+    public static boolean holdsInventory(ServerPlayer player) {
+        if (player == null || POLICIES.isEmpty()) return false;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                if (e.getValue().holdsInventory(player)) return true;
+            } catch (Throwable t) {
+                fail(e.getKey(), "holdsInventory", t);
+            }
+        }
+        return false;
     }
 }

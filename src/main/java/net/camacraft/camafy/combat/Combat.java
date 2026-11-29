@@ -104,7 +104,7 @@ public final class Combat {
 
     /** Puts {@code player} in combat for at least {@code seconds}. */
     public static void tag(ServerPlayer player, int seconds) {
-        if (!CombatConfig.enabled()) return;
+        if (!CombatConfig.enabled() || !tagsAllowed(player)) return;
         server = player.server;
         long until = now(player.server) + seconds * 20L;
         TAGS.merge(player.getUUID(), until, Math::max);
@@ -158,7 +158,20 @@ public final class Combat {
     static long ticksLeft(ServerPlayer player) {
         Long until = TAGS.get(player.getUUID());
         if (until == null) return 0;
+        if (!tagsAllowed(player)) {
+            // where a host has no fights that count (a hub: MatchPolicy.combatTags), a tag carried in is dropped
+            if (TAGS.remove(player.getUUID()) != null) ended(player);
+            return 0;
+        }
         return until - now(player.server);
+    }
+
+    /**
+     * Whether combat tags may hold for {@code player} where they are now: no host's rules say otherwise
+     * ({@code MatchPolicy.combatTags}, 0.1.134; Game Start's hub, a game with its rule {@code combat_tags} off).
+     */
+    static boolean tagsAllowed(ServerPlayer player) {
+        return net.camacraft.camafy.minigame.MatchPolicies.combatTags(player);
     }
 
     /** The end of {@code player}'s tag in game time, or 0. */
@@ -217,7 +230,7 @@ public final class Combat {
         TAGS.entrySet().removeIf(entry -> {
             ServerPlayer p = s.getPlayerList().getPlayer(entry.getKey());
             long left = entry.getValue() - now;
-            if (left <= 0) {
+            if (left <= 0 || (p != null && !tagsAllowed(p))) {
                 if (p != null) ended(p);
                 return true;
             }

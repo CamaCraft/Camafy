@@ -318,6 +318,15 @@ public final class Announcements {
             found.add("serverList: no text (\"motd\": a text or a list; \\n starts its second line)");
             return null;
         }
+        // 0.1.134: placeholders, filled every second
+        for (String m : motds) {
+            for (String ph : AnnounceRule.placeholders(m)) {
+                if (!AnnounceRule.SERVER_LIST_PLACEHOLDERS.contains(ph)) {
+                    found.add("serverList: {" + ph + "} is no placeholder of the server list (they are "
+                            + AnnounceRule.SERVER_LIST_PLACEHOLDERS.stream().sorted().toList() + ")");
+                }
+            }
+        }
         return new AnnounceRules.ServerList(List.copyOf(motds), pick, every);
     }
 

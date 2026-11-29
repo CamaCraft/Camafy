@@ -28,7 +28,49 @@ public final class ExtraSlots {
 
         /** Removes every stack in these slots that {@code test} accepts; how many stacks went. */
         int removeIf(ServerPlayer player, Predicate<ItemStack> test);
+
+        /**
+         * Copies of every stack in these slots with each slot's name (0.1.134), a name unique on the server and stable
+         * while the player has the slot (Curios: {@code curios:<slot id>/<index>}). Empty by default: a provider built
+         * before it names no slot.
+         */
+        default List<SlotStack> named(ServerPlayer player) {
+            return List.of();
+        }
+
+        /**
+         * Every named slot {@code player} has, the empty ones with {@link ItemStack#EMPTY} (0.1.134: a staff screen
+         * that may fill an empty slot). By default the filled ones ({@link #named}).
+         */
+        default List<SlotStack> slots(ServerPlayer player) {
+            return named(player);
+        }
+
+        /**
+         * Puts {@code stack} into the named slot of {@code player} when that slot is this provider's, exists, is empty
+         * and takes the item (0.1.134); false otherwise, and nothing changed. On true the stack counts as placed (a provider may
+         * keep a copy): the caller doesn't use it again.
+         */
+        default boolean place(ServerPlayer player, String slot, ItemStack stack) {
+            return false;
+        }
+
+        /** A copy of what is in the named slot, or empty (also when the slot is not this provider's). 0.1.134. */
+        default ItemStack get(ServerPlayer player, String slot) {
+            return ItemStack.EMPTY;
+        }
+
+        /**
+         * Sets the named slot to {@code stack} (empty clears it), whatever it held; false when the slot is not this
+         * provider's or doesn't exist, or the item can't go there. 0.1.134.
+         */
+        default boolean set(ServerPlayer player, String slot, ItemStack stack) {
+            return false;
+        }
     }
+
+    /** A stack in a slot of another mod's, with the slot's name ({@link Provider#named}). 0.1.134. */
+    public record SlotStack(String slot, ItemStack stack) {}
 
     private static final List<Provider> PROVIDERS = new CopyOnWriteArrayList<>();
     private static final java.util.Set<Class<?>> FAILED = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -78,6 +120,78 @@ public final class ExtraSlots {
             }
         }
         return n;
+    }
+
+    /**
+     * Copies of everything in every registered slot of {@code player} with each slot's name (0.1.134: a kit saved from a
+     * player puts each item back where it was), or null when a provider failed. Slots of a provider that names none are
+     * left out: {@link #copy} still has them.
+     */
+    public static List<SlotStack> named(ServerPlayer player) {
+        List<SlotStack> out = new ArrayList<>();
+        for (Provider p : PROVIDERS) {
+            try {
+                for (SlotStack s : p.named(player)) if (s != null && s.slot() != null && s.stack() != null && !s.stack().isEmpty()) out.add(s);
+            } catch (RuntimeException | LinkageError e) {
+                failed(p, e);
+                return null;
+            }
+        }
+        return out;
+    }
+
+    /** Every named slot of {@code player}, empty ones included ({@link Provider#slots}), or null when a provider failed. 0.1.134. */
+    public static List<SlotStack> slots(ServerPlayer player) {
+        List<SlotStack> out = new ArrayList<>();
+        for (Provider p : PROVIDERS) {
+            try {
+                for (SlotStack s : p.slots(player)) if (s != null && s.slot() != null) out.add(s.stack() == null ? new SlotStack(s.slot(), ItemStack.EMPTY) : s);
+            } catch (RuntimeException | LinkageError e) {
+                failed(p, e);
+                return null;
+            }
+        }
+        return out;
+    }
+
+    /** Puts {@code stack} into the named slot when it is empty and takes it ({@link Provider#place}); false when no provider did. 0.1.134. */
+    public static boolean place(ServerPlayer player, String slot, ItemStack stack) {
+        if (slot == null || stack == null || stack.isEmpty()) return false;
+        for (Provider p : PROVIDERS) {
+            try {
+                if (p.place(player, slot, stack)) return true;
+            } catch (RuntimeException | LinkageError e) {
+                failed(p, e);
+            }
+        }
+        return false;
+    }
+
+    /** A copy of what the named slot holds, or empty. 0.1.134. */
+    public static ItemStack get(ServerPlayer player, String slot) {
+        if (slot == null) return ItemStack.EMPTY;
+        for (Provider p : PROVIDERS) {
+            try {
+                ItemStack s = p.get(player, slot);
+                if (s != null && !s.isEmpty()) return s;
+            } catch (RuntimeException | LinkageError e) {
+                failed(p, e);
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+
+    /** Sets the named slot to {@code stack} (empty clears it); false when no provider has that slot or took the item. 0.1.134. */
+    public static boolean set(ServerPlayer player, String slot, ItemStack stack) {
+        if (slot == null) return false;
+        for (Provider p : PROVIDERS) {
+            try {
+                if (p.set(player, slot, stack == null ? ItemStack.EMPTY : stack)) return true;
+            } catch (RuntimeException | LinkageError e) {
+                failed(p, e);
+            }
+        }
+        return false;
     }
 
     private static void failed(Provider p, Throwable e) {

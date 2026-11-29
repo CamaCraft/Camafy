@@ -110,6 +110,53 @@ public final class LocalChat {
         ROUTERS.removeIf(e -> e.id.equals(id));
     }
 
+    // ---- the formatter (0.1.134) -------------------------------------------------------------------------------------
+
+    private static volatile ChatFormatter formatter;
+
+    /**
+     * Sets (or with null takes away) the mod that lays chat lines out ({@link ChatFormatter}): one per server, a later
+     * one replaces an earlier one. With one set, plain public chat is delivered by Camafy too (to everyone who may
+     * hear it), so its lines take the formatter's layout.
+     */
+    public static void setFormatter(ResourceLocation id, @Nullable ChatFormatter f) {
+        formatter = f;
+        Camafy.LOGGER.info("[Camafy] chat lines are laid out by {}", f == null ? "nobody (vanilla's layout)" : id);
+    }
+
+    /** Whether a mod lays chat lines out. */
+    public static boolean hasFormatter() {
+        return formatter != null;
+    }
+
+    /** A command's message as the formatter shows it ({@link ChatFormatter#content}); the message itself without one. */
+    public static PlayerChatMessage shownContent(@Nullable ServerPlayer sender, PlayerChatMessage message) {
+        ChatFormatter f = formatter;
+        if (f == null || message == null) return message;
+        try {
+            PlayerChatMessage m = f.content(sender, message);
+            return m == null ? message : m;
+        } catch (Throwable t) {
+            LogOnce.error(Camafy.LOGGER, "camafy-chat-formatter-content", "[Camafy] the chat formatter threw on a message's content; it is shown as typed (logged once)", t);
+            return message;
+        }
+    }
+
+    /** The formatter's bound for a line, or Camafy's own (the tag before the name) when there is none or it declines. */
+    private static ChatType.Bound formatted(ServerPlayer sender, PlayerChatMessage message, ChatType.Bound bound,
+                                            @Nullable Component tag, String channel) {
+        ChatFormatter f = formatter;
+        if (f != null) {
+            try {
+                ChatType.Bound b = f.format(sender, message, bound, tag, channel);
+                if (b != null) return b;
+            } catch (Throwable t) {
+                LogOnce.error(Camafy.LOGGER, "camafy-chat-formatter", "[Camafy] the chat formatter threw; lines keep Camafy's layout (logged once)", t);
+            }
+        }
+        return tagged(sender, bound, tag);
+    }
+
     /**
      * Whether Camafy routes player chat at all: its mixin is in place and {@code -Dcamafy.chatRouting} isn't false.
      * A mod with chat rules of its own (Game Start) registers a {@link ChatRouter} while this is true and keeps its own
@@ -372,18 +419,20 @@ public final class LocalChat {
             to.add(sender);
             for (ServerPlayer p : route.recipients()) if (p != null && p != sender) to.add(p);
             PlayerChatMessage sent = withText(message, parsed, raw);
-            deliver(list, sent, sender, tagged(sender, bound, route.tag()), to);
+            deliver(list, sent, sender, formatted(sender, sent, bound, route.tag(), String.valueOf(route.label())), to);
             record("chat", sender, channel.id(), e.id + ":" + route.label(), to, parsed.text(), null);
             return true;
         }
 
         if (!local) {
             // vanilla's broadcast, without anyone a router keeps the sender from (an isolated match)
-            if (ROUTERS.isEmpty()) return false;
+            if (ROUTERS.isEmpty() && formatter == null) return false;
             List<ServerPlayer> to = new ArrayList<>();
             for (ServerPlayer p : list.getPlayers()) if (mayHear(sender, p)) to.add(p);
-            if (to.size() == list.getPlayers().size()) return false;
-            deliver(list, message, sender, bound, to);
+            // 0.1.134: a formatter's layout for plain public chat (its bound; vanilla's own when it declines)
+            ChatType.Bound laidOut = formatter == null ? bound : formatted(sender, message, bound, null, "all");
+            if (laidOut == bound && to.size() == list.getPlayers().size()) return false;
+            deliver(list, message, sender, laidOut, to);
             record("chat", sender, "all", "vanilla-isolated", to, raw, null);
             return true;
         }
@@ -402,7 +451,8 @@ public final class LocalChat {
         if (sel.channel() == ChatChannel.SHOUT) {
             SHOUT_READY_AT.put(sender.getUUID(), Util.getMillis() + ChatConfig.shoutCooldownSeconds() * 1000L);
         }
-        deliver(list, withText(message, parsed, raw), sender, tagged(sender, bound, sel.tag()), sel.recipients());
+        PlayerChatMessage shown = withText(message, parsed, raw);
+        deliver(list, shown, sender, formatted(sender, shown, bound, sel.tag(), sel.channel().id()), sel.recipients());
         record("chat", sender, sel.channel().id(), sel.channel().id(), sel.recipients(), parsed.text(), null);
         if (sel.recipients().size() <= 1 && ChatConfig.tellWhenNobodyHears()
                 && (sel.channel() == ChatChannel.TALK || sel.channel() == ChatChannel.SHOUT)) {

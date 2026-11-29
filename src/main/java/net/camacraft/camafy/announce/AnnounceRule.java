@@ -111,13 +111,15 @@ public record AnnounceRule(String id, Event event, List<String> filter, Target t
 
     /** Every placeholder a text may hold. */
     public static final Set<String> PLACEHOLDERS = Set.of("player", "uuid", "online", "max", "server", "dimension", "x", "y", "z",
-            "advancement", "death", "killer", "entity", "victim", "command", "date", "time");
+            "advancement", "death", "killer", "entity", "victim", "command", "date", "time", "network_online");
+    /** The placeholders the server list's text may hold (0.1.134): counts, the room, the server's name, the date and time. */
+    public static final Set<String> SERVER_LIST_PLACEHOLDERS = Set.of("online", "max", "server", "network_online", "date", "time");
     /**
      * The placeholders a command may hold: names, numbers and ids the server knows, never text a player chose (a name
      * tag, a death message, the command they typed), which could change what the command does.
      */
     public static final Set<String> COMMAND_SAFE = Set.of("player", "uuid", "online", "max", "server", "dimension", "x", "y", "z",
-            "entity", "date", "time");
+            "entity", "date", "time", "network_online");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([a-z_]+)}");
     private static final Set<String> KEYS = Set.of("id", "when", "to", "permission", "level", "dimension", "once", "cooldown",
             "sharedCooldown", "chance", "delay", "pick", "variants", "commands", "advancement", "entity", "command",

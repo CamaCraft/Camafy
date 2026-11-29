@@ -102,6 +102,8 @@ public final class AnnounceRules {
     private static String originalMotd;
     private static String shownMotd;
     private static long motdChangedAt;
+    /** The text of a cycled or random server list now shown (its placeholders are filled again every second). */
+    private static int motdIndex = -1;
 
     private AnnounceRules() {}
 
@@ -130,7 +132,10 @@ public final class AnnounceRules {
             if (e.phase != TickEvent.Phase.END) return;
             ticks++;
             runDue(e.getServer());
-            if (ticks % 20 == 0) updateMotd(e.getServer());
+            if (ticks % 20 == 0) {
+                NetworkCount.tick(e.getServer()); // 0.1.134: this server's count for the network's {network_online}
+                updateMotd(e.getServer());
+            }
         });
         forge.addListener((ServerStoppedEvent e) -> {
             synchronized (PENDING) {
@@ -142,6 +147,8 @@ public final class AnnounceRules {
             motdCaptured = false;
             originalMotd = null;
             shownMotd = null;
+            motdIndex = -1;
+            NetworkCount.stopped();
         });
     }
 
@@ -274,6 +281,8 @@ public final class AnnounceRules {
     private static void consider(AnnounceRule rule, ServerPlayer player, @Nullable String subject, @Nullable Predicate<String> hasTag,
                                  Map<String, String> extra) {
         if (!rule.filterMatches(subject, hasTag)) return;
+        // 0.1.134: what a vanished player does (a login, a leave, a death, an advancement) is told to nobody else; a rule to the player alone still shows
+        if (rule.to() != AnnounceRule.Target.PLAYER && net.camacraft.camafy.social.Vanish.isVanished(player.getUUID())) return;
         if (rule.level() > 0 && !player.hasPermissions(rule.level())) return;
         if (rule.permission() != null && Permissions.has(player, Camafy.MODID, "announce." + rule.permission(), 4) == rule.permissionNegated()) return;
         if (!rule.dimensions().isEmpty() && !Dimensions.matches(player.level(), rule.dimensions())) return;
@@ -477,7 +486,8 @@ public final class AnnounceRules {
         MinecraftServer server = player.server;
         v.put("player", player.getGameProfile().getName());
         v.put("uuid", player.getUUID().toString());
-        v.put("online", String.valueOf(server.getPlayerCount()));
+        v.put("online", String.valueOf(NetworkCount.visibleOnline(server))); // 0.1.134: vanished players not counted
+        v.put("network_online", String.valueOf(NetworkCount.networkOnline(server)));
         v.put("max", String.valueOf(server.getMaxPlayers()));
         v.put("server", serverName());
         v.put("dimension", player.level().dimension().location().toString());
@@ -500,6 +510,22 @@ public final class AnnounceRules {
 
     // ------------------------------------------------------------------ the server list
 
+    /**
+     * The placeholders of the server list's text (0.1.134; {@link AnnounceRule#SERVER_LIST_PLACEHOLDERS}): the players
+     * here and on the whole network ({@link NetworkCount}), the room here, the server's name, the date and time.
+     */
+    static Map<String, String> serverListValues(MinecraftServer server) {
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("online", String.valueOf(NetworkCount.visibleOnline(server)));
+        v.put("max", String.valueOf(server.getMaxPlayers()));
+        v.put("server", serverName());
+        v.put("network_online", String.valueOf(NetworkCount.networkOnline(server)));
+        ZonedDateTime now = ZonedDateTime.now(ScheduleConfig.zone());
+        v.put("date", DATE.format(now));
+        v.put("time", TIME.format(now));
+        return v;
+    }
+
     /** Puts the file's server-list text in place (or server.properties' back when the file has none). Server thread. */
     static void updateMotd(MinecraftServer server) {
         ServerList list = serverList;
@@ -517,12 +543,15 @@ public final class AnnounceRules {
             if (n == 1) i = 0;
             else if (list.pick() == AnnounceRule.Pick.DAY) i = (int) Math.floorMod(LocalDate.now(ScheduleConfig.zone()).toEpochDay(), (long) n);
             else {
-                if (shownMotd != null && motdChangedAt != 0 && now - motdChangedAt < list.everySeconds() * 1000L) return;
-                motdChangedAt = now;
-                i = list.pick() == AnnounceRule.Pick.CYCLE ? Math.floorMod(CYCLES.merge("serverList", 1, Integer::sum) - 1, n)
-                        : ThreadLocalRandom.current().nextInt(n);
+                // 0.1.134: the text picked stays until its time is up, but its placeholders are filled again every second
+                if (motdIndex < 0 || motdIndex >= n || motdChangedAt == 0 || now - motdChangedAt >= list.everySeconds() * 1000L) {
+                    motdChangedAt = now;
+                    motdIndex = list.pick() == AnnounceRule.Pick.CYCLE ? Math.floorMod(CYCLES.merge("serverList", 1, Integer::sum) - 1, n)
+                            : ThreadLocalRandom.current().nextInt(n);
+                }
+                i = motdIndex;
             }
-            want = list.motds().get(i).replaceAll("&([0-9a-fk-orA-FK-OR])", "§$1").replace("\\n", "\n");
+            want = AnnounceRule.fill(list.motds().get(i), serverListValues(server)).replaceAll("&([0-9a-fk-orA-FK-OR])", "§$1").replace("\\n", "\n");
         }
         if (!java.util.Objects.equals(want, server.getMotd())) {
             server.setMotd(want);

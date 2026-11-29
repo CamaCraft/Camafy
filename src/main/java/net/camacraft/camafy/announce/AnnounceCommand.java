@@ -29,10 +29,13 @@ import java.util.function.Function;
  * colour codes; a title takes {@code |} between the title and its subtitle.
  * <ul>
  * <li>{@code /announce chat <text>}: a chat line with the sound.</li>
- * <li>{@code /announce title <title> [| <subtitle>]}: a title on everyone's screen, also as a chat line.</li>
+ * <li>{@code /announce title <title> [| <subtitle>]}: a title on everyone's screen, and nothing in chat (0.1.134:
+ * until then it was also sent as a chat line).</li>
  * <li>{@code /announce actionbar <text>}: a line over the hotbar.</li>
  * <li>{@code /announce countdown <seconds> <text>}: a boss bar emptying for that long ({@code {time}} in the text is
- * what is left), also as a chat line.</li>
+ * what is left), and nothing in chat (0.1.134).</li>
+ * An announcement shows in chat only when it has a chat line: {@code /announce chat}, or an entry of the file with
+ * {@code "chat"} beside its title or countdown.
  * <li>{@code /announce send <id>}: an announcement of {@code config/camafy-announcements.json}, now.</li>
  * <li>{@code /announce list}, {@code /announce reload}: the file's announcements and when each comes next; read it again.</li>
  * </ul>
@@ -92,14 +95,16 @@ final class AnnounceCommand {
             String raw = StringArgumentType.getString(c, "text");
             int bar = raw.indexOf('|');
             String title = bar < 0 ? raw.trim() : raw.substring(0, bar).trim(), sub = bar < 0 ? "" : raw.substring(bar + 1).trim();
-            return make(title + (sub.isEmpty() ? "" : " &r&7- " + sub), title, sub, "", 0, network);
+            // 0.1.134: a title only (it was sent as a chat line too, so every title showed twice)
+            return make("", title, sub, "", 0, network);
         })));
         node.then(Commands.literal("actionbar").then(text(c -> make("", "", "", StringArgumentType.getString(c, "text"), 0, network))));
         node.then(Commands.literal("countdown").then(Commands.argument("seconds", IntegerArgumentType.integer(1, 86_400))
                 .then(text(c -> {
                     String t = StringArgumentType.getString(c, "text");
                     int s = IntegerArgumentType.getInteger(c, "seconds");
-                    return new Announcement(t.replace("{time}", Schedule.span(java.time.Duration.ofSeconds(s))), "", "", "", s,
+                    // 0.1.134: the boss bar only, no chat line beside it
+                    return new Announcement("", "", "", "", s,
                             t.contains("{time}") ? t : t + " &7{time}", BossEvent.BossBarColor.YELLOW, null, 1f, 1f, network);
                 }))));
     }

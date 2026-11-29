@@ -277,7 +277,7 @@ public final class CombatBodies {
 
     /** A player logs out: in combat, they leave a body. */
     static void leave(ServerPlayer p) {
-        if (!CombatConfig.enabled() || !CombatConfig.bodyOnLogout() || !Combat.counts(p)) return;
+        if (!CombatConfig.enabled() || !CombatConfig.bodyOnLogout() || !Combat.counts(p) || !Combat.tagsAllowed(p)) return;
         long now = Combat.now(p.server);
         long end = Combat.tagEnd(p.getUUID());
         if (end <= now) return;

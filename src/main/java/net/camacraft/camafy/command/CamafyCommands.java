@@ -81,6 +81,8 @@ public final class CamafyCommands {
         }));
         // 0.1.110: the patches for other mods and the game, on or off and why
         root.then(net.camacraft.camafy.patch.PatchCommand.node());
+        // 0.1.134: what holds each world's chunks in memory (holders, tickets by type, the heap)
+        root.then(ChunksCommand.node());
         d.register(root);
     }
 }

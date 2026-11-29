@@ -46,6 +46,9 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.vs.ShipCreatePacketReplaceMixin",
             "net.camacraft.camafy.mixin.vs.ShipUnloadKeepChunksMixin",
             "net.camacraft.camafy.mixin.vs.ServerShipWorldDimensionsMixin",
+            "net.camacraft.camafy.mixin.vs.ChunkMapVsTerrainScanMixin",
+            "net.camacraft.camafy.mixin.vs.ServerLevelVsTerrainScanArmMixin",
+            "net.camacraft.camafy.mixin.vs.ServerLevelVsTerrainScanDisarmMixin",
             "net.camacraft.camafy.mixin.vs.VsPipelineTickRateMixin",
             "net.camacraft.camafy.mixin.vs.VsPhysicsLoopTickRateMixin",
             "net.camacraft.camafy.mixin.client.vs.ClientChunkCacheShipChunksMixin");
@@ -227,6 +230,18 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.cataclysm.")) {
             // 0.1.118: L_Ender's Cataclysm 3's dart traps hold fire where entities don't tick (compat.cataclysm.DartTraps)
             return modVersionStartsWith("cataclysm", "3.") && !"false".equals(System.getProperty("camafy.cataclysmDartTraps"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.jade.")) {
+            // 0.1.134: Jade 11 shows nothing of what a container Locks Reforged keeps locked holds (compat.jade.JadeLockedStorage)
+            return modVersionStartsWith("jade", "11.") && hasMod("locks") && !"false".equals(System.getProperty("camafy.jadeLockedStorage"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.smoothmovement.")) {
+            // 0.1.134: Smooth Movement 3.x judges lag against /tick's rate and stands down while frozen, stepped or sprinting (compat.smoothmovement.SmoothMovementTicks)
+            return modVersionStartsWith("smoothmovement", "1.20.1-3.") && !"false".equals(System.getProperty("camafy.smoothMovementTickRate"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.smoothmovement.")) {
+            // 0.1.134: Smooth Movement 3.x's client items take the server's velocity in their own frame under a turned gravity (compat.smoothmovement.SmoothMovementItems)
+            return modVersionStartsWith("smoothmovement", "1.20.1-3.") && !"false".equals(System.getProperty("camafy.smoothMovementItemGravity"));
         }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.aether.")) {
             // 0.1.124: the Aether 1.20.1-1.5.2 and later puts its saved health back on a living player only (compat.aether.AetherSavedHealth)

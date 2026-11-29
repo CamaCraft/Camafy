@@ -113,6 +113,34 @@ public final class Parties {
         return p != null && p.has(b);
     }
 
+    /**
+     * A party pull would take {@code member} away from a match, a queue or a lobby they are in (0.1.134): instead of
+     * moving them, the provider asks them, with choices to click (CamaCraft Social: "Bob (your party's leader)
+     * {@code what}. [Leave this game and follow] [Stay here] [Leave the party]", lapsing after a while as a stay). When
+     * the member chooses to follow, the provider takes them out of their match the host's own way
+     * ({@code MatchPolicies.leaveMatch}) and, once they are out, runs {@code onFollow} on the server thread: the caller's
+     * pull of that one member. {@code what} says where the leader went, after the leader's name ("joined Bed Wars",
+     * "went to test1"). Returns whether the member was asked; false without a provider, or for a member the provider
+     * won't ask (then the caller leaves the member where they are, as before). Never for a player a rule holds (a
+     * jail): ask {@code MatchPolicies.mayUse} first. Server thread.
+     * <pre>{@code
+     * if (MatchPolicies.inMatch(m) || MatchPolicies.inQueue(m)) {
+     *     Parties.offerFollow(m, leader, "joined " + gameName, () -> pull(m));   // asked; pulled only on Follow
+     *     continue;
+     * }
+     * }</pre>
+     */
+    public static boolean offerFollow(net.minecraft.server.level.ServerPlayer member, UUID leader, String what, Runnable onFollow) {
+        Entry e = provider;
+        if (e == null || member == null || leader == null || onFollow == null) return false;
+        try {
+            return e.provider.offerFollow(member, leader, what == null ? "" : what, onFollow);
+        } catch (RuntimeException ex) {
+            fail(e, ex);
+            return false;
+        }
+    }
+
     /** Hears that a player's party changed: joined, left, a new leader, disbanded (on the server thread). */
     public static void listen(Consumer<UUID> listener) {
         if (listener != null) LISTENERS.add(listener);

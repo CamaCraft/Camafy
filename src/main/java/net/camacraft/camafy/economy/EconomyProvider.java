@@ -54,4 +54,75 @@ public interface EconomyProvider {
      * balance can't cover it. The result's balance is the payer's.
      */
     CompletableFuture<EconomyResult> transfer(UUID from, UUID to, long amount, EconomyReason reason);
+
+    /** One place of {@link #top}: the player, the name the economy knows them by (may be empty) and their balance. */
+    record Rank(UUID player, String name, long balance) {}
+
+    /**
+     * The {@code limit} richest accounts, richest first (0.1.134; a leaderboard, a reward for the top of the month).
+     * An economy that can't rank its accounts answers an empty list, the default.
+     */
+    default CompletableFuture<java.util.List<Rank>> top(int limit) {
+        return CompletableFuture.completedFuture(java.util.List.of());
+    }
+
+    // ------------------------------------------------------------------ currencies (0.1.135)
+
+    /**
+     * The id of the economy's own currency, the one every call without a currency means ({@code craftcoins}): lower
+     * case letters, digits and {@code _}. By default the plural name made into an id.
+     */
+    default String mainCurrency() {
+        String id = currencyPlural().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "");
+        return id.isEmpty() ? "coins" : id;
+    }
+
+    /** Whether the economy keeps this currency now ({@code camacoins} only while its ledger is switched on). The main one always. */
+    default boolean hasCurrency(String currency) {
+        return mainCurrency().equals(currency);
+    }
+
+    /** Every currency it keeps now, the main one first. */
+    default java.util.List<String> currencies() {
+        return java.util.List.of(mainCurrency());
+    }
+
+    default String currencySingular(String currency) {
+        return currencySingular();
+    }
+
+    default String currencyPlural(String currency) {
+        return currencyPlural();
+    }
+
+    /** An amount of a currency as players read it. */
+    default String format(long amount, String currency) {
+        if (mainCurrency().equals(currency)) return format(amount);
+        return String.format(Locale.ROOT, "%,d", amount) + " " + (Math.abs(amount) == 1 ? currencySingular(currency) : currencyPlural(currency));
+    }
+
+    /*
+     * The calls with a currency. Camafy hands the provider a currency it said it keeps ({@link #hasCurrency}), never
+     * the main one (that goes to the calls above), so an economy with one currency needs none of these.
+     */
+
+    default CompletableFuture<EconomyResult> balance(UUID player, String currency) {
+        return CompletableFuture.completedFuture(EconomyResult.refused("there is no currency " + currency));
+    }
+
+    default CompletableFuture<EconomyResult> deposit(UUID player, long amount, EconomyReason reason, String currency) {
+        return CompletableFuture.completedFuture(EconomyResult.refused("there is no currency " + currency));
+    }
+
+    default CompletableFuture<EconomyResult> withdraw(UUID player, long amount, EconomyReason reason, String currency) {
+        return CompletableFuture.completedFuture(EconomyResult.refused("there is no currency " + currency));
+    }
+
+    default CompletableFuture<EconomyResult> set(UUID player, long amount, EconomyReason reason, String currency) {
+        return CompletableFuture.completedFuture(EconomyResult.refused("there is no currency " + currency));
+    }
+
+    default CompletableFuture<EconomyResult> transfer(UUID from, UUID to, long amount, EconomyReason reason, String currency) {
+        return CompletableFuture.completedFuture(EconomyResult.refused("there is no currency " + currency));
+    }
 }

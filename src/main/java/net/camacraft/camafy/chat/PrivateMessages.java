@@ -229,7 +229,9 @@ public final class PrivateMessages {
     }
 
     /** Vanilla's delivery ({@code MsgCommand.sendMessage}), then the handlers hear of it. */
-    private static void deliverHere(CommandSourceStack source, Collection<ServerPlayer> targets, PlayerChatMessage message) {
+    private static void deliverHere(CommandSourceStack source, Collection<ServerPlayer> targets, PlayerChatMessage typed) {
+        // 0.1.134: the chat formatter's content (colour codes the sender may use); the handlers hear the same message
+        PlayerChatMessage message = LocalChat.shownContent(source.getPlayer(), typed);
         ChatType.Bound incoming = ChatType.bind(ChatType.MSG_COMMAND_INCOMING, source);
         OutgoingChatMessage outgoing = OutgoingChatMessage.create(message);
         boolean filtered = false;

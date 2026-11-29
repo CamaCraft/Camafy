@@ -65,7 +65,11 @@ public final class Camafy {
         net.camacraft.camafy.bans.ItemBans.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // item bans: /itemban, recipes, inventories, pickups, use, placing (0.1.70)
         net.camacraft.camafy.bans.MatchView.init(); // a per-player JEI view of a minigame's items (0.1.82)
         net.camacraft.camafy.enchant.EnchantControl.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // enchantment control, camafy-enchantments.json, /enchantments (0.1.109)
+        net.camacraft.camafy.itemstats.ItemStats.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // item stats changed live: /itemstats, camafy-itemstats.json (0.1.134, patch item_stats)
+        net.camacraft.camafy.mobequipment.MobEquipment.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // what mobs spawn with: camafy-mobequipment.json, /mobequipment (0.1.134, patch mob_equipment)
         net.camacraft.camafy.field.Fields.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:field: areas shown as an animated wall, a minigame's zone (0.1.100)
+        net.camacraft.camafy.region.RegionSelections.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // the staff's region selection tool (0.1.134): idle until a mod hands the tool out
+        net.camacraft.camafy.map.MapMarkers.init(); // camafy:markers: places a server shows on players' maps as Xaero waypoints (0.1.136; nothing until a mod shows a group)
         net.camacraft.camafy.minigame.ui.MatchUiNet.init(); // camafy:matchui: a match's HUD widgets and waypoints on a client with Camafy (0.1.94; clientbound only since 0.1.95)
         net.camacraft.camafy.minigame.MechanicGates.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:mechanics: refusals of mechanics clients make (0.1.95)
         net.camacraft.camafy.compat.combatroll.CombatRolls.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Combat Roll refused and tuned by a host (0.1.95)
@@ -86,6 +90,8 @@ public final class Camafy {
         net.camacraft.camafy.combat.blame.KillCredit.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // kills by hazards players made credited to them, camafy-killcredit.json, /killcredit (0.1.112)
         net.camacraft.camafy.tooltip.TooltipCommands.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // /camafy tooltip: plain or per-item hidden lines on a held item (0.1.132)
         net.camacraft.camafy.portal.DyedPortals.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch dyed_portals: nether portals dyed by creative players and staff, camafy:portals (0.1.128)
+        net.camacraft.camafy.social.DisplayNames.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // a shown name a mod gives a player, camafy:names (0.1.134; nothing until a mod sets one)
+        net.camacraft.camafy.skin.PlayerSkins.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // another signed skin on a player, camafy:skin (0.1.134; nothing until a mod sets one)
         net.camacraft.camafy.protection.LoginProtection.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch login_protection: protected until in control after a login, a hop or a dimension change, camafy:protection (0.1.129)
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();
