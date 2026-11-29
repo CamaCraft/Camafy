@@ -29,9 +29,9 @@ import java.util.Locale;
  * the player, else the one they look at; {@code node add <name> [pauseSeconds] [pose]} adds the player's position as a
  * node ({@code pose}: the ship arrives as it stands now, orientation and scale); {@code node set <name> <index>
  * rotation <yaw> <pitch> <roll>}, {@code ... scale <scale>}, {@code ... pause <seconds>}, {@code ... keep} (no
- * orientation or scale asked); {@code node list|remove|clear}, {@code mode <name> loop|bounce|once}, {@code speed <name>
+ * orientation or scale asked); {@code node list|remove|clear}, {@code mode <name> loop|bounce|once|restart}, {@code speed <name>
  * <m/s>}, {@code start|stop|remove <name>}, {@code goto <name> <node>}, {@code bind <name>} (another ship), {@code list},
- * {@code info <name>}; {@code spin <name> <yaw/s> [pitch/s] [roll/s]} turns the ship continuously (0 stops it). Since 0.1.82.
+ * {@code info <name>}, {@code view <name> [seconds]} (the path drawn as particles for the sender only; {@code unview}); {@code spin <name> <yaw/s> [pitch/s] [roll/s]} turns the ship continuously (0 stops it). Since 0.1.82.
  */
 public final class ShipPathCommand {
     private ShipPathCommand() {}
@@ -106,13 +106,13 @@ public final class ShipPathCommand {
                     return ok(ctx, "Path '" + path.name + "' has no nodes now.");
                 }))));
         root.then(Commands.literal("mode").then(named().then(Commands.argument("mode", StringArgumentType.word())
-                .suggests((c, b) -> SharedSuggestionProvider.suggest(List.of("loop", "bounce", "once"), b)).executes(ctx -> {
+                .suggests((c, b) -> SharedSuggestionProvider.suggest(List.of("loop", "bounce", "once", "restart"), b)).executes(ctx -> {
                     ShipPaths.Path path = path(ctx);
                     if (path == null) return 0;
                     try {
                         path.mode = ShipPaths.Mode.valueOf(StringArgumentType.getString(ctx, "mode").toUpperCase(Locale.ROOT));
                     } catch (IllegalArgumentException e) {
-                        return fail(ctx, "Mode is loop, bounce or once.");
+                        return fail(ctx, "Mode is loop, bounce, once or restart.");
                     }
                     ShipPaths.changed(path);
                     return ok(ctx, "Path '" + path.name + "' runs " + path.mode.name().toLowerCase(Locale.ROOT) + ".");
@@ -155,6 +155,14 @@ public final class ShipPathCommand {
             ShipPaths.changed(path);
             return ok(ctx, "Path '" + path.name + "' heads for node " + i + ".");
         }))));
+        root.then(Commands.literal("view").then(named()
+                .executes(ctx -> view(ctx, 30))
+                .then(Commands.argument("seconds", IntegerArgumentType.integer(1, 600)).executes(ctx -> view(ctx, IntegerArgumentType.getInteger(ctx, "seconds"))))));
+        root.then(Commands.literal("unview").executes(ctx -> {
+            ServerPlayer p = ctx.getSource().getPlayer();
+            if (p == null) return fail(ctx, "A player must run this.");
+            return ok(ctx, ShipPathView.hide(p) ? "Path view hidden." : "No path was shown.");
+        }));
         root.then(Commands.literal("remove").then(named().executes(ctx -> {
             ShipPaths.Path path = path(ctx);
             if (path == null) return 0;
@@ -185,6 +193,21 @@ public final class ShipPathCommand {
             for (ShipPaths.Path p : ShipPaths.all()) names.add(p.name);
             return SharedSuggestionProvider.suggest(names, b);
         });
+    }
+
+    /** Draws the path for the sender only: nodes as columns (green first, red last), legs as dust from blue to red, the closing leg orange. */
+    private static int view(CommandContext<CommandSourceStack> ctx, int seconds) {
+        ServerPlayer p = ctx.getSource().getPlayer();
+        if (p == null) return fail(ctx, "A player must run this.");
+        ShipPaths.Path path = path(ctx);
+        if (path == null) return 0;
+        if (path.nodes.isEmpty()) return fail(ctx, "Path '" + path.name + "' has no nodes.");
+        if (!path.dimension.equals(p.serverLevel().dimension())) return fail(ctx, "Path '" + path.name + "' is in " + path.dimension.location() + ".");
+        ShipPathView.show(p, path.name, seconds);
+        StringBuilder sb = new StringBuilder("Showing '" + path.name + "' for " + seconds + "s (" + path.mode.name().toLowerCase(Locale.ROOT)
+                + "): green = first node, red = last, legs blue to red" + (ShipPathView.legCount(path) == path.nodes.size() ? ", orange = back to the first" : "") + ".");
+        for (int i = 0; i < path.nodes.size(); i++) sb.append("\n ").append(describe(i, path.nodes.get(i), path.running && i == path.index));
+        return ok(ctx, sb.toString());
     }
 
     private static String spinText(ShipPaths.Path p) {

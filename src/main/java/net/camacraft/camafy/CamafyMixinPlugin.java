@@ -183,7 +183,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             // 0.1.107: other mods' recipe-book screens (Biomancy's Bio-Forge) keep their recipes under Not Enough Recipe Book (client.compat.nerb)
             {"net.camacraft.camafy.mixin.client.nerb.", "nerb", "camafy.nerbRecipeCollections"},
             // 0.1.107: the price of each trip in Waystones' list, as the server priced it (economy.travel.TravelQuotes)
-            {"net.camacraft.camafy.mixin.client.waystones.", "waystones", "camafy.waystonesPrices"}};
+            {"net.camacraft.camafy.mixin.client.waystones.", "waystones", "camafy.waystonesPrices"},
+            // 0.1.137: the server's map markers (client.compat.xaero.XaeroWaypoints.fixed) are never deleted, disabled or listed
+            {"net.camacraft.camafy.mixin.client.xaero.", "xaerominimap", "camafy.xaeroFixedMarkers"},
+            {"net.camacraft.camafy.mixin.client.xaeroworldmap.", "xaeroworldmap", "camafy.xaeroFixedMarkers"}};
 
     /** 0.1.96: Multimine's progress packets held to what the server can check (compat.multimine.MultiMineGuard). */
     private static final String MULTIMINE_GUARD_MIXINS = "net.camacraft.camafy.mixin.multimineguard.";

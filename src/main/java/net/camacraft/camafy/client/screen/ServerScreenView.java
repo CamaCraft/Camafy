@@ -1499,17 +1499,33 @@ public final class ServerScreenView extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        // innermost first; an area at its end in the wheel's direction, or one that can't scroll, hands the wheel to the
+        // area round it (scroll chaining), so the page moves without the pointer leaving a list or a text area
         for (AbstractWidget w : widgets.values()) {
-            if (w.visible && w instanceof MultiLineEditBox area && area.isMouseOver(mouseX, mouseY) && area.mouseScrolled(mouseX, mouseY, delta)) return true;
+            if (w.visible && w instanceof MultiLineEditBox area && area.isMouseOver(mouseX, mouseY)
+                    && (!(area instanceof ScreenWidgets.TextArea t) || t.canScroll(delta))
+                    && area.mouseScrolled(mouseX, mouseY, delta)) return true;
         }
         for (int i = regions.size() - 1; i >= 0; i--) {
             Region r = regions.get(i);
             if (r.max() <= 0 || !r.seen.contains(mouseX, mouseY)) continue;
-            scroll.put(r.id, Mth.clamp(scroll.getOrDefault(r.id, 0.0) - delta * 18, 0, r.max()));
+            double s = scroll.getOrDefault(r.id, 0.0);
+            if (delta > 0 ? s <= 0 : s >= r.max()) continue;
+            scroll.put(r.id, Mth.clamp(s - delta * 18, 0, r.max()));
             relayout(false);
             return true;
         }
         return false;
+    }
+
+    /**
+     * Whether the player is held still while this is open, where the client has InvMove (0.1.137,
+     * {@code client.compat.invmove.InvMoveScreens}): unless the screen says {@code "walk": true}, and always while a text
+     * input has the focus (the keys type into it).
+     */
+    public boolean holdsPlayerStill() {
+        GuiEventListener focused = getFocused();
+        return !ScreenDef.walkAllowed(screen) || focused instanceof EditBox || focused instanceof MultiLineEditBox;
     }
 
     @Override

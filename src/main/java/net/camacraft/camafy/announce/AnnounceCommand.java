@@ -3,7 +3,12 @@ package net.camacraft.camafy.announce;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.synchronization.SuggestionProviders;
+import net.minecraft.resources.ResourceLocation;
 import com.mojang.brigadier.context.CommandContext;
 import net.camacraft.camafy.Camafy;
 import net.camacraft.camafy.permission.Permissions;
@@ -36,6 +41,8 @@ import java.util.function.Function;
  * what is left), and nothing in chat (0.1.134).</li>
  * An announcement shows in chat only when it has a chat line: {@code /announce chat}, or an entry of the file with
  * {@code "chat"} beside its title or countdown.
+ * <li>{@code /announce [here] sound <id> [volume] [pitch] <style> ...} (0.1.138): any of the above with a sound of
+ * its own ({@code none}: silent); without it the announcement's default sound.</li>
  * <li>{@code /announce send <id>}: an announcement of {@code config/camafy-announcements.json}, now.</li>
  * <li>{@code /announce list}, {@code /announce reload}: the file's announcements and when each comes next; read it again.</li>
  * </ul>
@@ -50,9 +57,11 @@ final class AnnounceCommand {
 
     private static void register(CommandDispatcher<CommandSourceStack> d) {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("announce").requires(Permissions.require(Camafy.MODID, "command.announce", 2));
-        styles(root, true);
+        styles(root, true, NO_SOUND);
+        sounds(root, true);
         LiteralArgumentBuilder<CommandSourceStack> here = Commands.literal("here");
-        styles(here, false);
+        styles(here, false, NO_SOUND);
+        sounds(here, false);
         root.then(here);
         root.then(Commands.literal("send").then(Commands.argument("id", StringArgumentType.word())
                 .suggests((c, b) -> SharedSuggestionProvider.suggest(Announcements.scheduled().keySet(), b))
@@ -86,26 +95,52 @@ final class AnnounceCommand {
             return n;
         }));
         d.register(root);
+        Welcome.register(d);
+    }
+
+    /** The sound of a command-made announcement. */
+    record Snd(ResourceLocation id, float volume, float pitch) {}
+
+    private static final Function<CommandContext<CommandSourceStack>, Snd> NO_SOUND = c -> new Snd(null, 1f, 1f);
+
+    /** 0.1.138: {@code sound <id> [volume] [pitch]} before the style ({@code none} is silent). */
+    private static void sounds(LiteralArgumentBuilder<CommandSourceStack> node, boolean network) {
+        var id = Commands.argument("sound", ResourceLocationArgument.id()).suggests(SuggestionProviders.AVAILABLE_SOUNDS);
+        var volume = Commands.argument("volume", FloatArgumentType.floatArg(0f, 10f));
+        var pitch = Commands.argument("pitch", FloatArgumentType.floatArg(0.5f, 2f));
+        styles(pitch, network, c -> sound(c, true, true));
+        styles(volume, network, c -> sound(c, true, false));
+        styles(id, network, c -> sound(c, false, false));
+        volume.then(pitch);
+        id.then(volume);
+        node.then(Commands.literal("sound").then(id));
+    }
+
+    private static Snd sound(CommandContext<CommandSourceStack> c, boolean volume, boolean pitch) {
+        ResourceLocation id = ResourceLocationArgument.getId(c, "sound");
+        if (id.getNamespace().equals("minecraft") && id.getPath().equals("none")) id = Announcement.NO_SOUND;
+        return new Snd(id, volume ? FloatArgumentType.getFloat(c, "volume") : 1f, pitch ? FloatArgumentType.getFloat(c, "pitch") : 1f);
     }
 
     /** chat, title, actionbar, countdown under {@code node}; {@code network}: to the network when linked. */
-    private static void styles(LiteralArgumentBuilder<CommandSourceStack> node, boolean network) {
-        node.then(Commands.literal("chat").then(text(c -> make(StringArgumentType.getString(c, "text"), "", "", "", 0, network))));
+    private static void styles(ArgumentBuilder<CommandSourceStack, ?> node, boolean network, Function<CommandContext<CommandSourceStack>, Snd> snd) {
+        node.then(Commands.literal("chat").then(text(c -> make(StringArgumentType.getString(c, "text"), "", "", "", 0, network, snd.apply(c)))));
         node.then(Commands.literal("title").then(text(c -> {
             String raw = StringArgumentType.getString(c, "text");
             int bar = raw.indexOf('|');
             String title = bar < 0 ? raw.trim() : raw.substring(0, bar).trim(), sub = bar < 0 ? "" : raw.substring(bar + 1).trim();
             // 0.1.134: a title only (it was sent as a chat line too, so every title showed twice)
-            return make("", title, sub, "", 0, network);
+            return make("", title, sub, "", 0, network, snd.apply(c));
         })));
-        node.then(Commands.literal("actionbar").then(text(c -> make("", "", "", StringArgumentType.getString(c, "text"), 0, network))));
+        node.then(Commands.literal("actionbar").then(text(c -> make("", "", "", StringArgumentType.getString(c, "text"), 0, network, snd.apply(c)))));
         node.then(Commands.literal("countdown").then(Commands.argument("seconds", IntegerArgumentType.integer(1, 86_400))
                 .then(text(c -> {
                     String t = StringArgumentType.getString(c, "text");
                     int s = IntegerArgumentType.getInteger(c, "seconds");
                     // 0.1.134: the boss bar only, no chat line beside it
+                    Snd x = snd.apply(c);
                     return new Announcement("", "", "", "", s,
-                            t.contains("{time}") ? t : t + " &7{time}", BossEvent.BossBarColor.YELLOW, null, 1f, 1f, network);
+                            t.contains("{time}") ? t : t + " &7{time}", BossEvent.BossBarColor.YELLOW, x.id(), x.volume(), x.pitch(), network);
                 }))));
     }
 
@@ -113,8 +148,8 @@ final class AnnounceCommand {
         return Commands.argument("text", StringArgumentType.greedyString()).executes(c -> sent(c, made.apply(c)));
     }
 
-    private static Announcement make(String chat, String title, String sub, String actionbar, int countdown, boolean network) {
-        return new Announcement(chat, title, sub, actionbar, countdown, "", BossEvent.BossBarColor.YELLOW, null, 1f, 1f, network);
+    private static Announcement make(String chat, String title, String sub, String actionbar, int countdown, boolean network, Snd snd) {
+        return new Announcement(chat, title, sub, actionbar, countdown, "", BossEvent.BossBarColor.YELLOW, snd.id(), snd.volume(), snd.pitch(), network);
     }
 
     private static int sent(CommandContext<CommandSourceStack> c, Announcement a) {

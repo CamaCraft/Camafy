@@ -193,7 +193,7 @@ public final class AnnounceRules {
 
     private static void onJoin(ServerPlayer p) {
         if (!AnnounceConfig.enabled() || rules.isEmpty()) return;
-        if (!any(AnnounceRule.Event.FIRST_JOIN)) {
+        if (!any(AnnounceRule.Event.FIRST_JOIN) && !any(AnnounceRule.Event.FIRST_SERVER_JOIN)) {
             fire(AnnounceRule.Event.JOIN, p, null, null, Map.of());
             return;
         }
@@ -206,6 +206,7 @@ public final class AnnounceRules {
             ServerPlayer now = server.getPlayerList().getPlayer(id);
             if (now == null) return;
             if (first) fire(AnnounceRule.Event.FIRST_JOIN, now, null, null, Map.of());
+            if (!knownHere) fire(AnnounceRule.Event.FIRST_SERVER_JOIN, now, null, null, Map.of());
             fire(AnnounceRule.Event.JOIN, now, null, null, Map.of());
         }));
     }

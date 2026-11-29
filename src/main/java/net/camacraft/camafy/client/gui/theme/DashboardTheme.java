@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -51,19 +52,36 @@ public final class DashboardTheme {
 
     /** As {@link #button(GuiGraphics, AbstractButton, float)}; {@code selected} fills it with the accent (a chosen segment). */
     public static void button(GuiGraphics g, AbstractButton button, float alpha, boolean selected) {
+        button(g, button, alpha, selected, false);
+    }
+
+    /**
+     * As {@link #button(GuiGraphics, AbstractButton, float, boolean)}; {@code primary} (Camafy 0.1.137) edges it with the
+     * accent and leaves its fill as any button's, so the button a screen suggests never looks hovered or chosen.
+     */
+    public static void button(GuiGraphics g, AbstractButton button, float alpha, boolean selected, boolean primary) {
         Font font = Minecraft.getInstance().font;
         int x = button.getX(), y = button.getY(), w = button.getWidth(), h = button.getHeight();
-        boolean hot = button.active && button.isHoveredOrFocused();
+        boolean hot = button.active && lit(button);
         int a = Math.round(alpha * 255) << 24;
         int fill = selected ? BUTTON_SELECTED : hot ? BUTTON_HOVER : button.active ? BUTTON : BUTTON_OFF;
         g.fill(x, y, x + w, y + h, fill & 0x00FFFFFF | a);
-        int edge = (selected ? ACCENT : hot ? EDGE_HOVER : EDGE) & 0x00FFFFFF | a;
+        int edge = (selected || primary && button.active && !hot ? ACCENT : hot ? EDGE_HOVER : EDGE) & 0x00FFFFFF | a;
         g.fill(x, y, x + w, y + 1, edge);
         g.fill(x, y + h - 1, x + w, y + h, edge);
         g.fill(x, y, x + 1, y + h, edge);
         g.fill(x + w - 1, y, x + w, y + h, edge);
         int text = button.active ? (hot || selected ? 0xFFFFFF : 0xE0E0E6) : 0x6A6C78;
         button.renderString(g, font, text | a);
+    }
+
+    /**
+     * Whether a widget is drawn lit (Camafy 0.1.137): under the pointer, or focused while the player moves through the
+     * screen with the keyboard (Tab or the arrows). A widget focused by a click, or given the focus when a screen opens
+     * or comes back, stays unlit until the keyboard moves, as the game does from 1.20.2.
+     */
+    public static boolean lit(AbstractWidget widget) {
+        return widget.isHovered() || widget.isFocused() && Minecraft.getInstance().getLastInputType().isKeyboard();
     }
 
     /** The panel: an edge line around a dark fill. */

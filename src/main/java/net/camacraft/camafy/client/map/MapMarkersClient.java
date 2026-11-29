@@ -20,7 +20,9 @@ import java.util.Set;
  * The client of {@link MapMarkers} (0.1.136): each group's markers put on Xaero's lists as third-party waypoints of the
  * group's origin (its id), so Xaero's minimap, world map and in-world marks show them in their own world. What Xaero
  * can't take yet is tried again once a second; a group replaced takes away the markers it no longer has; everything is
- * taken off when the player leaves the server. Without Xaero's Minimap nothing is drawn. Client thread.
+ * taken off when the player leaves the server. Without Xaero's Minimap nothing is drawn. Since 0.1.137 a group's
+ * waypoints are the server's ({@link XaeroWaypoints#fixed}): not in Xaero's waypoint menus, never deleted or disabled
+ * there. Client thread.
  */
 public final class MapMarkersClient {
     /** Every group's markers as the server sent them, and which of them are on Xaero's lists. */
@@ -40,6 +42,8 @@ public final class MapMarkersClient {
 
     /** A group as the server sent it. */
     public static void received(ResourceLocation group, List<MapMarkers.Marker> markers) {
+        // the server's markers: kept out of Xaero's waypoint menus and never deleted or disabled there (0.1.137)
+        XaeroWaypoints.fixed(group);
         Map<String, MapMarkers.Marker> next = new HashMap<>();
         for (MapMarkers.Marker m : markers) next.put(m.id(), m);
         Set<String> placed = PLACED.computeIfAbsent(group, g -> new HashSet<>());

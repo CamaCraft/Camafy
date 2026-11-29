@@ -12,6 +12,9 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * Waypoints of a mod's own on Xaero's Minimap (and so on Xaero's World Map and in Xaero's in-world markers), through
@@ -37,8 +40,16 @@ public final class XaeroWaypoints {
     private static Object minimapModule;
     private static Method currentSession, worldManager, dimensionHelper, autoRoot, directoryName, containerPath, pathResolve,
             addSubContainer, thirdPartyManager, listOf, listAdd, listRemove, listGet, clearOrigin, getX, getY, getZ, setX, setY, setZ,
-            colorHex;
+            colorHex, setEnabledState;
     private static Constructor<?> waypointNew;
+    /** Xaero's waypoint list screen and World Map's waypoint wrapper's origin, for the fixed origins (0.1.137). */
+    @Nullable
+    private static Class<?> listScreen;
+    @Nullable
+    private static Method wrapperOrigin;
+    private static boolean wrapperLooked;
+    /** Origins whose waypoints the server owns (0.1.137): not listed in Xaero's waypoint menus, never deleted or disabled. */
+    private static final Set<ResourceLocation> FIXED = ConcurrentHashMap.newKeySet();
     private static Object[] colors;
     private static Object purposeNormal;
 
@@ -80,6 +91,13 @@ public final class XaeroWaypoints {
             listAdd = list.getMethod("add", String.class, waypoint);
             listRemove = list.getMethod("remove", String.class);
             listGet = list.getMethod("get", String.class);
+            try {
+                setEnabledState = list.getMethod("setEnabledStateGetter", Supplier.class);
+                listScreen = Class.forName("xaero.common.gui.GuiWaypoints");
+            } catch (ReflectiveOperationException e) {
+                setEnabledState = null;   // the waypoints still go; only the hiding from the minimap's list is lost
+                listScreen = null;
+            }
             Class<?> color = Class.forName("xaero.hud.minimap.waypoint.WaypointColor");
             Class<?> purpose = Class.forName("xaero.hud.minimap.waypoint.WaypointPurpose");
             waypointNew = waypoint.getConstructor(int.class, int.class, int.class, String.class, String.class, color, purpose);
@@ -112,7 +130,55 @@ public final class XaeroWaypoints {
         if (root == null) return null;
         String dir = (String) directoryName.invoke(dimensionHelper.invoke(session), dimension);
         Object container = addSubContainer.invoke(root, pathResolve.invoke(containerPath.invoke(root), dir));
-        return container == null ? null : listOf.invoke(thirdPartyManager.invoke(container), origin);
+        if (container == null) return null;
+        Object list = listOf.invoke(thirdPartyManager.invoke(container), origin);
+        // a fixed origin's list is off while Xaero's waypoint menu is open, so the menu neither lists nor deletes them;
+        // the minimap, the world map and the in-world marks read it at every other time
+        if (list != null && setEnabledState != null && FIXED.contains(origin)) setEnabledState.invoke(list, (Supplier<Boolean>) () -> !listingOpen());
+        return list;
+    }
+
+    // ------------------------------------------------------------------ fixed origins (0.1.137)
+
+    /**
+     * Makes an origin's waypoints the server's: Xaero's waypoint menu (the minimap's list, World Map's side menu) does
+     * not list them, and neither menu nor key can delete, disable or edit them (World Map's right-click menu keeps the
+     * name, the coordinates, teleport and share). They are still drawn on the minimap, the world map and in the world.
+     * The minimap's list is kept out by the list's enabled state while that screen is open; the rest is done by
+     * {@code mixin.client.xaero} and {@code mixin.client.xaeroworldmap} (switch {@code -Dcamafy.xaeroFixedMarkers=false}).
+     */
+    public static void fixed(ResourceLocation origin) {
+        FIXED.add(origin);
+    }
+
+    /** Whether an origin is fixed ({@link #fixed}); false for null. */
+    public static boolean isFixed(@Nullable ResourceLocation origin) {
+        return origin != null && FIXED.contains(origin);
+    }
+
+    /** Whether World Map's wrapper of a waypoint ({@code xaero.map.mods.gui.Waypoint}) holds one of a fixed origin. */
+    public static boolean isFixedWrapper(@Nullable Object wrapper) {
+        if (wrapper == null || FIXED.isEmpty()) return false;
+        if (!wrapperLooked) {
+            wrapperLooked = true;
+            try {
+                wrapperOrigin = wrapper.getClass().getMethod("getThirdPartyOrigin");
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                wrapperOrigin = null;
+            }
+        }
+        if (wrapperOrigin == null || !wrapperOrigin.getDeclaringClass().isInstance(wrapper)) return false;
+        try {
+            return isFixed((ResourceLocation) wrapperOrigin.invoke(wrapper));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Whether Xaero's waypoint list screen is the one open. */
+    private static boolean listingOpen() {
+        Class<?> c = listScreen;
+        return c != null && c.isInstance(net.minecraft.client.Minecraft.getInstance().screen);
     }
 
     /** The colour of Xaero's palette nearest to an RGB colour. */

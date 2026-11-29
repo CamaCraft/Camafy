@@ -35,6 +35,11 @@ public final class MatchPolicies {
         POLICIES.remove(id);
     }
 
+    /** Whether {@code player} has top staff's {@code /adminbypass} on: their commands pass every match refusal ({@link AdminBypass}). */
+    public static boolean adminBypass(ServerPlayer player) {
+        return AdminBypass.active(player);
+    }
+
     public static boolean inMatch(ServerPlayer player) {
         if (player == null || POLICIES.isEmpty()) return false;
         for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
@@ -172,6 +177,7 @@ public final class MatchPolicies {
      */
     public static boolean mayUse(ServerPlayer player, ResourceLocation mechanic) {
         if (player == null || mechanic == null || POLICIES.isEmpty()) return true;
+        if (AdminBypass.active(player)) return true;
         for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
             try {
                 if (!e.getValue().mayUse(player, mechanic)) return false;
@@ -304,6 +310,7 @@ public final class MatchPolicies {
      */
     public static boolean holdsInventory(ServerPlayer player) {
         if (player == null || POLICIES.isEmpty()) return false;
+        if (AdminBypass.active(player)) return false;
         for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
             try {
                 if (e.getValue().holdsInventory(player)) return true;

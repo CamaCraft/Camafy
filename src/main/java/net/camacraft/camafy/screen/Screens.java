@@ -198,6 +198,16 @@ public final class Screens {
             return this;
         }
 
+        /**
+         * Whether the player may walk with the screen open where the client has InvMove (0.1.137; default false: a
+         * server screen holds the player still, as a form or a shop should). A text input that has the focus holds
+         * them still either way.
+         */
+        public ScreenBuilder walk(boolean walk) {
+            json.addProperty("walk", walk);
+            return this;
+        }
+
         public ScreenBuilder accent(int argb) {
             json.addProperty("accent", argb);
             return this;

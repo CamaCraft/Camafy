@@ -36,6 +36,8 @@ public record AnnounceRule(String id, Event event, List<String> filter, Target t
         /** The first time a player joins this server, or the network when the servers share storage. */
         FIRST_JOIN("first_join"),
         /** Every time a player joins (the first time too). */
+        /** The first time a player joins this server, though not the network's first (0.1.138). */
+        FIRST_SERVER_JOIN("first_server_join"),
         JOIN("join"),
         /** A player leaves (shown to the others: {@code "to": "everyone"} or {@code "network"}). */
         LEAVE("leave"),
@@ -122,7 +124,7 @@ public record AnnounceRule(String id, Event event, List<String> filter, Target t
             "entity", "date", "time", "network_online");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([a-z_]+)}");
     private static final Set<String> KEYS = Set.of("id", "when", "to", "permission", "level", "dimension", "once", "cooldown",
-            "sharedCooldown", "chance", "delay", "pick", "variants", "commands", "advancement", "entity", "command",
+            "sharedCooldown", "chance", "enabled", "delay", "pick", "variants", "commands", "advancement", "entity", "command",
             // the announcement's own
             "chat", "title", "subtitle", "actionbar", "countdown", "countdownText", "color", "sound", "volume", "pitch", "network");
 
@@ -146,12 +148,13 @@ public record AnnounceRule(String id, Event event, List<String> filter, Target t
         String when = str(o, "when", "");
         Event event = Event.byId(when);
         if (event == null) {
-            problems.add("\"when\" is first_join, join, leave, advancement, death, kill, dimension or command, not \"" + when + "\"");
+            problems.add("\"when\" is first_join, first_server_join, join, leave, advancement, death, kill, dimension or command, not \"" + when + "\"");
             return null;
         }
         for (String key : o.keySet()) {
             if (!key.startsWith("_") && !KEYS.contains(key)) problems.add("\"" + key + "\" means nothing here (a key starting with _ is a comment)");
         }
+        if (o.has("enabled") && o.get("enabled").isJsonPrimitive() && !o.get("enabled").getAsBoolean()) return null;  // 0.1.138: switched off
         String fk = filterKey(event);
         for (String key : new String[] {"advancement", "entity", "command"}) {
             if (o.has(key) && !key.equals(fk)) problems.add("\"" + key + "\" only goes with \"when\": \"" + (key.equals("entity") ? "kill" : key) + "\"");

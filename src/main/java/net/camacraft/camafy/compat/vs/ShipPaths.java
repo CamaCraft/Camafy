@@ -37,7 +37,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * animation of movement, rotation and size; a node that asks nothing keeps the orientation and scale the ship had.
  * A path may also spin: a constant rate about yaw, pitch and roll (degrees a second) laid over whatever the nodes ask,
  * and a path with a spin and no nodes holds its place and turns forever (a spinning platform, a windmill, a rolling
- * barrel). Modes: {@code LOOP} (round again), {@code BOUNCE} (back and forth) and {@code ONCE} (hold at the last node). Riders
+ * barrel). Modes: {@code LOOP} (round again), {@code BOUNCE} (back and forth) and {@code ONCE} (hold at the last node) and {@code RESTART} (back to the first node by teleport, then again). Riders
  * stand on the ship as on any ship under way: it is moved through Valkyrien Skies' physics, never teleported, except
  * that a scale change is VS's own scaling of the ship in place. Staff set paths up in game with {@code /shippath}
  * ({@link ShipPathCommand}); mods (Game Start's arena ships) through {@link #define}, {@link #start}, {@link #stop}
@@ -75,8 +75,16 @@ public final class ShipPaths {
     /** A node with a pose is reached once the ship has taken it, within this angle (degrees) and scale fraction, or after SETTLE_TICKS. */
     static final double POSE_ANGLE = 5.0, POSE_SCALE = 0.02;
     static final int SETTLE_TICKS = 60;
+    /** A ship slower than WAKE_BELOW m/s is given a push of WAKE_MPS m/s toward its node every WAKE_EVERY ticks, so physics does not leave it asleep. */
+    static final int WAKE_EVERY = 10;
+    static final double WAKE_BELOW = 0.1, WAKE_MPS = 0.05;
 
-    public enum Mode { LOOP, BOUNCE, ONCE }
+    /**
+     * What a path does at its last node: {@code LOOP} flies on to the first node, {@code BOUNCE} turns round,
+     * {@code ONCE} holds, {@code RESTART} puts the ship back at the first node at once (teleported there, at rest, in
+     * the first node's pose if it asks one) and runs the path again.
+     */
+    public enum Mode { LOOP, BOUNCE, ONCE, RESTART }
 
     /**
      * A node: a world position; the orientation to arrive with as yaw, pitch and roll in degrees ({@code NaN}: keep);
@@ -148,6 +156,11 @@ public final class ShipPaths {
         @Nullable Quaterniond spun;
         /** Ticks spent at the node waiting for the pose. */
         int settleTicks;
+
+        /** For tests and logs: the leg under way. */
+        public String legState() {
+            return "legFrom " + legFrom + " legScale " + legScale + " settleTicks " + settleTicks + " spun " + spun;
+        }
 
         public boolean spins() {
             return spinYaw != 0.0 || spinPitch != 0.0 || spinRoll != 0.0;
@@ -356,6 +369,7 @@ public final class ShipPaths {
 
     public static void onLevelTick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level) || data == null) return;
+        ShipPathView.tick(level);
         if (!available()) {
             if (!TARGETS.isEmpty()) TARGETS.clear();
             if (!POSES.isEmpty()) POSES.clear();
@@ -409,7 +423,7 @@ public final class ShipPaths {
             double reach = 0.5 + p.speed * 0.15;
             if (p.pauseLeft > 0) {
                 if (--p.pauseLeft == 0) {
-                    advance(p, pos, rot, scale);
+                    advance(p, ref, pos, rot, scale);
                     dirty = true;
                 }
             } else {
@@ -424,7 +438,7 @@ public final class ShipPaths {
                     } else if (node.pauseTicks > 0) {
                         p.pauseLeft = node.pauseTicks;
                     } else {
-                        advance(p, pos, rot, scale);
+                        advance(p, ref, pos, rot, scale);
                     }
                     dirty = true;
                 }
@@ -446,11 +460,30 @@ public final class ShipPaths {
                 double wantScale = from + (target.scale - from) * t;
                 if (Math.abs(wantScale - scale) > SCALE_EPSILON) rescale(ref, wantScale);
             }
+            if (level.getGameTime() % WAKE_EVERY == 0) keepAwake(level, p, ref, pos, target);
             Vec3 g = ref.gravity();
             if (g == null) g = new Vec3(0, -10, 0);
             TARGETS.put(p.shipId, new Target(target.x, target.y, target.z, p.speed, want.x, want.y, want.z, want.w, g.x, g.y, g.z, wx, wy, wz));
         }
         if (dirty) data.setDirty();
+    }
+
+    /**
+     * Valkyrien Skies' physics puts a body at rest to sleep and leaves a sleeping body alone until something pushes it,
+     * and a force doesn't count as a push (see {@link ShipWake}): a ship that came to rest at a node (the finish of a
+     * path, a wait, the turn of a corner) stayed there with the force toward the next node unanswered, so a path
+     * that looped ran to its last node and stopped. A ship that is all but at rest is given the smallest impulse,
+     * toward the node it is flying to, every {@link #WAKE_EVERY} ticks.
+     */
+    private static void keepAwake(ServerLevel level, Path p, ShipRef ref, Vec3 pos, Node target) {
+        PhysPose pose = POSES.get(p.shipId);
+        if (pose != null && pose.vx * pose.vx + pose.vy * pose.vy + pose.vz * pose.vz > WAKE_BELOW * WAKE_BELOW) return;
+        double mass = ref.physicalMass();
+        if (!(mass > 0.0) || !Double.isFinite(mass)) return;
+        Vec3 to = new Vec3(target.x - pos.x, target.y - pos.y, target.z - pos.z);
+        double len = to.length();
+        Vec3 dir = len > 1.0e-3 ? to.scale(1.0 / len) : new Vec3(0.0, 1.0, 0.0);
+        ShipForces.applyImpulse(level, p.shipId, dir.scale(WAKE_MPS * mass), null);
     }
 
     /** Whether the ship stands in the node's pose (its orientation under the spin, its scale), as far as the node asks one. */
@@ -484,8 +517,24 @@ public final class ShipPaths {
         ref.teleport(at, rot, new Vec3(pose.vx, pose.vy, pose.vz), new Vec3(pose.wx, pose.wy, pose.wz), wantScale);
     }
 
-    private static void advance(Path p, Vec3 pos, Quaterniond rot, double scale) {
+    private static void advance(Path p, ShipRef ref, Vec3 pos, Quaterniond rot, double scale) {
         int n = p.nodes.size();
+        if (p.mode == Mode.RESTART && n > 1 && p.index == n - 1) {
+            // the end: the ship is put back at the first node, at rest, and the path runs again from it
+            Node first = p.nodes.get(0);
+            Quaterniond r = first.hasRotation() ? first.rotation() : rot;
+            double s = first.hasScale() ? first.scale() : scale;
+            Quaterniond turned = p.spun == null ? r : new Quaterniond(p.spun).mul(r);
+            if (ref.teleport(first.pos(), turned, Vec3.ZERO, Vec3.ZERO, s)) {
+                POSES.remove(p.shipId);
+                p.index = 0;
+                p.legFrom = first.pos();
+                p.legRot = r;
+                p.legScale = s;
+                p.settleTicks = 0;
+                return;
+            }
+        }
         switch (p.mode) {
             case LOOP -> p.index = (p.index + 1) % n;
             case BOUNCE -> {
@@ -498,6 +547,7 @@ public final class ShipPaths {
                 p.index = Math.max(0, Math.min(n - 1, next));
             }
             case ONCE -> p.index = Math.min(n - 1, p.index + 1);
+            case RESTART -> p.index = (p.index + 1) % n;
         }
         // the next leg begins from where the ship is now, as it stands
         p.legFrom = pos;

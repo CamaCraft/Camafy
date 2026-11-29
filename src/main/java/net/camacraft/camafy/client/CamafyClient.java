@@ -88,6 +88,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.skin.PlayerSkinsClient.init(forgeBus); // skins the server gives listed players, swapped at once (0.1.134; nothing until a server sends one)
         net.camacraft.camafy.client.protection.LoginProtectionClient.init(forgeBus); // login protection: tells a server running it when the world is drawn and the first key (0.1.129; nothing until a server asks)
         net.camacraft.camafy.client.map.MapMarkersClient.init(forgeBus); // places a server shows on the maps, as Xaero waypoints (0.1.136; nothing until a server sends a group)
+        net.camacraft.camafy.client.compat.invmove.InvMoveScreens.init(modBus); // server screens and dashboards hold the player still under InvMove (0.1.137; nothing without InvMove)
         net.camacraft.camafy.client.minigame.MatchUiClient.init(forgeBus, modBus); // a match's ability keys, HUD widgets and waypoints (0.1.94; nothing until a server sends them)
         forgeBus.addListener((TickEvent.RenderTickEvent event) -> {
             if (event.phase == TickEvent.Phase.START) GuiEntityRender.resetFrame();

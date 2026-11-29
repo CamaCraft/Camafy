@@ -37,6 +37,7 @@ import java.util.regex.Pattern;
  *  "width": 320, "height": 0,            // GUI pixels; height 0: as tall as the content, up to the window
  *  "escape": true,                       // Escape closes it
  *  "back": true,                         // a Back button where it was opened from another screen (0.1.132)
+ *  "walk": false,                        // the player may walk with it open where the client has InvMove (0.1.137)
  *  "body": [ elements ], "footer": [ elements ],
  *  "screens": {"<id>": { a screen }}}    // carried along: an "open" action shows one without asking the server
  * }</pre>
@@ -389,6 +390,7 @@ public final class ScreenDef {
             if (json.has("accent")) json.addProperty("accent", colour(json.get("accent"), 0xFF7FA2FF));
             json.addProperty("escape", bool(json, "escape", true));
             if (json.has("back")) json.addProperty("back", bool(json, "back", true));
+            if (json.has("walk")) json.addProperty("walk", bool(json, "walk", false));
             json.remove(BACK_KEY);   // what the server says of the way back is its own, never a definition's
             s.body.addAll(list(s, json, "body", null, 0));
             s.footer.addAll(list(s, json, "footer", null, 0));
@@ -980,6 +982,14 @@ public final class ScreenDef {
     /** Whether a screen shows a Back button where there is somewhere to go back to ({@code "back"}, default true; 0.1.132). */
     public static boolean backAllowed(@Nullable Screen screen) {
         return screen != null && bool(screen.json, "back", true);
+    }
+
+    /**
+     * Whether the player may walk with a screen open where the client has InvMove ({@code "walk"}, default false;
+     * 0.1.137): a server screen is a menu, a form or a shop, and holds the player still unless it says otherwise.
+     */
+    public static boolean walkAllowed(@Nullable Screen screen) {
+        return screen != null && bool(screen.json, "walk", false);
     }
 
     // ------------------------------------------------------------------ helpers (both sides)

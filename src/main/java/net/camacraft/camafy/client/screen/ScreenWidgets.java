@@ -65,7 +65,7 @@ final class ScreenWidgets {
 
     /**
      * A button: its label centred, or with an icon and lines under the label laid out as a card. Takes a right click
-     * as well (told through {@link Press}). Style {@code primary} is filled with the accent, {@code danger} edged red.
+     * as well (told through {@link Press}). Style {@code primary} is edged with the accent (filled before 0.1.137), {@code danger} edged red.
      */
     static class CardButton extends ThemedButton {
         @Nullable
@@ -105,8 +105,9 @@ final class ScreenWidgets {
         @Override
         protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
             // a primary button that can't be used is drawn as any button that can't be: dark, greyed text, no accent
-            // (0.1.108; before, its accent fill made it look usable)
-            DashboardTheme.button(g, this, alpha, active && "primary".equals(style) || isSelected());
+            // (0.1.108; before, its accent fill made it look usable); since 0.1.137 a primary button is edged with the
+            // accent, not filled, so it no longer looks hovered or chosen
+            DashboardTheme.button(g, this, alpha, isSelected(), "primary".equals(style));
             if ("danger".equals(style)) {
                 int x = getX(), y = getY(), w = getWidth(), h = getHeight(), c = active ? DashboardTheme.BAD : 0xFF6A3A38;
                 g.fill(x, y, x + w, y + 1, c);
@@ -165,7 +166,7 @@ final class ScreenWidgets {
         @Override
         public void renderString(GuiGraphics g, Font font, int colour) {
             int x = getX() + 5, y = getY() + (getHeight() - 10) / 2;
-            g.fill(x, y, x + 10, y + 10, isHoveredOrFocused() ? DashboardTheme.FIELD_EDGE_FOCUSED : DashboardTheme.FIELD_EDGE);
+            g.fill(x, y, x + 10, y + 10, DashboardTheme.lit(this) ? DashboardTheme.FIELD_EDGE_FOCUSED : DashboardTheme.FIELD_EDGE);
             g.fill(x + 1, y + 1, x + 9, y + 9, DashboardTheme.FIELD);
             if (value) g.fill(x + 2, y + 2, x + 8, y + 8, active ? DashboardTheme.GOOD : 0xFF3A5A40);
             left(g, font, label, x + 15, getY() + (getHeight() - 8) / 2, getX() + getWidth() - 4 - (x + 15), colour);
@@ -243,7 +244,7 @@ final class ScreenWidgets {
         @Override
         public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-            boolean hot = active && isHoveredOrFocused();
+            boolean hot = active && DashboardTheme.lit(this);
             g.fill(x, y, x + w, y + h, hot ? DashboardTheme.FIELD_EDGE_FOCUSED : DashboardTheme.FIELD_EDGE);
             g.fill(x + 1, y + 1, x + w - 1, y + h - 1, DashboardTheme.FIELD);
             int handle = x + 1 + (int) Math.round(value * (w - 8));
@@ -297,7 +298,7 @@ final class ScreenWidgets {
         protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
             Font font = Minecraft.getInstance().font;
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-            boolean hot = clickable && active && isHoveredOrFocused();
+            boolean hot = clickable && active && DashboardTheme.lit(this);
             if (wide()) {
                 g.fill(x, y, x + w, y + h, hot ? DashboardTheme.HOVER : DashboardTheme.CARD);
                 g.fill(x, y, x + w, y + 1, hot ? DashboardTheme.FIELD_EDGE_FOCUSED : DashboardTheme.LINE);
@@ -393,6 +394,12 @@ final class ScreenWidgets {
     static final class TextArea extends MultiLineEditBox {
         TextArea(Font font, int x, int y, int w, int h, Component hint, Component message) {
             super(font, x, y, w, h, hint, message);
+        }
+
+        /** Whether the wheel turned by {@code delta} would move the text (false at its end, so the area round it scrolls). */
+        boolean canScroll(double delta) {
+            double s = scrollAmount();
+            return delta > 0 ? s > 0 : s < getMaxScrollAmount();
         }
 
         @Override
