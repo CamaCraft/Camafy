@@ -36,7 +36,10 @@ import java.util.function.Consumer;
 
 /**
  * {@link ShipPaths} with a real Valkyrien Skies raft flown through four nodes: a loop goes on past the last node to the
- * first and round again, and a restart path puts the ship back at the first node at the end and runs again.
+ * first and round again, and a restart path puts the ship back at the first node at the end and runs again. Since
+ * 0.1.138: a ship pushed off its pose (a weight off its centre, kept on past a node) settles back into it; a running
+ * path goes on after the paths are written and read again as at a server's start; a restart's jump leaves an armour
+ * stand standing on the raft and a player seated on it where they were.
  */
 @GameTestHolder(Camafy.MODID)
 @PrefixGameTestTemplate(false)
@@ -101,6 +104,177 @@ public class ShipPathGameTests {
                     run.close();
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * A weight off the raft's centre (a tenth of its own, a block and a half out) tilts it while it is on, through a node;
+     * once it is off the raft settles back into the path's pose, upright, where before 0.1.138 the leg after the node
+     * kept the tilt for good.
+     */
+    @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void aShipPushedOffItsPoseSettlesBackIntoIt(GameTestHelper helper) {
+        Run run = Run.open(helper, 3, ShipPaths.Mode.LOOP, 4.0);
+        if (run == null) return;
+        net.minecraft.resources.ResourceLocation key = Camafy.id("test_path_weight");
+        boolean[] pushing = {false};
+        double[] tilt = {0.0, Double.NaN};
+        long[] node3At = {-1};
+        run.onNode = node -> {
+            if (node == 1 && !pushing[0] && tilt[0] == 0.0) pushing[0] = true;
+            else if (node == 2 && pushing[0]) {
+                // the weight stays on through node 2 and a little past it
+                helper.runAfterDelay(10, () -> pushing[0] = false);
+            } else if (node == 3 && !pushing[0] && tilt[0] > 0.0 && node3At[0] < 0) node3At[0] = run.level.getGameTime();
+        };
+        helper.onEachTick(() -> {
+            if (!pushing[0]) return;
+            Vec3 at = run.ref.position();
+            double mass = run.ref.physicalMass();
+            if (at == null || !(mass > 0.0)) return;
+            net.camacraft.camafy.compat.vs.ShipForces.setContinuous(run.level, run.ship.getId(), key,
+                    List.of(net.camacraft.camafy.compat.vs.PointForce.at(new Vec3(0, -0.1 * mass * 10.0, 0), at.add(1.5, 0, 0))), 2);
+            tilt[0] = Math.max(tilt[0], run.tilt());
+        });
+        helper.startSequence()
+                .thenWaitUntil(run::ready)
+                .thenExecute(run::go)
+                .thenWaitUntil(() -> helper.assertTrue(node3At[0] >= 0 && run.level.getGameTime() - node3At[0] >= 60,
+                        "waiting for node 3 after the weight; " + run.events + "; most tilt " + tilt[0] + "; " + run.state()))
+                .thenExecute(() -> {
+                    tilt[1] = run.tilt();
+                    ShipPaths.Path p = ShipPaths.get(run.name);
+                    double baseTilt = p == null || p.base == null ? Double.NaN : tiltOf(p.base);
+                    Camafy.LOGGER.info("[Camafy test] ship path weight: most tilt {} degrees with the weight on, {} degrees at node 3 + 3 s, base tilt {}",
+                            tilt[0], tilt[1], baseTilt);
+                    helper.assertTrue(tilt[0] > 1.0, "the weight didn't tilt the raft (" + tilt[0] + " degrees): no test");
+                    helper.assertTrue(baseTilt < 0.5, "the path's base isn't upright: " + baseTilt + " degrees");
+                    helper.assertTrue(tilt[1] < 1.0, "the raft kept a tilt of " + tilt[1] + " degrees after the weight came off (it had " + tilt[0] + ")");
+                    run.close();
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A running path written and read back as at a server's stop and start flies on, with no start, from where it was.
+     * A batch of its own: the read-back makes every path anew, the other tests' too.
+     */
+    @GameTest(template = FLOOR, batch = BATCH + "_reload", timeoutTicks = TIMEOUT)
+    public static void aRunningPathGoesOnAfterTheServerStarts(GameTestHelper helper) {
+        Run run = Run.open(helper, 4, ShipPaths.Mode.LOOP, 8.0);
+        if (run == null) return;
+        int[] reloadedAt = {-1};
+        helper.startSequence()
+                .thenWaitUntil(run::ready)
+                .thenExecute(run::go)
+                .thenWaitUntil(() -> helper.assertTrue(run.events.contains(1), "node 1 not reached yet; " + run.state()))
+                .thenExecute(() -> {
+                    ShipPaths.Path before = ShipPaths.get(run.name);
+                    ShipPaths.reloadForTests(run.level.getServer());
+                    ShipPaths.Path after = ShipPaths.get(run.name);
+                    helper.assertTrue(after != null && after != before, "the path wasn't read back");
+                    helper.assertTrue(after.running, "the path read back isn't running");
+                    helper.assertTrue(after.base != null, "the path read back has no base orientation");
+                    reloadedAt[0] = run.events.size();
+                })
+                .thenWaitUntil(() -> helper.assertTrue(run.events.size() >= reloadedAt[0] + 3,
+                        "after the reload only " + run.events + "; " + run.state()))
+                .thenExecute(() -> {
+                    run.inOrder();
+                    run.close();
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A restart's jump leaves a pig standing on the raft (slowed to a stand) and a player seated on it where they were: the
+     * pig is carried along the legs, and at the jump it stays, as the seated player does, out of the seat, while the raft
+     * goes back to the first node.
+     */
+    @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void aRestartLeavesWhoIsOnTheShipWhereTheyAre(GameTestHelper helper) {
+        Run run = Run.open(helper, 5, ShipPaths.Mode.RESTART, 6.0);
+        if (run == null) return;
+        net.minecraft.world.entity.animal.Pig[] stand = {null};
+        ServerPlayer rider = FakePlayerFactory.get(run.level, new GameProfile(
+                UUID.nameUUIDFromBytes("camafy-ship-path-seated".getBytes(StandardCharsets.UTF_8)), "[Camafy ship path seated]"));
+        Vec3[] start = {null};
+        Vec3[] atLast = {null, null, null}; // the stand, the rider, the ship when the last node was reached
+        int[] jumpsBefore = {0};
+        long[] jumpedAt = {-1};
+        run.onNode = node -> {
+            if (node == 3 && atLast[0] == null && stand[0] != null) {
+                atLast[0] = stand[0].position();
+                Vec3 seated = rider.position();
+                atLast[1] = Ships.inShipyard(run.level, seated.x, seated.y, seated.z) ? run.ref.toWorld(seated) : seated;
+                atLast[2] = run.ref.position();
+            } else if (node == 0 && atLast[0] != null && jumpedAt[0] < 0) {
+                jumpedAt[0] = run.level.getGameTime();
+            }
+        };
+        helper.startSequence()
+                .thenWaitUntil(run::ready)
+                .thenExecute(() -> {
+                    run.go();
+                    jumpsBefore[0] = ShipPaths.jumpCounts()[0];
+                    Vec3 c = run.ref.position();
+                    stand[0] = net.minecraft.world.entity.EntityType.PIG.create(run.level);
+                    helper.assertTrue(stand[0] != null, "no pig");
+                    stand[0].moveTo(c.x, c.y + 0.6, c.z, 0.0F, 0.0F);
+                    stand[0].addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 100000, 10, false, false));
+                    stand[0].setPersistenceRequired();
+                    run.level.addFreshEntity(stand[0]);
+                    start[0] = stand[0].position();
+                    // a VS seat on a corner of the raft, a player in it
+                    Vec3 seatAt = c.add(1.0, 0.6, 1.0);
+                    Vec3 inShip = run.ref.toShip(seatAt);
+                    helper.assertTrue(inShip != null, "the raft isn't resolved");
+                    org.valkyrienskies.mod.common.entity.ShipMountingEntity seat =
+                            org.valkyrienskies.mod.common.ValkyrienSkiesMod.SHIP_MOUNTING_ENTITY_TYPE.create(run.level);
+                    helper.assertTrue(seat != null, "no VS seat");
+                    seat.moveTo(inShip.x, inShip.y, inShip.z, 0.0F, 0.0F);
+                    run.level.addFreshEntity(seat);
+                    rider.moveTo(seatAt.x, seatAt.y, seatAt.z, 0.0F, 0.0F);
+                    List<ServerPlayer> players = playerList(run.level);
+                    if (!players.contains(rider)) players.add(rider);
+                    if (!run.level.players().contains(rider)) run.level.players().add(rider);
+                    helper.assertTrue(rider.startRiding(seat, true), "the player wouldn't sit in the VS seat");
+                })
+                .thenWaitUntil(() -> helper.assertTrue(jumpedAt[0] >= 0 && run.level.getGameTime() - jumpedAt[0] >= 4,
+                        "waiting for the jump; " + run.events + "; " + run.state()))
+                .thenExecute(() -> {
+                    Vec3 s = stand[0].position();
+                    Vec3 r = rider.position();
+                    Vec3 ship = run.ref.position();
+                    double carried = horizontal(atLast[0], start[0]);
+                    double standMoved = horizontal(s, atLast[0]);
+                    double riderMoved = horizontal(r, atLast[1]);
+                    double shipMoved = horizontal(ship, atLast[2]);
+                    int[] counts = ShipPaths.jumpCounts();
+                    Camafy.LOGGER.info("[Camafy test] restart jump: pig carried {} blocks along the legs, moved {} at the jump; seated rider moved {} (seated {}); ship moved {}; jumps {}, released {}, unseated {}",
+                            carried, standMoved, riderMoved, rider.isPassenger(), shipMoved, counts[0] - jumpsBefore[0], counts[1], counts[2]);
+                    helper.assertTrue(counts[0] > jumpsBefore[0], "the path never jumped");
+                    helper.assertTrue(shipMoved > 4.0, "the raft moved only " + shipMoved + " blocks at the jump");
+                    helper.assertTrue(carried > 3.0, "the pig wasn't carried along the legs (" + carried + " blocks): no test");
+                    helper.assertTrue(standMoved < 1.0, "the pig went " + standMoved + " blocks with the raft's jump");
+                    helper.assertTrue(!rider.isPassenger(), "the player is still seated");
+                    helper.assertTrue(riderMoved < 1.5, "the seated player went " + riderMoved + " blocks with the raft's jump");
+                    stand[0].discard();
+                    playerList(run.level).remove(rider);
+                    run.level.players().remove(rider);
+                    run.close();
+                })
+                .thenSucceed();
+    }
+
+    private static double horizontal(Vec3 a, Vec3 b) {
+        if (a == null || b == null) return Double.NaN;
+        double dx = a.x - b.x, dz = a.z - b.z;
+        return Math.sqrt(dx * dx + dz * dz);
+    }
+
+    private static double tiltOf(org.joml.Quaterniondc q) {
+        org.joml.Vector3d up = q.transform(new org.joml.Vector3d(0, 1, 0));
+        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, up.y))));
     }
 
     /** A raft in the air, a four-node square path for it, and the nodes it reports. */
@@ -193,6 +367,12 @@ public class ShipPathGameTests {
                     ShipPaths.Node.at(p.add(0, 0, 6), 0));
             ShipPaths.define(level, ship.getId(), name, nodes, mode, speed);
             ShipPaths.start(name);
+        }
+
+        /** How far (degrees) the raft's up leans from the world's. */
+        double tilt() {
+            org.joml.Quaterniond q = ref.rotation();
+            return q == null ? Double.NaN : tiltOf(q);
         }
 
         /** Where the ship is and what its path says, for a failure. */

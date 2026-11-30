@@ -64,6 +64,8 @@ public final class CamafyVs {
         MinecraftForge.EVENT_BUS.addListener(ShipPaths::onServerStarted);
         MinecraftForge.EVENT_BUS.addListener(ShipPaths::onServerStopped);
         MinecraftForge.EVENT_BUS.addListener(ShipPathCommand::onRegister);
+        // A restart path's jump leaves its riders where they are: their clients are told first (camafy:shippath, 0.1.138).
+        ShipPathNet.register();
         // Ships drift with the current of the water they float in (valkyrienSkies.shipsDriftInCurrents).
         MinecraftForge.EVENT_BUS.addListener(ShipCurrents::onLevelTick);
         MinecraftForge.EVENT_BUS.addListener(ShipCurrents::onLevelUnload);

@@ -257,6 +257,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             // 0.1.111: no drinking water by hand while carrying something with Carry On (compat.carryon.CarryOn)
             return hasMod("thirst") && hasMod("carryon") && !"false".equals(System.getProperty("camafy.thirstCarryOn"));
         }
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.client.carryon.CarryRenderHelperSettleMixin")) {
+            // 0.1.138: Carry On 2.1's third-person copy kept where Carry On puts it under Gravity Unbound's ride shift (client.compat.carryon.CarryOnThirdPerson)
+            return modVersionStartsWith("carryon", "2.1.") && hasMod("gravityunbound");
+        }
         for (String[] rule : MATCH_RULE_MIXINS) {
             if (mixinClassName.startsWith(rule[0])) return hasMod(rule[1]) && !"false".equals(System.getProperty(rule[2]));
         }

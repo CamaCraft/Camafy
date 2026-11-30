@@ -23,12 +23,22 @@ final class HerdPos {
      * (horizontal), at most {@code yRange} up or down; null when none of ten tries is walkable.
      */
     static @Nullable Vec3 towards(PathfinderMob mob, int radius, int yRange, Vec3 dir, double maxAngle) {
+        return towards(mob, radius, yRange, dir, maxAngle, 0);
+    }
+
+    /** As {@link #towards(PathfinderMob, int, int, Vec3, double)}, at least {@code minDistance} blocks from the mob (0.1.138). */
+    static @Nullable Vec3 towards(PathfinderMob mob, int radius, int yRange, Vec3 dir, double maxAngle, int minDistance) {
         boolean restricted = GoalUtils.mobRestricted(mob, radius);
+        BlockPos at = mob.blockPosition();
+        int min2 = minDistance * minDistance;
         return RandomPos.generateRandomPos(mob, () -> {
             BlockPos p = RandomPos.generateRandomDirectionWithinRadians(mob.getRandom(), radius, yRange, 0, dir.x, dir.z, maxAngle);
             if (p == null) return null;
             BlockPos q = LandRandomPos.generateRandomPosTowardDirection(mob, radius, restricted, p);
-            return q == null ? null : LandRandomPos.movePosUpOutOfSolid(mob, q);
+            q = q == null ? null : LandRandomPos.movePosUpOutOfSolid(mob, q);
+            if (q == null) return null;
+            int dx = q.getX() - at.getX(), dz = q.getZ() - at.getZ();
+            return dx * dx + dz * dz < min2 ? null : q;
         });
     }
 
@@ -36,6 +46,20 @@ final class HerdPos {
     static Vec3 turn(Vec3 v, double radians) {
         double c = Math.cos(radians), s = Math.sin(radians);
         return new Vec3(v.x * c - v.z * s, 0, v.x * s + v.z * c);
+    }
+
+    /**
+     * {@code to} (unit, horizontal), or {@code from} turned towards it by at most {@code maxRadians} when the two are
+     * further apart than that (0.1.138: a running member's way swings gradually).
+     */
+    static Vec3 turnTowards(Vec3 from, Vec3 to, double maxRadians) {
+        double a = Math.atan2(from.z, from.x), b = Math.atan2(to.z, to.x);
+        double d = b - a;
+        while (d > Math.PI) d -= 2 * Math.PI;
+        while (d < -Math.PI) d += 2 * Math.PI;
+        if (Math.abs(d) <= maxRadians) return to;
+        double c = a + Math.copySign(maxRadians, d);
+        return new Vec3(Math.cos(c), 0, Math.sin(c));
     }
 
     /** {@code v} flattened and made unit length, or null when it has no horizontal part. */

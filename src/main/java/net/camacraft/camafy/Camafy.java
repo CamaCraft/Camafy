@@ -87,6 +87,8 @@ public final class Camafy {
         net.camacraft.camafy.compat.enigmaticgraves.Graves.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Enigmatic Graves: a host's graves rule, Warzone graves robbed after a day (0.1.107)
         net.camacraft.camafy.compat.champions.ChampionStages.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Champions follows Majrusz's per-player difficulty stages (0.1.109)
         net.camacraft.camafy.mob.herd.Herds.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // herds panic together and sometimes fight back, camafy-herds.json, /herds (0.1.112)
+        net.camacraft.camafy.interact.RefusedUses.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // a refused use puts the item back in the hand (0.1.138, refused_use_resync)
+        net.camacraft.camafy.compat.thesift.SiftTimeNames.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // The Sift's tides out of /time set (0.1.138, sift_time_names)
         net.camacraft.camafy.minigame.AdminBypass.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // /adminbypass: top staff pass every match refusal (0.1.137)
         net.camacraft.camafy.combat.blame.KillCredit.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // kills by hazards players made credited to them, camafy-killcredit.json, /killcredit (0.1.112)
         net.camacraft.camafy.tooltip.TooltipCommands.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // /camafy tooltip: plain or per-item hidden lines on a held item (0.1.132)
@@ -94,6 +96,7 @@ public final class Camafy {
         net.camacraft.camafy.social.DisplayNames.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // a shown name a mod gives a player, camafy:names (0.1.134; nothing until a mod sets one)
         net.camacraft.camafy.skin.PlayerSkins.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // another signed skin on a player, camafy:skin (0.1.134; nothing until a mod sets one)
         net.camacraft.camafy.protection.LoginProtection.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch login_protection: protected until in control after a login, a hop or a dimension change, camafy:protection (0.1.129)
+        net.camacraft.camafy.compat.digging.DigSync.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch multimine_digging: digs of blocks that stay (TreeChop) kept in step with Multimine (0.1.138)
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();
     }

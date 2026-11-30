@@ -135,6 +135,151 @@ public class HerdGameTests {
         });
     }
 
+    /** Pigs that run as the pack's do (the default flight: a leader, a stagger, scatter), with or without fighting back. */
+    private static String jitterRules(double fightChance) {
+        return """
+                {"defaults": {"radius": 16, "spreadRadius": 8, "spreadDelayTicks": 6, "spreadSteps": 4, "panicTicks": 120, "speed": 1.4,
+                              "fightBack": {"chance": %s, "helperShare": 0.5, "defendRadius": 6, "maxChargers": 2, "damage": 2.0, "knockback": 0.3}},
+                 "groups": {"pigs": {"entities": ["minecraft:pig"]}},
+                 "autoPassive": false}
+                """.formatted(fightChance);
+    }
+
+    private static String rel(GameTestHelper h, Vec3 v) {
+        BlockPos o = h.absolutePos(BlockPos.ZERO);
+        return String.format("%.1f,%.1f", v.x - o.getX(), v.z - o.getZ());
+    }
+
+    /** The way a mob's body faces (unit, horizontal). */
+    private static Vec3 facing(net.minecraft.world.entity.LivingEntity e) {
+        double yaw = Math.toRadians(e.yBodyRot);
+        return new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
+    }
+
+    private static double degreesBetween(Vec3 a, Vec3 b) {
+        double la = Math.sqrt(a.x * a.x + a.z * a.z), lb = Math.sqrt(b.x * b.x + b.z * b.z);
+        if (la < 1.0E-6 || lb < 1.0E-6) return 0;
+        return Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, (a.x * b.x + a.z * b.z) / (la * lb)))));
+    }
+
+    /**
+     * The flip count of a herd chased and hit three times (Camafy 0.1.138): per tick, each pig's body against the way
+     * straight away from the attacker. A pig counts as running once it has bolted and faced within 70 degrees of that way
+     * for 10 ticks; a flip is such a pig, not charging, turning its body more than 120 degrees off it (towards the
+     * attacker) before it settles again. {@code flips} must be 0; a charge (a pig that decided to fight back) is no flip.
+     */
+    private static void chaseAndCount(GameTestHelper h, double fightChance, String label) {
+        HerdRules.setForTest(jitterRules(fightChance));
+        floor(h, -4, -10, 64, 34);
+        FakePlayer player = attacker(h, new BlockPos(0, 1, 12));
+        List<Pig> herd = new ArrayList<>();
+        int[][] at = {{4, 12}, {6, 10}, {6, 14}, {8, 12}, {9, 9}, {9, 15}, {11, 12}};
+        for (int[] p : at) herd.add(h.spawn(EntityType.PIG, new BlockPos(p[0], 1, p[1])));
+        int[] flips = new int[1], sharp = new int[1], chargeTicks = new int[1];
+        double[] maxOff = new double[1];
+        int[] settled = new int[herd.size()];
+        boolean[] flipping = new boolean[herd.size()], bolted = new boolean[herd.size()];
+        float[] lastYaw = new float[herd.size()];
+        Object[] lastPath = new Object[herd.size()];
+        List<String> notes = new ArrayList<>(), turns = new ArrayList<>();
+        long[] start = new long[1];
+        h.runAfterDelay(5, () -> {
+            start[0] = h.getLevel().getGameTime();
+            for (int i = 0; i < herd.size(); i++) lastYaw[i] = herd.get(i).yBodyRot;
+            herd.get(0).hurt(h.getLevel().damageSources().playerAttack(player), 0.5f);
+        });
+        // the attacker chases: twice more, it stands three blocks behind the running pig nearest it and hits it
+        for (int blow : new int[]{35, 70}) {
+            h.runAfterDelay(5 + blow, () -> {
+                Pig target = null;
+                for (Pig p : herd) if (p.isAlive() && (target == null || p.distanceToSqr(player) < target.distanceToSqr(player))) target = p;
+                if (target == null) return;
+                Vec3 away = target.position().subtract(player.position());
+                Vec3 dir = new Vec3(away.x, 0, away.z).normalize();
+                Vec3 to = target.position().subtract(dir.scale(3));
+                player.setPos(to.x, target.getY(), to.z);
+                // the way away from the attacker changed with its jump: every pig settles afresh before a flip counts
+                java.util.Arrays.fill(settled, 0);
+                java.util.Arrays.fill(flipping, false);
+                target.hurt(h.getLevel().damageSources().playerAttack(player), 0.5f);
+            });
+        }
+        h.onEachTick(() -> {
+            if (start[0] == 0) return;
+            long now = h.getLevel().getGameTime();
+            int t = (int) (now - start[0]);
+            if (t <= 0 || t > 150) return;
+            for (int i = 0; i < herd.size(); i++) {
+                Pig p = herd.get(i);
+                if (!p.isAlive()) continue;
+                float yaw = p.yBodyRot;
+                boolean charging = Herds.charging(p);
+                if (charging) chargeTicks[0]++;
+                if (Herds.fleeStart(p) >= 0 && now >= Herds.fleeStart(p)) bolted[i] = true;
+                Vec3 away = p.position().subtract(player.position());
+                double off = degreesBetween(facing(p), away);
+                boolean running = bolted[i] && Herds.panicking(p) && !charging;
+                if (!running) {
+                    settled[i] = 0;
+                    flipping[i] = false;
+                } else if (flipping[i]) {
+                    if (off < 70) {
+                        flipping[i] = false;
+                        settled[i] = 1;
+                    }
+                } else if (settled[i] >= 10 && off > 120) {
+                    flipping[i] = true;
+                    flips[0]++;
+                    maxOff[0] = Math.max(maxOff[0], off);
+                    if (notes.size() < 12) {
+                        notes.add("pig " + i + " at t" + t + " " + Math.round(off) + " deg off (bolt t" + (Herds.fleeStart(p) - start[0])
+                                + ", alarm t" + (Herds.lastAlarm(p) - start[0]) + ", leader " + (Herds.leaderOf(p) == p ? "self" : Herds.leaderOf(p) == null ? "none"
+                                : String.format("%.1f", Herds.leaderOf(p).distanceTo(p)) + " off") + ", at " + rel(h, p.position()) + ", attacker at " + rel(h, player.position())
+                                + ", heading " + (Herds.heading(p) == null ? "-" : Math.round(degreesBetween(Herds.heading(p), away)) + " deg off away")
+                                + ", target " + Math.round(degreesBetween(new Vec3(p.getMoveControl().getWantedX() - p.getX(), 0, p.getMoveControl().getWantedZ() - p.getZ()), away)) + " deg off away)");
+                    }
+                } else {
+                    settled[i] = off < 70 ? settled[i] + 1 : 0;
+                    if (settled[i] >= 10 && Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - lastYaw[i])) > 60) {
+                        sharp[0]++;
+                        if (turns.size() < 12) {
+                            net.minecraft.world.level.pathfinder.Path path = p.getNavigation().getPath();
+                            Vec3 wanted = new Vec3(p.getMoveControl().getWantedX() - p.getX(), 0, p.getMoveControl().getWantedZ() - p.getZ());
+                            Vec3 vel = p.getDeltaMovement();
+                            turns.add("pig " + i + " t" + t + " turned " + Math.round(net.minecraft.util.Mth.wrapDegrees(yaw - lastYaw[i]))
+                                    + (path != lastPath[i] ? " new path" : "") + " node " + (path == null ? "-" : path.getNextNodeIndex() + "/" + path.getNodeCount())
+                                    + " target " + Math.round(degreesBetween(wanted, vel)) + " deg off its motion " + String.format("%.2f", Math.sqrt(wanted.x * wanted.x + wanted.z * wanted.z)) + " away");
+                        }
+                    }
+                }
+                lastYaw[i] = yaw;
+                lastPath[i] = p.getNavigation().getPath();
+            }
+        });
+        h.runAfterDelay(160, () -> {
+            Camafy.LOGGER.info("[herd gametest] {}: flips {} (max {} deg), sharp turns while settled {}, charge ticks {}, alarms/charges/hits {}; {}",
+                    label, flips[0], Math.round(maxOff[0]), sharp[0], chargeTicks[0], java.util.Arrays.toString(Herds.counts()), notes + " turns " + turns);
+            HerdRules.setForTest(null);
+            if (flips[0] > 0) h.fail(label + ": " + flips[0] + " running pigs turned towards the attacker without fighting back: " + notes);
+            else h.succeed();
+        });
+    }
+
+    @GameTest(template = FLOOR, batch = "camafy_herd_jitter", timeoutTicks = 260)
+    public static void aChasedHerdHitAgainRunsFacingAwayWithoutFlipping(GameTestHelper h) {
+        chaseAndCount(h, 0.0, "chased herd, no fighting back");
+    }
+
+    @GameTest(template = FLOOR, batch = "camafy_herd_jitter2", timeoutTicks = 260)
+    public static void aChasedHerdThatFightsBackTurnsOnlyThoseThatChoseToFight(GameTestHelper h) {
+        chaseAndCount(h, 0.35, "chased herd, fighting back 0.35");
+    }
+
+    @GameTest(template = FLOOR, batch = "camafy_herd_jitter3", timeoutTicks = 260)
+    public static void aSecondChasedHerdHitAgainRunsFacingAwayWithoutFlipping(GameTestHelper h) {
+        chaseAndCount(h, 0.0, "second chased herd, no fighting back");
+    }
+
     @GameTest(template = FLOOR, batch = "camafy_herd_exempt", timeoutTicks = 200)
     public static void leashedAndNamedTameStayPutAndAPigletRunsWithTheAdults(GameTestHelper h) {
         HerdRules.setForTest(RULES);

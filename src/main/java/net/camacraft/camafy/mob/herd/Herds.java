@@ -75,6 +75,8 @@ public final class Herds {
     private static final Map<Long, Wave> WAVES = new java.util.HashMap<>();
     private static long nextWave = 1;
     private static int alarms, charges, hits;
+    /** How long the game remembers a hurt mob's attacker ({@code LivingEntity}'s 100 ticks), and a little more. */
+    static final int VANILLA_PANIC_TICKS = 105;
 
     private Herds() {}
 
@@ -220,6 +222,9 @@ public final class Herds {
         Vec3 threatPos = cause != null ? cause.position() : source.getSourcePosition();
         // a fall, a fire, a cactus: the hurt animal panics as it always has, the herd doesn't hear of it
         if (threatPos == null || cause == victim) return;
+        // one of its own herd ran into it (Full Stop's body collisions name the one that struck): no danger to run
+        // from (0.1.138: the herd turned to flee from a member in its middle, some round towards the player)
+        if (cause instanceof Mob m && state(m) != null && sameHerd(victim, m)) return;
         alarm(victim, cause, threatPos, g);
     }
 
@@ -234,7 +239,7 @@ public final class Herds {
         if (Patches.isOn(FIGHT) && cause instanceof LivingEntity attacker && g.fightBack().chance() > 0 && fairTarget(victim, attacker)) {
             HerdRules.FightBack f = g.fightBack();
             boolean babyNear = babyNear(victim, 8);
-            if (!victim.isBaby() && mayMove(victim)) {
+            if (!victim.isBaby() && mayMove(victim) && mayTurnOn(victim, attacker, g, now)) {
                 double p = f.chance() + (DefaultRandomPos.getPosAway(victim, 16, 7, threatPos) == null ? f.corneredBonus() : 0)
                         + (babyNear ? f.defendBabyBonus() : 0);
                 if (level.random.nextDouble() < p) {
@@ -245,7 +250,7 @@ public final class Herds {
             if (f.helperShare() > 0 && f.defendRadius() > 0) {
                 for (PathfinderMob other : members(victim, f.defendRadius())) {
                     if (chargers >= f.maxChargers()) break;
-                    if (other.isBaby() || !mayMove(other) || !fairTarget(other, attacker)) continue;
+                    if (other.isBaby() || !mayMove(other) || !fairTarget(other, attacker) || !mayTurnOn(other, attacker, g, now)) continue;
                     double p = f.chance() * f.helperShare() + (babyNear ? f.defendBabyBonus() : 0);
                     if (level.random.nextDouble() < p) {
                         startCharge(other, attacker, f, now);
@@ -276,6 +281,26 @@ public final class Herds {
         if (g == null || !mayMove(mob)) return;
         HerdRules.Flight f = g.flight();
         net.minecraft.util.RandomSource rnd = mob.getRandom();
+        if (s.fleeUntil > now && !s.charging) {
+            // already alarmed (0.1.138): a later blow, on it or on another of its herd, doesn't stop it, turn it to the
+            // danger and start it over (the herd twitched round on every blow of a chase); it runs on, for longer, from
+            // the newest danger, with its own way, leader and moment to bolt (the hurt one bolts now)
+            int more = g.panicTicks();
+            if (f.panicJitter() > 0) more = (int) Math.round(more * (1 + (rnd.nextDouble() * 2 - 1) * f.panicJitter()));
+            if (mob.getId() == wave.victim) {
+                more = Math.max(more, VANILLA_PANIC_TICKS);
+                s.fleeFrom = Math.min(s.fleeFrom, now);
+            }
+            s.fleeUntil = Math.max(s.fleeUntil, now + Math.max(20, more));
+            if (cause != null) s.threat = new WeakReference<>(cause);
+            s.threatPos = threatPos;
+            s.rethink = true;
+            if (s.leader == null && f.leader()) s.leader = wave.leader;
+            s.wave = wave.id;
+            s.alarmedAt = now;
+            alarms++;
+            return;
+        }
         PathfinderMob lead = wave.leader == null ? null : wave.leader.get();
         boolean leads = f.leader() && lead == mob;
         long wait = 0;
@@ -293,6 +318,9 @@ public final class Herds {
         if (f.panicJitter() > 0) run = (int) Math.round(run * (1 + (rnd.nextDouble() * 2 - 1) * f.panicJitter()));
         // the leader and the babies run the full length: the others follow the one, the one follows the others
         if (leads || mob.isBaby()) run = Math.max(run, g.panicTicks());
+        // the hurt one runs at least as long as the game remembers its attacker: vanilla's own panic would otherwise take
+        // over the last of it with a random spot, as often as not back towards the danger
+        if (mob.getId() == wave.victim) run = Math.max(run, VANILLA_PANIC_TICKS);
         s.fleeFrom = now + wait;
         s.fleeUntil = s.fleeFrom + Math.max(20, run);
         s.leader = f.leader() ? (leads ? new WeakReference<>(mob) : wave.leader) : null;
@@ -512,20 +540,38 @@ public final class Herds {
         if (--s.hitsLeft <= 0) endCharge(mob, s);
     }
 
-    /** The charge is over: the member backs off for two seconds while the panic is on. */
+    /**
+     * The charge is over: the member backs off for two seconds while the panic is on, away from the one it charged
+     * (since 0.1.138 also when its blow didn't land: it used to stand where the charge ended).
+     */
     static void endCharge(Mob mob, HerdState s) {
         if (!s.charging) return;
         LivingEntity target = s.chargeTarget();
         s.charging = false;
         s.chargeTarget = null;
-        if (Patches.isOn(PANIC) && mob instanceof PathfinderMob && s.hitsLanded > 0) {
+        if (Patches.isOn(PANIC) && mob instanceof PathfinderMob && (s.hitsLanded > 0 || (target != null && target.isAlive()))) {
             long now = mob.level().getGameTime();
+            s.fleeFrom = now;
             s.fleeUntil = now + 40;
             if (target != null) {
                 s.threat = new WeakReference<>(target);
                 s.threatPos = target.position();
+                s.heading = HerdPos.flat(mob.position().subtract(target.position()));
             }
         }
+    }
+
+    /**
+     * Whether {@code mob} may decide now to turn on {@code attacker} (0.1.138): not while it has been running for less
+     * than its herd's {@code commitTicks} (a choice holds), and only at an attacker within the distance it would chase
+     * (a charge that gives up the moment it starts is a twitch, not a charge).
+     */
+    private static boolean mayTurnOn(PathfinderMob mob, LivingEntity attacker, HerdRules.Group g, long now) {
+        HerdState s = state(mob);
+        if (s == null) return false;
+        if (!s.charging && s.fleeUntil > now && s.fleeFrom <= now && now - s.fleeFrom < g.flight().commitTicks()) return false;
+        double reach = g.fightBack().giveUpDistance() * 0.75;
+        return mob.distanceToSqr(attacker) < reach * reach;
     }
 
     // ---- what tests and the command read ---------------------------------------------------------------------------

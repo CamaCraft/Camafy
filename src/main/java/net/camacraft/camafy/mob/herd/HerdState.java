@@ -35,6 +35,8 @@ final class HerdState {
     /** This run's own bend off the leader's way (radians) and pace (a factor on the herd's speed). */
     double scatter;
     double pace = 1;
+    /** A later alarm came while it ran (0.1.138): it picks its next spot at once, from where the danger is now. */
+    boolean rethink;
 
     boolean charging;
     @Nullable WeakReference<LivingEntity> chargeTarget;

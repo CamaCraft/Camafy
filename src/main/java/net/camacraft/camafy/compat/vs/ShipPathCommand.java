@@ -31,7 +31,9 @@ import java.util.Locale;
  * rotation <yaw> <pitch> <roll>}, {@code ... scale <scale>}, {@code ... pause <seconds>}, {@code ... keep} (no
  * orientation or scale asked); {@code node list|remove|clear}, {@code mode <name> loop|bounce|once|restart}, {@code speed <name>
  * <m/s>}, {@code start|stop|remove <name>}, {@code goto <name> <node>}, {@code bind <name>} (another ship), {@code list},
- * {@code info <name>}, {@code view <name> [seconds]} (the path drawn as particles for the sender only; {@code unview}); {@code spin <name> <yaw/s> [pitch/s] [roll/s]} turns the ship continuously (0 stops it). Since 0.1.82.
+ * {@code info <name>}, {@code view <name> [seconds]} (the path drawn as particles for the sender only; {@code unview}); {@code spin <name> <yaw/s> [pitch/s] [roll/s]} turns the ship continuously (0 stops it);
+ * {@code base <name> [yaw] [pitch] [roll]} the orientation the nodes that ask none hold the ship in (no angles: upright at
+ * the ship's heading now; since 0.1.138). Since 0.1.82.
  */
 public final class ShipPathCommand {
     private ShipPathCommand() {}
@@ -61,7 +63,8 @@ public final class ShipPathCommand {
             if (ship == null) return fail(ctx, "Stand on the ship or look at it.");
             path.shipId = ship.id();
             path.dimension = p.serverLevel().dimension();
-            ShipPaths.changed(path);
+            // the new ship's own heading, taken the next time the path runs
+            ShipPaths.setBase(path, null);
             return ok(ctx, "Path '" + path.name + "' now moves ship " + ship.id() + ".");
         })));
         root.then(Commands.literal("node")
@@ -130,6 +133,13 @@ public final class ShipPathCommand {
                         .executes(ctx -> spin(ctx, DoubleArgumentType.getDouble(ctx, "yawPerSecond"), DoubleArgumentType.getDouble(ctx, "pitchPerSecond"), 0))
                         .then(Commands.argument("rollPerSecond", DoubleArgumentType.doubleArg(-720, 720)).executes(ctx ->
                                 spin(ctx, DoubleArgumentType.getDouble(ctx, "yawPerSecond"), DoubleArgumentType.getDouble(ctx, "pitchPerSecond"), DoubleArgumentType.getDouble(ctx, "rollPerSecond"))))))));
+        root.then(Commands.literal("base").then(named()
+                .executes(ctx -> base(ctx, Double.NaN, 0, 0))
+                .then(Commands.argument("yaw", DoubleArgumentType.doubleArg(-360, 360))
+                        .executes(ctx -> base(ctx, DoubleArgumentType.getDouble(ctx, "yaw"), 0, 0))
+                        .then(Commands.argument("pitch", DoubleArgumentType.doubleArg(-180, 180))
+                                .then(Commands.argument("roll", DoubleArgumentType.doubleArg(-180, 180)).executes(ctx -> base(ctx,
+                                        DoubleArgumentType.getDouble(ctx, "yaw"), DoubleArgumentType.getDouble(ctx, "pitch"), DoubleArgumentType.getDouble(ctx, "roll"))))))));
         root.then(Commands.literal("start").then(named().executes(ctx -> {
             ShipPaths.Path path = path(ctx);
             if (path == null) return 0;
@@ -180,9 +190,10 @@ public final class ShipPathCommand {
         root.then(Commands.literal("info").then(named().executes(ctx -> {
             ShipPaths.Path p = path(ctx);
             if (p == null) return 0;
-            return ok(ctx, String.format(Locale.ROOT, "Path '%s': ship %d in %s, %d node(s), %s, %.1f m/s%s, %s%s", p.name, p.shipId,
+            return ok(ctx, String.format(Locale.ROOT, "Path '%s': ship %d in %s, %d node(s), %s, %.1f m/s%s, %s%s, base %s", p.name, p.shipId,
                     p.dimension.location(), p.nodes.size(), p.mode.name().toLowerCase(Locale.ROOT), p.speed, spinText(p),
-                    p.running ? "running toward node " + p.index : "stopped", p.pauseLeft > 0 ? ", waiting " + p.pauseLeft / 20 + "s" : ""));
+                    p.running ? "running toward node " + p.index : "stopped", p.pauseLeft > 0 ? ", waiting " + p.pauseLeft / 20 + "s" : "",
+                    baseText(p)));
         })));
         dispatcher.register(root);
     }
@@ -210,6 +221,28 @@ public final class ShipPathCommand {
         return ok(ctx, sb.toString());
     }
 
+    private static String baseText(ShipPaths.Path p) {
+        if (p.base == null) return "taken from the ship when it next runs";
+        org.joml.Vector3d a = new org.joml.Quaterniond(p.base).getEulerAnglesYXZ(new org.joml.Vector3d());
+        return String.format(Locale.ROOT, "yaw %.0f pitch %.0f roll %.0f", -Math.toDegrees(a.y), Math.toDegrees(a.x), Math.toDegrees(a.z));
+    }
+
+    /** {@code base}: NaN yaw takes the ship's heading now, upright. */
+    private static int base(CommandContext<CommandSourceStack> ctx, double yaw, double pitch, double roll) {
+        ShipPaths.Path path = path(ctx);
+        if (path == null) return 0;
+        if (Double.isNaN(yaw)) {
+            ShipRef ship = Ships.byId(ctx.getSource().getLevel(), path.shipId);
+            double[] angles = ship == null || !ship.exists() ? null : ShipPaths.eulerOf(ship);
+            if (angles == null) return fail(ctx, "The path's ship isn't loaded here, so its heading can't be read. Give the angles: /shippath base " + path.name + " <yaw> [pitch roll]");
+            yaw = angles[0];
+            pitch = 0;
+            roll = 0;
+        }
+        ShipPaths.setBase(path, ShipPaths.euler(yaw, pitch, roll));
+        return ok(ctx, "Path '" + path.name + "': nodes that ask no orientation hold the ship at " + baseText(path) + ".");
+    }
+
     private static String spinText(ShipPaths.Path p) {
         return p.spins() ? String.format(Locale.ROOT, ", spin %.0f/%.0f/%.0f deg/s", p.spinYaw, p.spinPitch, p.spinRoll) : "";
     }
@@ -221,6 +254,9 @@ public final class ShipPathCommand {
         path.spinPitch = pitch;
         path.spinRoll = roll;
         path.spun = null;
+        // the spin goes on from the turn the ship has now (taken on the next tick)
+        path.legRot = null;
+        path.legFrom = null;
         ShipPaths.changed(path);
         return ok(ctx, path.spins() ? String.format(Locale.ROOT, "Path '%s' spins %.0f deg/s yaw, %.0f pitch, %.0f roll.", path.name, yaw, pitch, roll)
                 : "Path '" + path.name + "' no longer spins.");

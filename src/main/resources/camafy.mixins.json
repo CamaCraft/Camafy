@@ -97,6 +97,7 @@
     "worldgen.PlacedFeatureOreRateMixin",
     "worldgen.ConfiguredFeatureOreRateMixin",
     "command.ResourceArgumentSummonMixin",
+    "interact.RefusedUsePacketMixin",
     "tick.MinecraftServerTickRateMixin",
     "tick.MinecraftServerSprintPollMixin",
     "tick.ServerLevelFreezeMixin",
@@ -136,6 +137,7 @@
     "usefulbackpacks.ItemPickupNestingMixin",
     "veinmining.VeinMiningLogicMatchMixin",
     "multimine.MultiMineServerMatchMixin", "multimineguard.MultiMineServerGuardMixin",
+    "digging.ServerPlayerGameModeDigAccessor",
     "waystones.PlayerWaystoneManagerMatchMixin",
     "thirst.DrinkByHandMessageCarryMixin"
   ],
@@ -226,7 +228,10 @@
     "client.jei.CheatInputHandlerDeleteFirstMixin",
     "client.nerb.ClientRecipeBookNerbMixin",
     "client.nerb.RecipeBookNerbMixin",
-    "thirst.DrinkByHandClientCarryMixin"
+    "thirst.DrinkByHandClientCarryMixin",
+    "client.digging.MultiPlayerGameModeFreshDigMixin",
+    "client.digging.MultiMineClientRecordMixin",
+    "client.carryon.CarryRenderHelperSettleMixin"
   ],
   "injectors": {
     "defaultRequire": 1
