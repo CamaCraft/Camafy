@@ -59,6 +59,9 @@ import java.util.function.Predicate;
  * add pattern &lt;glob&gt; [&lt;kinds&gt; [&lt;reason&gt;]]  an IdMatcher pattern: minecraft:*_wool, /regex/
  * remove &lt;spec&gt;      list [&lt;kind&gt;]      kinds      reload      export &lt;name&gt;      import &lt;name|itemblacklist&gt;      sweep
  * menu      take &lt;item&gt; [&lt;count&gt;]      bypass [on|off]     staff who need a banned item (0.1.114; {@link BanMenu}, {@link BanBypass})
+ * group [list]      group info &lt;group&gt;      group add &lt;group&gt; &lt;item|hand&gt; [&lt;kinds&gt; [&lt;reason&gt;]]
+ * group kinds &lt;group&gt; &lt;kinds&gt;      group move &lt;group&gt; &lt;spec&gt;      group rename &lt;group&gt; &lt;new&gt;
+ * group remove &lt;group&gt; [confirm]      group describe &lt;group&gt; name|icon|reason &lt;text|-&gt;   groups (0.1.141; {@link BanGroup})
  * </pre>
  * Kinds are {@code all} or keys joined with plus signs ({@code recipe+jei}; commas work inside quotes). The item node
  * is vanilla's item predicate argument (its completion and errors), the other words are literals or plain strings: no
@@ -119,16 +122,35 @@ public final class ItemBanCommand {
             Map.entry("bypass.on", "Item bans are bypassed for you: your items are left alone, and JEI and the creative tabs show the banned items. /itemban bypass off ends it"),
             Map.entry("bypass.off", "Item bans apply to you again"),
             Map.entry("bypass.still", "Item bans are still bypassed for you (/itemban bypass off ends it)"),
-            Map.entry("bypass.suffix", "; the bans are bypassed for you until /itemban bypass off"));
+            Map.entry("bypass.suffix", "; the bans are bypassed for you until /itemban bypass off"),
+            Map.entry("group.header", "%s group(s) of bans:"),
+            Map.entry("group.line", " %s (%s): %s ban(s)%s"),
+            Map.entry("group.reason", " - %s"),
+            Map.entry("group.unknown", "No group %s (groups: %s)"),
+            Map.entry("group.infoHeader", "%s (%s): %s ban(s). Bypass by permission: %s or %s"),
+            Map.entry("group.infoMore", " ... and %s more (/itemban list shows every ban)"),
+            Map.entry("group.added", "Banned %s (%s) in the group %s%s"),
+            Map.entry("group.kinds", "The %s ban(s) of %s now have the kinds %s"),
+            Map.entry("group.moved", "Moved %s ban(s) matching %s into the group %s"),
+            Map.entry("group.renamed", "The group %s is now %s (%s ban(s))"),
+            Map.entry("group.removeAsk", "That lifts all %s ban(s) of %s: /itemban group remove %s confirm"),
+            Map.entry("group.removed", "Lifted the %s ban(s) of %s"),
+            Map.entry("group.described", "The group %s: %s set"),
+            Map.entry("group.badName", "\"%s\" is no group id: use letters, digits and _ (not \"all\")"),
+            Map.entry("menu.group", "Group"),
+            Map.entry("menu.groupAll", "All (%s)"),
+            Map.entry("menu.groupTip", "Click: the next group. Right click: the one before"));
 
     private static final SuggestionProvider<CommandSourceStack> KINDS = (ctx, b) -> SharedSuggestionProvider.suggest(
-            List.of("all", "recipe", "inventory", "pickup", "use", "place", "jei", "creative", "recipe+jei", "inventory+pickup", "recipe+jei+creative"), b);
+            List.of("all", "recipe", "inventory", "pickup", "use", "place", "jei", "creative", "trade", "open", "recipe+jei", "inventory+pickup",
+                    "recipe+jei+creative", "trade+jei+creative", "all+open"), b);
     private static final SuggestionProvider<CommandSourceStack> KIND_NAMES = (ctx, b) -> SharedSuggestionProvider.suggest(BanKind.keys(), b);
     private static final SuggestionProvider<CommandSourceStack> ENTRIES = (ctx, b) -> {
         List<String> specs = new ArrayList<>();
         for (BanEntry e : ItemBans.current().entries()) specs.add(e.specText());
         return SharedSuggestionProvider.suggest(specs, b);
     };
+    private static final SuggestionProvider<CommandSourceStack> GROUPS = (ctx, b) -> SharedSuggestionProvider.suggest(ItemBans.current().groupIds(), b);
     private static final SuggestionProvider<CommandSourceStack> MOD_IDS = (ctx, b) -> {
         TreeSet<String> namespaces = new TreeSet<>();
         for (ResourceLocation id : BuiltInRegistries.ITEM.keySet()) namespaces.add(id.getNamespace());
@@ -206,6 +228,37 @@ public final class ItemBanCommand {
                 .executes(ctx -> bypass(ctx, null))
                 .then(Commands.literal("on").executes(ctx -> bypass(ctx, Boolean.TRUE)))
                 .then(Commands.literal("off").executes(ctx -> bypass(ctx, Boolean.FALSE))));
+        // groups (0.1.141)
+        root.then(Commands.literal("group")
+                .executes(ItemBanCommand::groupList)
+                .then(Commands.literal("list").executes(ItemBanCommand::groupList))
+                .then(Commands.literal("info").then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS).executes(ItemBanCommand::groupInfo)))
+                .then(Commands.literal("add").requires(edit)
+                        .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
+                                .then(Commands.literal("hand")
+                                        .executes(ctx -> addHandTo(ctx, null, null))
+                                        .then(kindsThenReason(ItemBanCommand::addHandTo)))
+                                .then(Commands.argument("item", ItemPredicateArgument.itemPredicate(build))
+                                        .executes(ctx -> addItemTo(ctx, items, null, null))
+                                        .then(kindsThenReason((ctx, k, r) -> addItemTo(ctx, items, k, r))))))
+                .then(Commands.literal("kinds").requires(edit)
+                        .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
+                                .then(Commands.argument("kinds", StringArgumentType.word()).suggests(KINDS).executes(ItemBanCommand::groupKinds))))
+                .then(Commands.literal("move").requires(edit)
+                        .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
+                                .then(Commands.argument("spec", StringArgumentType.greedyString()).suggests(ENTRIES).executes(ItemBanCommand::groupMove))))
+                .then(Commands.literal("rename").requires(edit)
+                        .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
+                                .then(Commands.argument("to", StringArgumentType.word()).executes(ItemBanCommand::groupRename))))
+                .then(Commands.literal("remove").requires(edit)
+                        .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
+                                .executes(ctx -> groupRemove(ctx, false))
+                                .then(Commands.literal("confirm").executes(ctx -> groupRemove(ctx, true)))))
+                .then(Commands.literal("describe").requires(edit)
+                        .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
+                                .then(Commands.literal("name").then(Commands.argument("text", StringArgumentType.greedyString()).executes(ctx -> groupDescribe(ctx, "name"))))
+                                .then(Commands.literal("icon").then(Commands.argument("text", StringArgumentType.greedyString()).executes(ctx -> groupDescribe(ctx, "icon"))))
+                                .then(Commands.literal("reason").then(Commands.argument("text", StringArgumentType.greedyString()).executes(ctx -> groupDescribe(ctx, "reason")))))));
         dispatcher.register(root);
     }
 
@@ -276,6 +329,11 @@ public final class ItemBanCommand {
     }
 
     private static int add(CommandContext<CommandSourceStack> ctx, String spec, @Nullable CompoundTag nbt, @Nullable String kindsText, @Nullable String reason) {
+        return add(ctx, spec, nbt, kindsText, reason, null);
+    }
+
+    private static int add(CommandContext<CommandSourceStack> ctx, String spec, @Nullable CompoundTag nbt, @Nullable String kindsText, @Nullable String reason,
+                           @Nullable String group) {
         CommandSourceStack source = ctx.getSource();
         if (!ItemBans.enabled()) {
             source.sendFailure(message("disabled"));
@@ -291,7 +349,7 @@ public final class ItemBanCommand {
         BanEntry entry;
         try {
             entry = new BanEntry(spec, kinds, nbt, List.of(), reason, source.getTextName(),
-                    DateTimeFormatter.ISO_INSTANT.format(Instant.now().truncatedTo(ChronoUnit.SECONDS)));
+                    DateTimeFormatter.ISO_INSTANT.format(Instant.now().truncatedTo(ChronoUnit.SECONDS)), group);
         } catch (IllegalArgumentException e) {
             source.sendFailure(message("badSpec", spec));
             return 0;
@@ -302,7 +360,181 @@ public final class ItemBanCommand {
         if (outcome.recipesRemoved() > 0 && kinds.contains(BanKind.RECIPE)) suffix.append(message("recipes", outcome.recipesRemoved()));
         if (outcome.deferred()) suffix.append(message("deferred"));
         String specText = entry.specText(), kindText = entry.kindsText();
-        source.sendSuccess(() -> message("added", specText, kindText, suffix), true);
+        if (group != null) source.sendSuccess(() -> message("group.added", specText, kindText, group, suffix), true);
+        else source.sendSuccess(() -> message("added", specText, kindText, suffix), true);
+        return 1;
+    }
+
+    // ---- groups (0.1.141) -------------------------------------------------------------------------------------------
+
+    /** The {@code group} argument as a group id, or null after telling the source it is none. */
+    private static @Nullable String groupArg(CommandContext<CommandSourceStack> ctx, String name, boolean mustExist) {
+        String raw = StringArgumentType.getString(ctx, name);
+        String id = BanGroup.sanitize(raw);
+        if (id == null || id.equals(BanGroup.ALL)) {
+            ctx.getSource().sendFailure(message("group.badName", raw));
+            return null;
+        }
+        if (mustExist && ItemBans.current().group(id) == null) {
+            ctx.getSource().sendFailure(message("group.unknown", id, String.join(", ", ItemBans.current().groupIds())));
+            return null;
+        }
+        return id;
+    }
+
+    private static int groupList(CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack source = ctx.getSource();
+        BanList list = ItemBans.current();
+        List<String> ids = list.groupIds();
+        source.sendSuccess(() -> message("group.header", ids.size()), false);
+        for (String id : ids) {
+            BanGroup g = list.group(id);
+            if (g == null) continue;
+            MutableComponent reason = g.reason() == null ? Component.empty() : message("group.reason", g.reason());
+            source.sendSuccess(() -> message("group.line", g.displayName(), id, list.groupSize(id), reason), false);
+        }
+        return ids.size();
+    }
+
+    private static int groupInfo(CommandContext<CommandSourceStack> ctx) {
+        String id = groupArg(ctx, "group", true);
+        if (id == null) return 0;
+        CommandSourceStack source = ctx.getSource();
+        BanList list = ItemBans.current();
+        BanGroup g = list.group(id);
+        List<BanEntry> in = list.entriesIn(id);
+        source.sendSuccess(() -> message("group.infoHeader", g.displayName(), id, in.size(),
+                "camafy." + BanGroupBypass.node(id), "camafy." + BanGroupBypass.node(BanGroup.ALL)), false);
+        if (g.reason() != null) source.sendSuccess(() -> message("group.reason", g.reason()), false);
+        int shown = 0;
+        for (BanEntry e : in) {
+            if (shown++ >= 30) break;
+            source.sendSuccess(() -> message("list.line", e.describe()), false);
+        }
+        if (in.size() > 30) source.sendSuccess(() -> message("group.infoMore", in.size() - 30), false);
+        return in.size();
+    }
+
+    private static int addItemTo(CommandContext<CommandSourceStack> ctx, HolderLookup<Item> items, @Nullable String kinds, @Nullable String reason)
+            throws CommandSyntaxException {
+        String group = groupArg(ctx, "group", false);
+        if (group == null) return 0;
+        String raw = null;
+        for (ParsedCommandNode<CommandSourceStack> node : ctx.getNodes()) {
+            if ("item".equals(node.getNode().getName())) raw = node.getRange().get(ctx.getInput());
+        }
+        final String text = raw == null ? "" : raw;
+        Either<ItemParser.ItemResult, ItemParser.TagResult> parsed = ItemParser.parseForTesting(items, new StringReader(text));
+        String[] spec = new String[1];
+        CompoundTag[] nbt = new CompoundTag[1];
+        parsed.ifLeft(r -> {
+            spec[0] = r.item().unwrapKey().map(k -> k.location().toString()).orElse(text.replaceFirst("\\{.*$", ""));
+            nbt[0] = r.nbt();
+        });
+        parsed.ifRight(t -> {
+            spec[0] = "#" + t.tag().unwrapKey().map(k -> k.location().toString()).orElse(text.replaceFirst("^#", "").replaceFirst("\\{.*$", ""));
+            nbt[0] = t.nbt();
+        });
+        return add(ctx, spec[0], nbt[0], kinds, reason, group);
+    }
+
+    private static int addHandTo(CommandContext<CommandSourceStack> ctx, @Nullable String kinds, @Nullable String reason) throws CommandSyntaxException {
+        String group = groupArg(ctx, "group", false);
+        if (group == null) return 0;
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        ItemStack held = player.getItemInHand(InteractionHand.MAIN_HAND);
+        if (held.isEmpty()) held = player.getItemInHand(InteractionHand.OFF_HAND);
+        if (held.isEmpty()) {
+            ctx.getSource().sendFailure(message("handEmpty"));
+            return 0;
+        }
+        return add(ctx, BuiltInRegistries.ITEM.getKey(held.getItem()).toString(), null, kinds, reason, group);
+    }
+
+    private static int groupKinds(CommandContext<CommandSourceStack> ctx) {
+        String id = groupArg(ctx, "group", true);
+        if (id == null) return 0;
+        CommandSourceStack source = ctx.getSource();
+        EnumSet<BanKind> kinds;
+        try {
+            kinds = BanKind.parse(StringArgumentType.getString(ctx, "kinds"));
+        } catch (IllegalArgumentException e) {
+            source.sendFailure(message("badKinds", e.getMessage(), String.join(", ", BanKind.keys())));
+            return 0;
+        }
+        BanList before = ItemBans.current();
+        int n = before.groupSize(id);
+        ItemBans.apply(source.getServer(), before.withGroupKinds(id, kinds), true);
+        String text = BanKind.describe(kinds);
+        source.sendSuccess(() -> message("group.kinds", n, id, text).append(message("deferred")), true);
+        return n;
+    }
+
+    private static int groupMove(CommandContext<CommandSourceStack> ctx) {
+        String id = groupArg(ctx, "group", false);
+        if (id == null) return 0;
+        CommandSourceStack source = ctx.getSource();
+        String spec = StringArgumentType.getString(ctx, "spec").trim();
+        BanList before = ItemBans.current();
+        int n = 0;
+        for (BanEntry e : before.entries()) if (e.item.equals(spec) || e.specText().equals(spec)) n++;
+        if (n == 0) {
+            source.sendFailure(message("none", spec));
+            return 0;
+        }
+        ItemBans.apply(source.getServer(), before.withEntriesMoved(spec, id), true);
+        int moved = n;
+        source.sendSuccess(() -> message("group.moved", moved, spec, id).append(message("deferred")), true);
+        return n;
+    }
+
+    private static int groupRename(CommandContext<CommandSourceStack> ctx) {
+        String from = groupArg(ctx, "group", true);
+        String to = from == null ? null : groupArg(ctx, "to", false);
+        if (from == null || to == null) return 0;
+        CommandSourceStack source = ctx.getSource();
+        BanList after = ItemBans.current().withGroupRenamed(from, to);
+        ItemBans.apply(source.getServer(), after, true);
+        int n = after.groupSize(to);
+        source.sendSuccess(() -> message("group.renamed", from, to, n).append(message("deferred")), true);
+        return n;
+    }
+
+    private static int groupRemove(CommandContext<CommandSourceStack> ctx, boolean confirmed) {
+        String id = groupArg(ctx, "group", true);
+        if (id == null) return 0;
+        CommandSourceStack source = ctx.getSource();
+        BanList before = ItemBans.current();
+        int n = before.groupSize(id);
+        if (!confirmed) {
+            source.sendSuccess(() -> message("group.removeAsk", n, id, id).withStyle(ChatFormatting.YELLOW), false);
+            return 0;
+        }
+        ItemBans.apply(source.getServer(), before.withoutGroup(id), true);
+        source.sendSuccess(() -> message("group.removed", n, id).append(message("deferred")), true);
+        return n;
+    }
+
+    private static int groupDescribe(CommandContext<CommandSourceStack> ctx, String field) throws CommandSyntaxException {
+        String id = groupArg(ctx, "group", false);
+        if (id == null) return 0;
+        CommandSourceStack source = ctx.getSource();
+        String text = StringArgumentType.getString(ctx, "text").trim();
+        String value = text.equals("-") ? null : text;
+        if (field.equals("icon") && "hand".equalsIgnoreCase(text)) {
+            ItemStack held = source.getPlayerOrException().getMainHandItem();
+            value = held.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(held.getItem()).toString();
+        }
+        BanList before = ItemBans.current();
+        BanGroup g = before.describedGroups().getOrDefault(id, BanGroup.of(id));
+        g = switch (field) {
+            case "name" -> g.withName(value);
+            case "icon" -> g.withIcon(value);
+            default -> g.withReason(value);
+        };
+        ItemBans.apply(source.getServer(), before.withGroupDescription(g), true);
+        String shown = value == null ? "-" : value;
+        source.sendSuccess(() -> message("group.described", id, field + " " + shown), true);
         return 1;
     }
 
@@ -338,7 +570,7 @@ public final class ItemBanCommand {
         int recipes = BanRecipes.bannedCount(source.getServer().getRecipeManager());
         MutableComponent extra = recipes > 0 ? message("recipes", recipes) : Component.empty();
         source.sendSuccess(() -> message("list.header", shown.size(), extra), false);
-        for (BanEntry e : shown) source.sendSuccess(() -> message("list.line", e.describe()), false);
+        for (BanEntry e : shown) source.sendSuccess(() -> message("list.line", "[" + list.groupOf(e) + "] " + e.describe()), false);
         if (list.exemptOps || list.exemptCreative) source.sendSuccess(() -> message("list.exempt", list.exemptOps, list.exemptCreative), false);
         return shown.size();
     }

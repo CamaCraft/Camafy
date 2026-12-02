@@ -437,14 +437,17 @@ public final class ClientWeatherHooks {
             return;
         }
         List<WeatherView> views = views((float) event.getPartialTick(), event.getCamera());
-        if (views.isEmpty()) {
+        // the bedrock fog (patch bedrock_fog) belongs to the place, not a weather, but goes the same way to Distant Horizons
+        boolean bedrock = BedrockFog.wanted(event);
+        if (views.isEmpty() && !bedrock) {
             WeatherFog.afterEvent(event, false);
             return;
         }
         float near = event.getNearPlaneDistance(), far = event.getFarPlaneDistance();
         var shape = event.getFogShape();
         WeatherFog.beginEvent();
-        each(views, true, "fog", (r, v) -> r.fog(v, event));
+        if (bedrock) BedrockFog.apply(event);
+        if (!views.isEmpty()) each(views, true, "fog", (r, v) -> r.fog(v, event));
         boolean changed = near != event.getNearPlaneDistance() || far != event.getFarPlaneDistance() || shape != event.getFogShape();
         if (changed) {
             // Forge applies RenderFog's changes only when the event is cancelled.

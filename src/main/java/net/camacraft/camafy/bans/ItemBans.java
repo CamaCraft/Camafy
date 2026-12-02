@@ -96,6 +96,9 @@ public final class ItemBans {
             if (BanBypass.applies(player)) return false; // staff who stepped past the bans for a while (0.1.114)
             if (list.exemptOps && player.hasPermissions(2)) return false;
             if (list.exemptCreative && player.isCreative()) return false;
+            // the groups a permission lets this player past (0.1.141): one map lookup, 0 while nobody has such a permission
+            long bypassed = BanGroupBypass.mask(player, list);
+            if (bypassed != 0L) return list.isBanned(stack, kind, bypassed);
         }
         return list.isBanned(stack, kind);
     }
@@ -125,6 +128,7 @@ public final class ItemBans {
                 pending = false;
             }
             BanBypass.clear();
+            BanGroupBypass.clear();
             BanMenu.forget(null);
         });
         forge.addListener((TickEvent.ServerTickEvent e) -> {
@@ -132,15 +136,21 @@ public final class ItemBans {
             MinecraftServer server = e.getServer();
             if (pending && server.getTickCount() - pendingSince >= COALESCE_TICKS) flush(server);
             if (++ticks % 20 == 0) watchFile(server);
+            // the groups a permission lets each player past, read again now and then (0.1.141)
+            if (ticks % BanGroupBypass.REFRESH_TICKS == 7 && enabled() && !current.isEmpty()) BanGroupBypass.refresh(server);
         });
         forge.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
             if (!(e.getEntity() instanceof ServerPlayer p)) return;
+            BanGroupBypass.refresh(p, false); // the list they get says which groups they bypass (0.1.141)
             BanSync.send(p);
             // the bypass lasts the server's run: a staff member who logs back in with it on is reminded (0.1.114)
             if (BanBypass.applies(p)) p.sendSystemMessage(ItemBanCommand.message("bypass.still").withStyle(net.minecraft.ChatFormatting.YELLOW));
         });
         forge.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
-            if (e.getEntity() instanceof ServerPlayer p) BanMenu.forget(p.getUUID());
+            if (e.getEntity() instanceof ServerPlayer p) {
+                BanMenu.forget(p.getUUID());
+                BanGroupBypass.forget(p.getUUID());
+            }
         });
         forge.addListener((TagsUpdatedEvent e) -> changed(current));
         BanSync.init();
@@ -171,6 +181,7 @@ public final class ItemBans {
         switch (read.status()) {
             case OK -> {
                 changed(read.list());
+                BanGroupBypass.registerNodes(read.list()); // each group's bypass node, known before a starting server collects them (0.1.141)
                 lastFileError = "";
                 Camafy.LOGGER.info("[Camafy] item bans: {} from {}", current, file.getFileName());
             }
@@ -230,6 +241,9 @@ public final class ItemBans {
     /** Everything {@link #apply} deferred, now: the clients' copies (one packet), the ground, every inventory. */
     public static synchronized Flushed flush(MinecraftServer server) {
         pending = false;
+        BanGroupBypass.registerNodes(current);
+        // the groups of the new list, read before it is sent so each client hears its own (0.1.141)
+        if (server.getPlayerList() != null) for (ServerPlayer p : server.getPlayerList().getPlayers()) BanGroupBypass.refresh(p, false);
         BanSync.sendAll(server);
         int ground = BanEnforcement.clearGround(server);
         int swept = BanEnforcement.sweepAll(server);

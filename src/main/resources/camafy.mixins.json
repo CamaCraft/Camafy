@@ -135,10 +135,11 @@
     "carryon.PickupHandlerMatchMixin",
     "usefulbackpacks.BackpackSlotNestingMixin",
     "usefulbackpacks.ItemPickupNestingMixin",
+    "throwingdisc.ThrowingDiscItemMixin", "throwingdisc.ThrownDiscEntityMixin",
     "veinmining.VeinMiningLogicMatchMixin",
     "multimine.MultiMineServerMatchMixin", "multimineguard.MultiMineServerGuardMixin",
     "digging.ServerPlayerGameModeDigAccessor",
-    "waystones.PlayerWaystoneManagerMatchMixin",
+    "waystones.PlayerWaystoneManagerMatchMixin", "waystonesgen.GeneratedWaystoneBreakMixin", "multiworld.MultiworldWandMixin",
     "thirst.DrinkByHandMessageCarryMixin"
   ],
   "client": [

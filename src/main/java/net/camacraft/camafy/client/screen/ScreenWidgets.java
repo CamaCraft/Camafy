@@ -70,6 +70,9 @@ final class ScreenWidgets {
     static class CardButton extends ThemedButton {
         @Nullable
         ItemStack icon;
+        /** A picture in the icon's place, from a link or a texture (0.1.139). */
+        @Nullable
+        com.google.gson.JsonObject picture;
         List<Component> lines = List.of();
         String style = "normal";
         private boolean right;
@@ -121,14 +124,18 @@ final class ScreenWidgets {
         public void renderString(GuiGraphics g, Font font, int colour) {
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
             int textX = x + 6;
-            if (icon != null && !icon.isEmpty()) {
+            boolean hasIcon = picture != null || icon != null && !icon.isEmpty();
+            if (picture != null) {
+                ScreenPictures.draw(g, picture, x + 4, lines.isEmpty() ? y + (h - 16) / 2 : y + 4, 16, 16);
+                textX = x + 24;
+            } else if (icon != null && !icon.isEmpty()) {
                 int iy = lines.isEmpty() ? y + (h - 16) / 2 : y + 4;
                 g.renderItem(icon, x + 4, iy);
                 g.renderItemDecorations(font, icon, x + 4, iy);
                 textX = x + 24;
             }
             if (lines.isEmpty()) {
-                if (icon != null && !icon.isEmpty()) left(g, font, getMessage(), textX, y + (h - 8) / 2, x + w - 4 - textX, colour);
+                if (hasIcon) left(g, font, getMessage(), textX, y + (h - 8) / 2, x + w - 4 - textX, colour);
                 else renderScrollingString(g, font, getMessage(), x + 4, y, x + w - 4, y + h, colour);
                 return;
             }

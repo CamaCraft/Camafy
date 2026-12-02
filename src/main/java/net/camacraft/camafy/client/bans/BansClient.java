@@ -55,6 +55,7 @@ public final class BansClient {
             if (e.getPlayer() != null && !mc.hasSingleplayerServer()) {
                 ItemBans.setClientList(BanList.EMPTY);
                 net.camacraft.camafy.bans.BanBypass.forget(e.getPlayer().getUUID()); // the server's word on the bypass ends with the session (0.1.114)
+                net.camacraft.camafy.bans.BanGroupBypass.forget(e.getPlayer().getUUID());
             }
             MatchViewClient.clear(); // a match view never outlives the session
         });
@@ -65,6 +66,11 @@ public final class BansClient {
      * 0.1.114: with it on, nothing is left out of the tabs or JEI for them), on the client thread.
      */
     public static void onList(String json, boolean bypass) {
+        onList(json, bypass, java.util.List.of());
+    }
+
+    /** The same, with the groups a permission lets this player past (0.1.141, {@code BanGroupBypass}). */
+    public static void onList(String json, boolean bypass, java.util.List<String> groups) {
         BanList list;
         try {
             list = BanList.fromJsonText(json);
@@ -74,7 +80,11 @@ public final class BansClient {
         }
         Minecraft mc = Minecraft.getInstance();
         if (!mc.hasSingleplayerServer()) ItemBans.setClientList(list);
-        if (mc.player != null) net.camacraft.camafy.bans.BanBypass.setLocal(mc.player.getUUID(), bypass);
+        if (mc.player != null) {
+            net.camacraft.camafy.bans.BanBypass.setLocal(mc.player.getUUID(), bypass);
+            // in single player the integrated server already holds this player's groups in the same map
+            if (!mc.hasSingleplayerServer()) net.camacraft.camafy.bans.BanGroupBypass.setLocal(mc.player.getUUID(), new java.util.LinkedHashSet<>(groups));
+        }
         long t0 = System.nanoTime();
         tabsFiltered = 0;
         droppedFromTabs = 0;
@@ -84,8 +94,8 @@ public final class BansClient {
         long t2 = System.nanoTime();
         if (jei) net.camacraft.camafy.client.compat.jei.JeiBans.apply(ItemBans.current());
         long t3 = System.nanoTime();
-        Camafy.LOGGER.info("[Camafy] item bans: {} from the server{}; {} creative tab(s) filtered, {} entries left out ({} ms), recipe book {} ms, JEI {} ms",
-                ItemBans.current(), bypass ? ", bypassed for this player" : "", tabsFiltered, droppedFromTabs, (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000, (t3 - t2) / 1_000_000);
+        Camafy.LOGGER.info("[Camafy] item bans: {} from the server{}{}; {} creative tab(s) filtered, {} entries left out ({} ms), recipe book {} ms, JEI {} ms",
+                ItemBans.current(), bypass ? ", bypassed for this player" : "", groups.isEmpty() ? "" : ", groups bypassed " + groups, tabsFiltered, droppedFromTabs, (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000, (t3 - t2) / 1_000_000);
     }
 
     /** A tab's two sets without the banned stacks. */

@@ -68,6 +68,22 @@ public final class ServerScreenView extends Screen {
     private boolean silent;
 
     final Map<String, Map<String, Object>> values = new HashMap<>();
+    /**
+     * Texts read once per field value (0.1.139): by the JSON value's identity, which an update replaces, so a changed
+     * text is read again; emptied with every layout from scratch.
+     */
+    private final Map<JsonElement, Component> textCache = new java.util.IdentityHashMap<>();
+    /** Text fields read from JSON since the game started (for tests: drawing a frame reads none). */
+    static long textsRead;
+    /** The header's lines, split once per title and width (0.1.139). */
+    @Nullable
+    private Component titleFor, subtitleFor;
+    private int titleWidth = -1;
+    private List<FormattedCharSequence> titleLines = List.of(), subtitleLines = List.of();
+    /** A tooltip's lines, split once per tooltip (0.1.139). */
+    @Nullable
+    private Component tooltipFor;
+    private List<FormattedCharSequence> tooltipLines = List.of();
     private final Map<String, Double> scroll = new HashMap<>();
     private final Map<String, String> tabChoice = new HashMap<>();
     private final Map<String, AbstractWidget> widgets = new LinkedHashMap<>();
@@ -289,13 +305,14 @@ public final class ServerScreenView extends Screen {
             backAsked = 0;
             relayout(false);
         }
-        // a text input tells the server of a change after a short pause in the typing
+        // a text input tells the server of a change after a short pause in the typing (its own "pause" since 0.1.141)
         if (!typed.isEmpty()) {
             long now = System.currentTimeMillis();
             for (Map.Entry<String, Long> e : new ArrayList<>(typed.entrySet())) {
-                if (now - e.getValue() < 400) continue;
-                typed.remove(e.getKey());
                 ScreenDef.Element el = screen.element(e.getKey());
+                long pause = el == null ? 400 : Mth.clamp(num(el.json(), "pause", 400), 50, 2000);
+                if (now - e.getValue() < pause) continue;
+                typed.remove(e.getKey());
                 if (el != null) changed(el);
             }
         }
@@ -331,12 +348,28 @@ public final class ServerScreenView extends Screen {
     private Component text(JsonObject o, String key) {
         JsonElement e = o.get(key);
         if (e == null || e.isJsonNull()) return Component.empty();
+        Component cached = textCache.get(e);
+        if (cached != null) return cached;
+        Component c;
+        textsRead++;
         try {
-            Component c = Component.Serializer.fromJson(e);
-            return c == null ? Component.empty() : c;
+            c = Component.Serializer.fromJson(e);
+            if (c == null) c = Component.empty();
         } catch (RuntimeException ex) {
-            return Component.literal(e.isJsonPrimitive() ? e.getAsString() : "");
+            c = Component.literal(e.isJsonPrimitive() ? e.getAsString() : "");
         }
+        if (textCache.size() > 2048) textCache.clear();
+        textCache.put(e, c);
+        return c;
+    }
+
+    /** A tooltip's lines, split again only when the tooltip is another (0.1.139). */
+    private List<FormattedCharSequence> tooltipLines(Component tip) {
+        if (tip != tooltipFor) {
+            tooltipFor = tip;
+            tooltipLines = font.split(tip, 220);
+        }
+        return tooltipLines;
     }
 
     private List<Component> lines(JsonObject o) {
@@ -376,6 +409,7 @@ public final class ServerScreenView extends Screen {
     /** Lays the screen out again; {@code full} also builds the widgets a change has dropped. */
     void relayout(boolean full) {
         if (minecraft == null) return;
+        if (full) textCache.clear();
         nodes.clear();
         regions.clear();
         for (AbstractWidget w : widgets.values()) w.visible = false;
@@ -739,12 +773,14 @@ public final class ServerScreenView extends Screen {
             }
             case "button" -> {
                 List<Component> ls = lines(o);
-                ItemStack icon = o.has("icon") ? stack(o.get("icon")) : null;
-                int h = ScreenWidgets.CardButton.heightFor(font, w, icon != null, ls);
+                JsonObject picture = ScreenDef.isPicture(o.get("icon")) ? o.getAsJsonObject("icon") : null;
+                ItemStack icon = picture == null && o.has("icon") ? stack(o.get("icon")) : null;
+                int h = ScreenWidgets.CardButton.heightFor(font, w, icon != null || picture != null, ls);
                 if (place) {
                     ScreenWidgets.CardButton b = (ScreenWidgets.CardButton) widget(key(e), () -> {
                         ScreenWidgets.CardButton nb = new ScreenWidgets.CardButton(0, 0, 10, 10, text(o, "label"), press -> act(e, e.actions(), press));
                         nb.icon = icon;
+                        nb.picture = picture;
                         nb.lines = ls;
                         nb.style = str(o, "style", "normal");
                         tooltip(nb, o);
@@ -1237,12 +1273,16 @@ public final class ServerScreenView extends Screen {
         DashboardTheme.header(g, left, top, panelW, headerH, accent);
         JsonObject sj = screen.json();
         int titleRoom = panelW - 20 - (headerClose ? 20 : 0);
-        List<FormattedCharSequence> title = font.split(ScreenWidgets.bold(text(sj, "title")), Math.max(20, titleRoom));
-        if (!title.isEmpty()) g.drawString(font, title.get(0), left + 10, top + 8, DashboardTheme.TEXT, false);
-        if (headerH > 24) {
-            List<FormattedCharSequence> sub = font.split(text(sj, "subtitle"), Math.max(20, titleRoom));
-            if (!sub.isEmpty()) g.drawString(font, sub.get(0), left + 10, top + 20, DashboardTheme.MUTED, false);
+        Component titleText = text(sj, "title"), subtitleText = text(sj, "subtitle");
+        if (titleText != titleFor || subtitleText != subtitleFor || titleRoom != titleWidth) {
+            titleFor = titleText;
+            subtitleFor = subtitleText;
+            titleWidth = titleRoom;
+            titleLines = font.split(ScreenWidgets.bold(titleText), Math.max(20, titleRoom));
+            subtitleLines = font.split(subtitleText, Math.max(20, titleRoom));
         }
+        if (!titleLines.isEmpty()) g.drawString(font, titleLines.get(0), left + 10, top + 8, DashboardTheme.TEXT, false);
+        if (headerH > 24 && !subtitleLines.isEmpty()) g.drawString(font, subtitleLines.get(0), left + 10, top + 20, DashboardTheme.MUTED, false);
         if (footerH > 0) g.fill(left, footerTop, left + panelW, footerTop + 1, DashboardTheme.LINE);
 
         Rect clip = null;
@@ -1291,6 +1331,7 @@ public final class ServerScreenView extends Screen {
                 String align = str(o, "align", "left");
                 int lh = (int) Math.round(10 * scale);
                 int y = n.y;
+                int colour = o.has("color") ? ScreenDef.colour(o.get("color"), DashboardTheme.TEXT) : DashboardTheme.TEXT;
                 for (FormattedCharSequence line : (List<FormattedCharSequence>) n.data) {
                     int lw = (int) (font.width(line) * scale);
                     int x = switch (align) {
@@ -1301,13 +1342,17 @@ public final class ServerScreenView extends Screen {
                     g.pose().pushPose();
                     g.pose().translate(x, y, 0);
                     g.pose().scale((float) scale, (float) scale, 1);
-                    g.drawString(font, line, 0, 0, DashboardTheme.TEXT, false);
+                    g.drawString(font, line, 0, 0, colour, false);
                     g.pose().popPose();
                     y += lh;
                 }
             }
             case "label" -> g.drawString(font, (Component) n.data, n.x, n.y, DashboardTheme.MUTED, false);
             case "image" -> {
+                if (o.has("url") || o.has("fit")) {   // 0.1.139: a picture from a link, or a texture fitted to its box
+                    ScreenPictures.draw(g, o, n.x, n.y, n.w, n.h);
+                    return;
+                }
                 ResourceLocation tex = ResourceLocation.tryParse(str(o, "texture", ""));
                 if (tex == null) return;
                 int rw = num(o, "region_width", num(o, "width", 16)), rh = num(o, "region_height", num(o, "height", 16));
@@ -1386,7 +1431,7 @@ public final class ServerScreenView extends Screen {
             Rect c = clipOf.get(slot);
             if (c != null && !c.contains(mouseX, mouseY)) continue;
             ScreenDef.Element el = screen.element(e.getValue());
-            if (el != null && el.json().has("tooltip")) g.renderTooltip(font, font.split(text(el.json(), "tooltip"), 220), mouseX, mouseY);
+            if (el != null && el.json().has("tooltip")) g.renderTooltip(font, tooltipLines(text(el.json(), "tooltip")), mouseX, mouseY);
             else g.renderTooltip(font, slot.stack, mouseX, mouseY);
             return;
         }
@@ -1400,7 +1445,7 @@ public final class ServerScreenView extends Screen {
                 }
             }
             if (n.el.json().has("tooltip") && !n.kind.equals("panel") && !n.kind.equals("list")) {
-                g.renderTooltip(font, font.split(text(n.el.json(), "tooltip"), 220), mouseX, mouseY);
+                g.renderTooltip(font, tooltipLines(text(n.el.json(), "tooltip")), mouseX, mouseY);
                 return;
             }
         }

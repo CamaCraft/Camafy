@@ -714,6 +714,7 @@ public final class CamafyConfig {
         net.camacraft.camafy.announce.AnnounceConfig.define(b); // [announce] server announcements (0.1.108)
         net.camacraft.camafy.compat.champions.ChampionStagesConfig.define(b); // [champions] Champions by Majrusz's difficulty stage (0.1.109)
         net.camacraft.camafy.protection.LoginProtectionConfig.define(b); // [loginProtection] protected until in control after a login or a hop (0.1.129)
+        net.camacraft.camafy.compat.pingwheel.PingCircleConfig.define(b); // [pingWheel] who sees a ping in Ping Wheel's default channel (0.1.139)
         SPEC = b.build();
     }
 

@@ -66,6 +66,10 @@ public final class BanEnforcement {
         forge.addListener(EventPriority.HIGH, BanEnforcement::onAttack);
         forge.addListener(EventPriority.HIGH, BanEnforcement::onUseStart);
         forge.addListener(EventPriority.HIGH, BanEnforcement::onPlace);
+        // a placed block of an item banned with "open" (0.1.141): first of all, so nothing behind it (Carry On's pick-up
+        // at HIGH, the block's own use, a menu it opens) hears the click
+        forge.addListener(EventPriority.HIGHEST, BanEnforcement::onOpenBlock);
+        forge.addListener(EventPriority.HIGHEST, BanEnforcement::onBreakBlock);
     }
 
     private static boolean active(BanKind kind) {
@@ -286,6 +290,39 @@ public final class BanEnforcement {
             event.setCanceled(true);
             if (player != null) notice(player, stack, BanKind.PLACE);
         }
+    }
+
+    // ---- placed blocks (0.1.141) --------------------------------------------------------------------------------------
+
+    /** The item a placed block stands for, as a stack, when the open kind is on it for this player; null otherwise. */
+    private static @org.jetbrains.annotations.Nullable ItemStack openBanned(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, @org.jetbrains.annotations.Nullable Player player) {
+        if (!active(BanKind.OPEN) || level == null || !level.isLoaded(pos)) return null;
+        Item item = level.getBlockState(pos).getBlock().asItem();
+        if (item == Items.AIR) return null;
+        ItemStack stack = new ItemStack(item);
+        return ItemBans.isBanned(stack, BanKind.OPEN, player) ? stack : null;
+    }
+
+    /**
+     * A right click on a placed block of an item banned with {@code open}: refused on both sides (the block's menu never
+     * opens, nothing is used on it, Carry On doesn't pick it up). On a Valkyrien Skies ship the click comes at the
+     * block's place in the shipyard, where the block is read.
+     */
+    private static void onOpenBlock(PlayerInteractEvent.RightClickBlock event) {
+        ItemStack stack = openBanned(event.getLevel(), event.getPos(), event.getEntity());
+        if (stack == null) return;
+        event.setCanceled(true);
+        event.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+        notice(event.getEntity(), stack, BanKind.OPEN);
+    }
+
+    /** Breaking a placed block of an item banned with {@code open}: refused (its owner's block isn't taken apart by others). */
+    private static void onBreakBlock(BlockEvent.BreakEvent event) {
+        if (!(event.getLevel() instanceof net.minecraft.world.level.Level level)) return;
+        ItemStack stack = openBanned(level, event.getPos(), event.getPlayer());
+        if (stack == null) return;
+        event.setCanceled(true);
+        notice(event.getPlayer(), stack, BanKind.OPEN);
     }
 
     // ---- the notice -------------------------------------------------------------------------------------------------

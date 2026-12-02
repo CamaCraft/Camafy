@@ -105,7 +105,9 @@ public final class ServerScreenClient {
         out.put("closes", String.valueOf(closes));
         out.put("commands", String.valueOf(commands));
         out.put("backs", String.valueOf(backs));
+        for (Map.Entry<String, String> p : LinkImages.snapshot().entrySet()) out.put("picture." + p.getKey(), p.getValue());
         if (isOpen()) out.putAll(view.snapshot());
+        out.put("texts.read", String.valueOf(ServerScreenView.textsRead));   // 0.1.139: text fields read (not per frame), after the view's own reads above
         return out;
     }
 }

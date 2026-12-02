@@ -91,6 +91,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.map.MapMarkersClient.init(forgeBus); // places a server shows on the maps, as Xaero waypoints (0.1.136; nothing until a server sends a group)
         net.camacraft.camafy.client.compat.invmove.InvMoveScreens.init(modBus); // server screens and dashboards hold the player still under InvMove (0.1.137; nothing without InvMove)
         net.camacraft.camafy.client.minigame.MatchUiClient.init(forgeBus, modBus); // a match's ability keys, HUD widgets and waypoints (0.1.94; nothing until a server sends them)
+        net.camacraft.camafy.client.compat.ironsspellbooks.ManaHud.init(forgeBus, modBus); // Iron's Spells' mana as orbs, a ring or a bar (0.1.139, patch irons_mana_hud; nothing without Iron's)
         forgeBus.addListener((TickEvent.RenderTickEvent event) -> {
             if (event.phase == TickEvent.Phase.START) GuiEntityRender.resetFrame();
         });

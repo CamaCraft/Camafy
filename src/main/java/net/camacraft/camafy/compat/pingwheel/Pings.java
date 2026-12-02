@@ -34,6 +34,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *       receiver's own channel so their client keeps it, after Ping Wheel's own rate limit; nobody else gets them,
  *       whatever channel or team they share with the sender. A player a host refuses pings ({@code pingwheel:ping}
  *       through {@link MatchPolicies#mayUse}) pings nobody.</li>
+ *   <li><b>Everyone else's pings in the default channel</b> (0.1.139, patch {@code ping_wheel_circle}): delivered the
+ *       same way to the pinger's circle alone ({@link PingCircle}: party, faction, friends, a match's team), not to
+ *       everyone Ping Wheel would put with them; a named channel stays Ping Wheel's.</li>
  *   <li><b>What a ping was.</b> A listener ({@link #listen}) hears every ping Camafy delivers for a host: the sender,
  *       the place, and the entity pinged when it is in the sender's world. It can drop the ping.</li>
  *   <li><b>A ping from the server.</b> {@link #show} makes a ping appear for chosen players at a place or on an entity.</li>
@@ -62,7 +65,7 @@ public final class Pings {
 
     private static final List<Listener> LISTENERS = new CopyOnWriteArrayList<>();
     private static boolean looked, works;
-    private static Method channel, pos, entity, sequence, dimension, corrupt, sendToClient, checkExceeded, rateLimit, playerTracking;
+    private static Method channel, pos, entity, sequence, dimension, corrupt, sendToClient, checkExceeded, rateLimit, playerTracking, defaultChannelMode;
     private static Constructor<?> toClient, rateLimiter;
     private static Object network;
     private static Field channels, rates, serverConfig;
@@ -120,6 +123,11 @@ public final class Pings {
                 Class<?> config = Class.forName("nx.pingwheel.common.config.ServerConfig");
                 rateLimit = config.getMethod("getRateLimit");
                 playerTracking = config.getMethod("isPlayerTrackingEnabled");
+                try {
+                    defaultChannelMode = config.getMethod("getDefaultChannelMode");
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    defaultChannelMode = null;   // 0.1.139: the circle then never asks whether Ping Wheel's default channel is off
+                }
             } catch (ReflectiveOperationException | RuntimeException e) {
                 rates = null;   // no rate limit of Ping Wheel's: Camafy delivers without one
             }
@@ -142,7 +150,19 @@ public final class Pings {
             if ((Boolean) corrupt.invoke(packet)) return false;   // Ping Wheel tells the player and logs it
             boolean refuse = !MatchPolicies.mayUse(sender, PING);
             java.util.Collection<ServerPlayer> audience = refuse ? null : MatchPolicies.markAudience(sender);
-            if (!refuse && audience == null) return false;
+            boolean circle = false;
+            if (!refuse && audience == null) {
+                // 0.1.139, patch ping_wheel_circle: a ping in the default channel goes to the pinger's circle only
+                // (PingCircle); a named channel, and everything while Ping Wheel's default channel is off, stay Ping Wheel's
+                String asked = (String) channel.invoke(packet);
+                if (!PingCircle.on() || (asked != null && !asked.isEmpty()) || defaultChannelDisabled()) return false;
+                Map<UUID, String> listening = channelMap();
+                audience = PingCircle.audience(sender, server.getPlayerList().getPlayers(), p -> {
+                    String theirs = listening.get(p.getUUID());
+                    return theirs == null || theirs.isEmpty();
+                }, PingCircleConfig.relations(), PingCircle.FACTS);
+                circle = true;
+            }
             if (refuse || overRate(sender)) {
                 refused++;
                 return true;
@@ -156,7 +176,7 @@ public final class Pings {
             UUID target = (UUID) entity.invoke(packet);
             Entity pinged = target == null ? null : sender.serverLevel().getEntity(target);
             if (pinged != null && pinged.distanceToSqr(sender) > REACH * REACH) pinged = null;
-            for (Listener listener : LISTENERS) {
+            if (!circle) for (Listener listener : LISTENERS) {   // a host's listeners hear the pings routed for hosts only
                 try {
                     if (!listener.pinged(sender, place, pinged)) {
                         refused++;
@@ -178,7 +198,7 @@ public final class Pings {
                 String theirs = p == sender ? own : channelOf(p);
                 sendToClient.invoke(network, toClient.newInstance(theirs, place, shown, seq, dim, sender.getUUID()), p);
             }
-            delivered++;
+            if (!circle) delivered++;
             return true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             works = false;
@@ -209,6 +229,28 @@ public final class Pings {
             map.put(player.getUUID(), limiter);
         }
         return (Boolean) checkExceeded.invoke(limiter);
+    }
+
+    /** Ping Wheel's server set its default channel to {@code DISABLED} (0.1.139: the circle then leaves pings to it). */
+    private static boolean defaultChannelDisabled() {
+        if (defaultChannelMode == null || serverConfig == null) return false;
+        try {
+            Object mode = defaultChannelMode.invoke(serverConfig.get(null));
+            return mode instanceof Enum<?> e && "DISABLED".equals(e.name());
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Each player's channel as Ping Wheel's server holds it (a player in the default channel has no entry). */
+    @SuppressWarnings("unchecked")
+    private static Map<UUID, String> channelMap() {
+        try {
+            Map<UUID, String> map = (Map<UUID, String>) channels.get(null);
+            return map == null ? Map.of() : map;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return Map.of();
+        }
     }
 
     /** The channel a player's client listens on, as Ping Wheel's server knows it ("" for the default). */

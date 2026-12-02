@@ -38,6 +38,7 @@ public final class CamafyClientConfig {
     private static final ForgeConfigSpec.BooleanValue CLOUDS_IN_WEATHER_FOG;
     private static final ForgeConfigSpec.BooleanValue WEATHER_FOG_WITH_DISTANT_HORIZONS;
     private static final ForgeConfigSpec.BooleanValue WEATHER_FOG_YIELDS_TO_VANILLA_FOG;
+    private static final ForgeConfigSpec.BooleanValue BEDROCK_FOG;
     private static final ForgeConfigSpec.BooleanValue WEATHER_EFFECTS_BEHIND_DISTANT_HORIZONS;
     private static final ForgeConfigSpec.BooleanValue DISTANT_HORIZONS_LODS_FOLLOW_THE_SEASON;
     private static final ForgeConfigSpec.BooleanValue DISTANT_HORIZONS_LODS_TAKE_BLOCK_COLORS;
@@ -155,6 +156,12 @@ public final class CamafyClientConfig {
                         "Horizons keeps its own fog (fully thick under water, which hides the LODs). Off: weathers fog and tint there",
                         "too, as before 0.1.64 (a storm over a lake thinned DH's underwater fog and its LODs showed through the water).")
                 .define("weatherFogYieldsToVanillaFog", true);
+        BEDROCK_FOG = b.comment(
+                        "Bedrock fog (patch bedrock_fog): deep down near the bottom of an overworld-kind world, away from the sky",
+                        "light, a dark fog closes the view in, as the old void fog did: from about 28 blocks above the bottom, to some",
+                        "11 blocks standing on the bedrock. A shaft or ravine open to the sky thins it. Not in creative or spectator,",
+                        "not on a superflat world. Off: none (the patch off does the same).")
+                .define("bedrockFog", true);
         WEATHER_EFFECTS_BEHIND_DISTANT_HORIZONS = b.comment(
                         "Weather drawn in the world past the render distance (More Weathers' distant lightning and the glow it",
                         "lights the cloud with) is hidden behind Distant Horizons' LOD terrain that is nearer. DH keeps its LODs'",
@@ -348,6 +355,8 @@ public final class CamafyClientConfig {
         net.camacraft.camafy.client.gui.TabListRule.define(b); // [playerList] vanilla's tab-list rule in single player (0.1.66)
         net.camacraft.camafy.client.field.FieldClientConfig.define(b); // [fields] how fields are drawn (0.1.100)
         net.camacraft.camafy.client.tooltip.TooltipConfig.define(b); // [tooltips] plain items, lines taken out of every tooltip (0.1.132)
+        net.camacraft.camafy.client.compat.ironsspellbooks.ManaHudConfig.define(b); // [manaHud] Iron's Spells' mana on the HUD (0.1.139, patch irons_mana_hud)
+        net.camacraft.camafy.client.screen.ScreenClientConfig.define(b); // [screens] pictures from links in server screens (0.1.139)
         SPEC = b.build();
     }
 
@@ -522,6 +531,12 @@ public final class CamafyClientConfig {
      */
     public static boolean weatherFogWithDistantHorizons() {
         return ConfigUtil.getOr(WEATHER_FOG_WITH_DISTANT_HORIZONS, true);
+    }
+
+    /** Bedrock fog: the patch {@code bedrock_fog} on and {@code render.bedrockFog} (default true). @since 0.1.142 */
+    public static boolean bedrockFog() {
+        if (!net.camacraft.camafy.patch.Patches.isOn("bedrock_fog")) return false;
+        return ConfigUtil.getOr(BEDROCK_FOG, true);
     }
 
     /** {@code render.weatherFogYieldsToVanillaFog} (default true). @since 0.1.64 */

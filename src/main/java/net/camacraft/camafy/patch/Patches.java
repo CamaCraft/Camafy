@@ -160,6 +160,8 @@ public final class Patches {
             // ---- other mods ----
             p("cataclysm_dart_traps", "L_Ender's Cataclysm's poison dart traps hold fire in a chunk whose blocks tick but whose entities don't (the ring beyond the simulation distance, the spawn chunks' edge): a dart shot there never flew, landed or despawned, and they piled up by the thousand.",
                     "cataclysm", "cataclysm.", "camafy.cataclysmDartTraps", ""),
+            p("throwing_disc_materials", "Lloyd's Throwing Disc: a disc the pack makes in another material (its startup script calls ThrowingDiscs.define) hits, enchants and repairs as that material; the speed, bounces and flight stay those of the disc tier it is made on.",
+                    "throwing_disc", "throwingdisc.", "camafy.throwingDiscMaterials", ""),
             p("aether_dead_revival", "The Aether: a dead player stays dead; the health it saved at logout is not put back on them (a player killed in their first ticks after a login, or saved dead, was brought back on a death screen whose Respawn did nothing).",
                     "aether", "aether.", "camafy.aetherDeadStayDead", ""),
             p("jade_locked_storage", "Jade: a container Locks Reforged keeps locked shows nothing of what it holds (Jade says the inventory is locked) until it is opened; held on the server.",
@@ -178,6 +180,8 @@ public final class Patches {
                     "spiffyxgnetum", "client.spiffyxgnetum.", "camafy.spiffyHudOrder", ""),
             p("spear_icons", "Backported Spears' spear icons drawn once with Flerovium (not the long spear under the icon).",
                     "flerovium spears", "client.flerovium.", "camafy.spearIconRepair", ""),
+            p("irons_mana_hud", "Iron's Spells 'n Spellbooks: its mana shown as ten orbs above the hunger row (or a ring by the crosshair, or a bar in the experience bar's place: [manaHud] in camafy-client.toml) instead of its own bar.",
+                    "irons_spellbooks", "", "", ""),
             p("heracles_tutorial_off", "Heracles' \"Discover Quests\" toast off on a fresh install.",
                     "heracles", "client.heracles.", "camafy.heraclesTutorialOff", ""),
             p("nerb_recipe_collections", "Other mods' recipe-book screens (Biomancy's Bio-Forge) keep their recipes under Not Enough Recipe Book.",
@@ -213,6 +217,8 @@ public final class Patches {
                     "carryon. veinmining. multimine. waystones. goprone. combatroll. pingwheel. ironsspellbooks.",
                     "camafy.carryOnRules camafy.veinMiningRules camafy.multimineRules camafy.waystonesRules camafy.goProneRules camafy.combatRollRules "
                             + "camafy.pingWheelRouting camafy.ironsSpellsAllies", "gamestart"),
+            p("ping_wheel_circle", "Ping Wheel: a ping in the default channel is shown to the pinger's party, faction and friends (in a match, their team) instead of to everyone on the server; [pingWheel] circle says who counts.",
+                    "pingwheel", "pingwheel.ServerCorePingMixin", "camafy.pingWheelCircle", ""),
             p("waystones_prices", "Waystones' list shows the price of each trip, as the server's economy priced it.",
                     "waystones", "client.waystones.", "camafy.waystonesPrices", "camaeconomy"),
             p("champion_stages", "Champions makes champions by the nearest player's Majrusz's Progressive Difficulty stage.",
@@ -256,6 +262,10 @@ public final class Patches {
                     "minecraft", "interact.RefusedUsePacketMixin", "", ""),
             p("sift_time_names", "The Sift's tides (thrive_tide, flow_tide, endure_tide) are taken out of /time set and its suggestions; the tides and The Sift's beds keep working.",
                     "the_sift", "", "", ""),
+            p("generated_waystones", "Waystones a structure placed (Towns and Towers, Integrated Dungeons and Structures, Integrated Stronghold) count as generated: with Waystones' generatedWaystonesUnbreakable on, a waystone nobody owns can't be mined out of creative.",
+                    "waystones", "waystonesgen.", "camafy.generatedWaystones", ""),
+            p("multiworld_wand_staff", "Multiworld's portal wand (the wooden axe) works only for players who may make portals (multiworld.portal or multiworld.admin): no more \"position 1 set\" lines for players chopping with a wooden axe.",
+                    "multiworld", "multiworld.", "camafy.multiworldWandStaffOnly", ""),
             p("camera_fluid_cache", "The camera's fluid worked out once per frame instead of on every question.",
                     "minecraft", "client.camera.", "camafy.fluidInCameraOncePerFrame", ""),
             p("skin_lookup_retries", "A skin lookup that failed is asked for again.",
@@ -280,6 +290,8 @@ public final class Patches {
                     "minecraft", "itemstats.", "", ""),
             p("dyed_portals", "Nether portals can be dyed: a creative player, or staff with camafy.portal.dye, right-clicks one with a dye and the whole portal takes its colour (sneaking clears it); every client with Camafy sees it, particles too, the swirl over the screen of a player standing in it, and with Colorful Lighting 2.14.4 or newer its light.",
                     "minecraft colorful_lighting", "client.PortalParticleDyeMixin client.PortalOverlayDyeMixin", "", ""),
+            p("bedrock_fog", "Bedrock fog: deep down near the bottom of an overworld-kind world, away from the sky light, a dark fog closes the view in, as the old void fog did (from about 28 blocks above the bottom to some 11 standing on the bedrock; not in creative or spectator; Distant Horizons' LODs close in with it). Client option render.bedrockFog.",
+                    "minecraft", "", "", ""),
             p("login_protection", "A player who logs in (a network's server hop too) or changes dimension can't be hurt, targeted by mobs or knocked back until they are in control: until they act, press a movement key, walk off or stand idle with the world drawn, at most maxSeconds ([loginProtection]).",
                     "minecraft", "", "", ""));
 

@@ -65,7 +65,7 @@ public final class ServerScreens {
     /** Fields an update may change. */
     public static final Set<String> UPDATABLE = Set.of("text", "label", "title", "lines", "tooltip", "hint", "value", "min",
             "max", "step", "options", "visible", "enabled", "item", "icon", "player", "texture", "color", "style",
-            "max_length", "size", "scale", "align", "decimals");
+            "max_length", "size", "scale", "align", "decimals", "url", "fit");
     /** Fields whose change alters what the element accepts, or whether it may be used. */
     private static final Set<String> LIMITS = Set.of("min", "max", "step", "options", "visible", "enabled", "max_length", "lines");
 
@@ -405,8 +405,10 @@ public final class ServerScreens {
                 if (id.isEmpty()) {
                     for (String key : new String[] {"title", "subtitle"}) {
                         if (!c.has(key)) continue;
-                        ScreenDef.checkComponent(c.get(key), "the screen's " + key);
-                        out.add(key, c.get(key));
+                        // a screen whose texts are markup takes a new title as markup too (0.1.139)
+                        JsonElement value = ScreenDef.markdown(sc.json) ? ScreenDef.markup(c.get(key)) : c.get(key);
+                        ScreenDef.checkComponent(value, "the screen's " + key);
+                        out.add(key, value);
                     }
                     apply.add(() -> {
                         for (String key : new String[] {"title", "subtitle"}) if (out.has(key)) sc.json.add(key, out.get(key));

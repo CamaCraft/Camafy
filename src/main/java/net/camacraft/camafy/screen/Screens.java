@@ -61,6 +61,11 @@ public final class Screens {
         return new El("bar", id).set("value", value).set("max", max);
     }
 
+    /** An input whose on_change runs after the typing rests {@code ms} (0.1.141; 400 without). */
+    public static El input(String id, int maxLength, int pauseMs) {
+        return input(id, maxLength).set("pause", pauseMs);
+    }
+
     public static El input(String id, int maxLength) {
         return new El("input", id).set("max_length", maxLength);
     }

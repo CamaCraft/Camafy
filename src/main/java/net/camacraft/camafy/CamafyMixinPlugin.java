@@ -230,6 +230,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             return vs != null && vs.startsWith("2.4.11") && modVersionStartsWith("antixray", "1.4.")
                     && !"false".equals(System.getProperty("camafy.antiXrayShipMoves"));
         }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.throwingdisc.")) {
+            // 0.1.139: Lloyd's Throwing Disc 1.0's discs in the pack's other materials (compat.throwingdisc.ThrowingDiscs)
+            return modVersionStartsWith("throwing_disc", "1.0.") && !"false".equals(System.getProperty("camafy.throwingDiscMaterials"));
+        }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.cataclysm.")) {
             // 0.1.118: L_Ender's Cataclysm 3's dart traps hold fire where entities don't tick (compat.cataclysm.DartTraps)
             return modVersionStartsWith("cataclysm", "3.") && !"false".equals(System.getProperty("camafy.cataclysmDartTraps"));
@@ -249,6 +253,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.aether.")) {
             // 0.1.124: the Aether 1.20.1-1.5.2 and later puts its saved health back on a living player only (compat.aether.AetherSavedHealth)
             return isAetherFrom152() && !"false".equals(System.getProperty("camafy.aetherDeadStayDead"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.waystonesgen.")) {
+            // 0.1.139: waystones structures placed and nobody owns count as generated (compat.waystones.GeneratedWaystones)
+            return hasMod("waystones") && !"false".equals(System.getProperty("camafy.generatedWaystones"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.multiworld.")) {
+            // 0.1.139: Multiworld's portal wand only for players who may make portals (compat.multiworld.MultiworldWand)
+            return hasMod("multiworld") && !"false".equals(System.getProperty("camafy.multiworldWandStaffOnly"));
         }
         if (mixinClassName.startsWith(MULTIMINE_GUARD_MIXINS)) {
             return hasMod("multimine") && !"false".equals(System.getProperty("camafy.multimineGuard"));

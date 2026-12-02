@@ -34,7 +34,9 @@ public abstract class AbstractVillagerOffersBansMixin {
 
     @Inject(method = "addOffersFromItemListings", at = @At("RETURN"))
     private void camafy$noBannedTrades(MerchantOffers offers, VillagerTrades.ItemListing[] listings, int max, CallbackInfo ci) {
-        if (offers == null || offers.isEmpty() || listings == null || !ItemBans.enabled() || !ItemBans.current().has(BanKind.RECIPE)) return;
+        // the recipe kind closes the trades as it always did; the trade kind (0.1.141) closes them and leaves the recipes
+        if (offers == null || offers.isEmpty() || listings == null || !ItemBans.enabled()
+                || (!ItemBans.current().has(BanKind.RECIPE) && !ItemBans.current().has(BanKind.TRADE))) return;
         AbstractVillager self = (AbstractVillager) (Object) this;
         if (self.level().isClientSide()) return;
         int removed = 0;
@@ -63,6 +65,6 @@ public abstract class AbstractVillagerOffersBansMixin {
 
     private static boolean camafy$banned(MerchantOffer offer) {
         ItemStack result = offer == null ? ItemStack.EMPTY : offer.getResult();
-        return !result.isEmpty() && ItemBans.current().isBanned(result, BanKind.RECIPE);
+        return !result.isEmpty() && (ItemBans.current().isBanned(result, BanKind.RECIPE) || ItemBans.current().isBanned(result, BanKind.TRADE));
     }
 }

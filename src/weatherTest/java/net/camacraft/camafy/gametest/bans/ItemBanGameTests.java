@@ -1,5 +1,9 @@
 package net.camacraft.camafy.gametest.bans;
 
+import java.util.Map;
+import net.minecraft.commands.CommandSourceStack;
+import net.camacraft.camafy.bans.BanGroupBypass;
+import net.camacraft.camafy.bans.BanGroup;
 import com.mojang.authlib.GameProfile;
 import net.camacraft.camafy.Camafy;
 import net.camacraft.camafy.bans.BanEnforcement;
@@ -374,8 +378,14 @@ public class ItemBanGameTests {
                 Files.deleteIfExists(file);
             }
             // the kinds' grammar and a hand-written file
-            if (!BanKind.parse("all").equals(EnumSet.allOf(BanKind.class))) helper.fail("all");
-            if (!BanKind.parse(null).equals(EnumSet.allOf(BanKind.class))) helper.fail("null means all");
+            // "all" is the seven kinds there were before 0.1.141; the later ones are named beside it
+            if (!BanKind.parse("all").equals(BanKind.ALL) || BanKind.parse("all").contains(BanKind.OPEN)) helper.fail("all");
+            if (!BanKind.parse(null).equals(BanKind.ALL)) helper.fail("null means all");
+            EnumSet<BanKind> allOpen = BanKind.parse("all+open");
+            if (!allOpen.containsAll(BanKind.ALL) || !allOpen.contains(BanKind.OPEN) || !"all+open".equals(BanKind.describe(allOpen))) helper.fail("all+open: " + BanKind.describe(allOpen));
+            BanEntry printer = new BanEntry("minecraft:crafting_table", allOpen, null, List.of(), null, null, null);
+            if (!BanEntry.fromJson(printer.toJson()).kinds.equals(allOpen)) helper.fail("all+open round trip: " + printer.toJson());
+            if (!BanKind.parse("trade,jei").equals(EnumSet.of(BanKind.TRADE, BanKind.JEI))) helper.fail("trade,jei");
             if (!BanKind.parse("recipe,jei").equals(EnumSet.of(BanKind.RECIPE, BanKind.JEI))) helper.fail("recipe,jei");
             if (!BanKind.parse("inventory pickup").equals(EnumSet.of(BanKind.INVENTORY, BanKind.PICKUP))) helper.fail("inventory pickup");
             try {
@@ -387,7 +397,7 @@ public class ItemBanGameTests {
             if (!"all".equals(BanKind.describe(BanKind.ALL)) || !"recipe,jei".equals(BanKind.describe(EnumSet.of(BanKind.JEI, BanKind.RECIPE)))) helper.fail("describe");
             BanList hand = BanList.fromJsonText("{\"bans\":[{\"item\":\"minecraft:tnt\",\"kinds\":\"recipe,jei\"},{\"item\":\"tnt_minecart\"}],\"exempt\":{\"ops\":true}}");
             if (hand.size() != 2 || !hand.entries().get(0).kinds.equals(EnumSet.of(BanKind.RECIPE, BanKind.JEI))) helper.fail("a kinds string: " + hand.entries());
-            if (!hand.entries().get(1).kinds.equals(EnumSet.allOf(BanKind.class)) || !hand.exemptOps) helper.fail("defaults: " + hand.entries().get(1) + " " + hand.exemptOps);
+            if (!hand.entries().get(1).kinds.equals(BanKind.ALL) || !hand.exemptOps) helper.fail("defaults: " + hand.entries().get(1) + " " + hand.exemptOps);
             if (!hand.isBanned(new ItemStack(Items.TNT_MINECART), BanKind.PLACE)) helper.fail("a bare id isn't minecraft's");
             try {
                 BanList.fromJsonText("{\"bans\":[{\"item\":\"not an id at all!\"}]}");
@@ -398,7 +408,7 @@ public class ItemBanGameTests {
             // with and without: a replace by spec, a removal by item or by spec
             BanList a = BanList.EMPTY.with(new BanEntry("minecraft:tnt", EnumSet.of(BanKind.RECIPE), null, List.of(), null, null, null));
             BanList b = a.with(new BanEntry("minecraft:tnt", BanKind.ALL, null, List.of(), null, null, null));
-            if (b.size() != 1 || !b.entries().get(0).kinds.equals(EnumSet.allOf(BanKind.class))) helper.fail("with() didn't replace: " + b.entries());
+            if (b.size() != 1 || !b.entries().get(0).kinds.equals(BanKind.ALL)) helper.fail("with() didn't replace: " + b.entries());
             BanList c = b.with(new BanEntry("minecraft:potion", BanKind.ALL, harming, List.of(), null, null, null));
             if (c.size() != 2 || c.without("minecraft:potion").size() != 1 || c.without("minecraft:potion" + harming).size() != 1 || c.without("minecraft:stone").size() != 2) {
                 helper.fail("without(): " + c.without("minecraft:potion").size() + " " + c.without("minecraft:stone").size());
@@ -472,6 +482,144 @@ public class ItemBanGameTests {
             if (red != 1 || boom != 1 || jei != 15 || BanMenu.filter(rows, "  ") != rows) helper.fail("filter: " + red + " red wool, " + boom + " boom, " + jei + " jei");
             if (BanMenu.rows(ItemBans.current()) != rows) helper.fail("the rows were built again for the same list");
         } finally {
+            clear(server);
+        }
+        helper.succeed();
+    }
+
+    // ---- groups (0.1.141) -------------------------------------------------------------------------------------------
+
+    private static BanEntry by(String item, String author, Set<BanKind> kinds) {
+        return new BanEntry(item, kinds, null, List.of(), "a test", author, "2026-11-30T00:00:00Z");
+    }
+
+    /** An entry's group: its own, the described group that takes its author in, its author, or other; the file round trip. */
+    @GameTest(template = FLOOR, batch = "camafy_bans_groups")
+    public static void groupsComeFromTheirAuthorsAndTheFileDescribesThem(GameTestHelper helper) {
+        BanEntry pistol = by("minecraft:crossbow", "gunshop", BanKind.ALL);
+        BanEntry scope = by("minecraft:spyglass", "guns", BanKind.ALL);
+        BanEntry wand = by("minecraft:debug_stick", "pack", BanKind.ALL);
+        BanEntry plain = new BanEntry("minecraft:tnt", BanKind.ALL, null, List.of(), null, null, null);
+        BanEntry own = new BanEntry("minecraft:barrier", BanKind.ALL, null, List.of(), null, "pack", null, "Staff Tools");
+        BanGroup guns = new BanGroup("guns", "Guns", "minecraft:crossbow", "bought, never made", List.of("gunshop", "guns"));
+        BanList list = new BanList(List.of(pistol, scope, wand, plain, own), Map.of("guns", guns), false, false);
+        if (!list.groupOf(pistol).equals("guns") || !list.groupOf(scope).equals("guns")) helper.fail("the guns group's authors: " + list.groupOf(pistol) + ", " + list.groupOf(scope));
+        if (!list.groupOf(wand).equals("pack")) helper.fail("an author's own group: " + list.groupOf(wand));
+        if (!list.groupOf(plain).equals(BanGroup.OTHER)) helper.fail("no group, no author: " + list.groupOf(plain));
+        if (!list.groupOf(own).equals("staff_tools")) helper.fail("an entry's own group (sanitized): " + list.groupOf(own));
+        if (!list.groupIds().get(0).equals("guns")) helper.fail("described groups first: " + list.groupIds());
+        if (list.groupSize("guns") != 2 || list.entriesIn("pack").size() != 1) helper.fail("sizes: " + list.groupSize("guns") + " guns, " + list.entriesIn("pack").size() + " pack");
+        if (!"Guns".equals(list.group("guns").displayName()) || !"Staff tools".equals(list.group("staff_tools").displayName())) helper.fail("names: " + list.group("guns").displayName() + ", " + list.group("staff_tools").displayName());
+        BanList back = BanList.fromJsonText(list.toJsonText());
+        if (!back.sameAs(list) || !back.groupOf(back.entries().get(0)).equals("guns")) helper.fail("the round trip: " + back.toJsonText());
+        // a file written before groups: groups come from the authors alone
+        BanList old = BanList.fromJsonText("{\"version\":1,\"bans\":[{\"item\":\"minecraft:tnt\",\"kinds\":[\"all\"],\"by\":\"gunshop\"}],\"exempt\":{\"ops\":false,\"creative\":false}}");
+        if (!old.groupOf(old.entries().get(0)).equals("gunshop") || old.toJsonText().contains("groups")) helper.fail("an old file: " + old.toJsonText());
+        if (BanGroup.sanitize(" Gun-Shop! ") == null || !BanGroup.sanitize(" Gun-Shop! ").equals("gun_shop") || BanGroup.sanitize("--") != null) helper.fail("sanitize: " + BanGroup.sanitize(" Gun-Shop! "));
+        helper.succeed();
+    }
+
+    /** {@code /itemban group}: kinds, move, rename, remove (asked, then confirmed), describe and add on a whole group. */
+    @GameTest(template = FLOOR, batch = "camafy_bans_groups")
+    public static void theGroupCommandsWorkOnAWholeGroup(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        CommandSourceStack console = server.createCommandSourceStack().withSuppressedOutput();
+        try {
+            ItemBans.applyNow(server, new BanList(List.of(by("minecraft:crossbow", "gunshop", BanKind.ALL), by("minecraft:spyglass", "gunshop", BanKind.ALL),
+                    by("minecraft:debug_stick", "pack", BanKind.ALL)), false, false), false);
+            server.getCommands().performPrefixedCommand(console, "itemban group kinds gunshop recipe+jei");
+            for (BanEntry e : ItemBans.current().entriesIn("gunshop")) if (!e.kinds.equals(EnumSet.of(BanKind.RECIPE, BanKind.JEI))) helper.fail("kinds: " + e.describe());
+            if (!ItemBans.current().entriesIn("pack").get(0).kinds.equals(BanKind.ALL)) helper.fail("another group's kinds changed");
+            server.getCommands().performPrefixedCommand(console, "itemban group move staff minecraft:debug_stick");
+            if (ItemBans.current().entriesIn("staff").size() != 1 || !ItemBans.current().entriesIn("pack").isEmpty()) helper.fail("move: " + ItemBans.current().groupIds());
+            server.getCommands().performPrefixedCommand(console, "itemban group rename gunshop guns");
+            if (ItemBans.current().entriesIn("guns").size() != 2 || ItemBans.current().group("gunshop") != null) helper.fail("rename: " + ItemBans.current().groupIds());
+            server.getCommands().performPrefixedCommand(console, "itemban group describe guns name Point Blank guns");
+            if (!"Point Blank guns".equals(ItemBans.current().group("guns").displayName())) helper.fail("describe: " + ItemBans.current().group("guns"));
+            server.getCommands().performPrefixedCommand(console, "itemban group add guns minecraft:bow jei");
+            if (ItemBans.current().entriesIn("guns").size() != 3) helper.fail("add into a group: " + ItemBans.current().entriesIn("guns"));
+            server.getCommands().performPrefixedCommand(console, "itemban group remove guns");
+            if (ItemBans.current().entriesIn("guns").size() != 3) helper.fail("remove without confirm removed something");
+            server.getCommands().performPrefixedCommand(console, "itemban group remove guns confirm");
+            if (!ItemBans.current().entriesIn("guns").isEmpty() || ItemBans.current().size() != 1) helper.fail("remove confirmed: " + ItemBans.current().entries());
+            server.getCommands().performPrefixedCommand(console, "itemban group add all minecraft:stick");
+            if (ItemBans.current().size() != 1) helper.fail("\"all\" was taken as a group");
+        } finally {
+            clear(server);
+        }
+        helper.succeed();
+    }
+
+    /** {@code camafy.itembans.bypass.<group>} (a stand-in answer): that group's bans lifted for that player alone; all lifts every group. */
+    @GameTest(template = FLOOR, batch = "camafy_bans_groups")
+    public static void aBypassByGroupLiftsThatGroupForThatPlayerAlone(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        FakePlayer smith = fake(level, "smith", Vec3.atCenterOf(helper.absolutePos(new BlockPos(2, 3, 2))));
+        FakePlayer other = fake(level, "other2", Vec3.atCenterOf(helper.absolutePos(new BlockPos(3, 3, 2))));
+        try {
+            ItemBans.applyNow(server, new BanList(List.of(by("minecraft:crossbow", "guns", BanKind.ALL), by("minecraft:tnt", "pack", BanKind.ALL)), false, false), false);
+            ItemStack bow = new ItemStack(Items.CROSSBOW), tnt = new ItemStack(Items.TNT);
+            // nobody bypasses a group: no mask is ever worked out
+            ItemBans.isBanned(bow, BanKind.USE, smith);
+            if (BanGroupBypass.count() != 0 || ItemBans.current().maskCacheSize() != 0) helper.fail("masks worked out while nobody bypasses: " + ItemBans.current().maskCacheSize());
+            BanGroupBypass.answer((uuid, node) -> uuid.equals(smith.getUUID()) && node.equals("camafy.itembans.bypass.guns"));
+            BanGroupBypass.refresh(smith, false);
+            BanGroupBypass.refresh(other, false);
+            if (!BanGroupBypass.groupsOf(smith.getUUID()).equals(Set.of("guns")) || !BanGroupBypass.groupsOf(other.getUUID()).isEmpty()) helper.fail("groups: " + BanGroupBypass.groupsOf(smith.getUUID()) + ", " + BanGroupBypass.groupsOf(other.getUUID()));
+            if (ItemBans.isBanned(bow, BanKind.USE, smith) || ItemBans.isBanned(bow, BanKind.JEI, smith)) helper.fail("the guns group still bans the crossbow for the gunsmith");
+            if (!ItemBans.isBanned(tnt, BanKind.USE, smith)) helper.fail("the pack group's tnt is lifted for the gunsmith too");
+            if (!ItemBans.isBanned(bow, BanKind.USE, other)) helper.fail("the crossbow is lifted for another player");
+            smith.getInventory().setItem(0, new ItemStack(Items.CROSSBOW));
+            smith.getInventory().setItem(1, new ItemStack(Items.TNT));
+            BanEnforcement.sweepPlayer(smith);
+            if (!smith.getInventory().getItem(0).is(Items.CROSSBOW) || !smith.getInventory().getItem(1).isEmpty()) helper.fail("the sweep: " + smith.getInventory().getItem(0) + ", " + smith.getInventory().getItem(1));
+            BanGroupBypass.answer((uuid, node) -> uuid.equals(smith.getUUID()) && node.equals("camafy.itembans.bypass.all"));
+            BanGroupBypass.refresh(smith, false);
+            if (ItemBans.isBanned(tnt, BanKind.USE, smith) || ItemBans.isBanned(bow, BanKind.USE, smith)) helper.fail("bypass.all left a ban in force");
+            BanGroupBypass.answer((uuid, node) -> false);
+            BanGroupBypass.refresh(smith, false);
+            if (!ItemBans.isBanned(bow, BanKind.USE, smith) || BanGroupBypass.count() != 0) helper.fail("the bypass did not end with the permission");
+        } finally {
+            BanGroupBypass.answer(null);
+            BanGroupBypass.clear();
+            clear(server);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The {@code open} kind (0.1.141): a right click on a placed block of the item and breaking it are refused for a
+     * player under the ban, and allowed for one whose group bypass lifts it; another block is left alone.
+     */
+    @GameTest(template = FLOOR, batch = "camafy_bans_open")
+    public static void aPlacedBlockBannedWithOpenIsNeitherOpenedNorBrokenButByItsGroupsBypass(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        BlockPos table = helper.absolutePos(new BlockPos(1, 2, 1)), chest = helper.absolutePos(new BlockPos(3, 2, 1));
+        FakePlayer founder = fake(level, "founder", Vec3.atCenterOf(helper.absolutePos(new BlockPos(1, 3, 2))));
+        FakePlayer player = fake(level, "visitor", Vec3.atCenterOf(helper.absolutePos(new BlockPos(2, 3, 2))));
+        try {
+            level.setBlock(table, net.minecraft.world.level.block.Blocks.CRAFTING_TABLE.defaultBlockState(), 3);
+            level.setBlock(chest, net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState(), 3);
+            BanEntry printer = new BanEntry("minecraft:crafting_table", EnumSet.of(BanKind.RECIPE, BanKind.INVENTORY, BanKind.USE, BanKind.PLACE, BanKind.OPEN),
+                    null, List.of(), "the printer", "pack", null, "gun_printer");
+            ItemBans.applyNow(server, new BanList(List.of(printer), false, false), false);
+            net.minecraft.world.phys.BlockHitResult hitTable = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(table), net.minecraft.core.Direction.UP, table, false);
+            net.minecraft.world.phys.BlockHitResult hitChest = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(chest), net.minecraft.core.Direction.UP, chest, false);
+            if (!net.minecraftforge.common.ForgeHooks.onRightClickBlock(player, net.minecraft.world.InteractionHand.MAIN_HAND, table, hitTable).isCanceled()) helper.fail("the visitor's right click on the banned block went through");
+            if (net.minecraftforge.common.ForgeHooks.onRightClickBlock(player, net.minecraft.world.InteractionHand.MAIN_HAND, chest, hitChest).isCanceled()) helper.fail("a right click on another block was refused");
+            if (net.minecraftforge.common.ForgeHooks.onBlockBreakEvent(level, net.minecraft.world.level.GameType.SURVIVAL, player, table) != -1) helper.fail("the visitor may break the banned block");
+            BanGroupBypass.answer((uuid, node) -> uuid.equals(founder.getUUID()) && node.equals("camafy.itembans.bypass.gun_printer"));
+            BanGroupBypass.refresh(founder, false);
+            if (net.minecraftforge.common.ForgeHooks.onRightClickBlock(founder, net.minecraft.world.InteractionHand.MAIN_HAND, table, hitTable).isCanceled()) helper.fail("the founder's right click was refused");
+            if (net.minecraftforge.common.ForgeHooks.onBlockBreakEvent(level, net.minecraft.world.level.GameType.SURVIVAL, founder, table) == -1) helper.fail("the founder may not break it");
+            if (!ItemBans.current().isBanned(new ItemStack(Items.CRAFTING_TABLE), BanKind.RECIPE)) helper.fail("the recipe ban is gone for everyone");
+        } finally {
+            BanGroupBypass.answer(null);
+            BanGroupBypass.clear();
+            level.setBlock(table, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+            level.setBlock(chest, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
             clear(server);
         }
         helper.succeed();

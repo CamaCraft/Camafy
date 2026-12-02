@@ -38,6 +38,7 @@ import java.util.regex.Pattern;
  *  "escape": true,                       // Escape closes it
  *  "back": true,                         // a Back button where it was opened from another screen (0.1.132)
  *  "walk": false,                        // the player may walk with it open where the client has InvMove (0.1.137)
+ *  "markdown": false,                    // its texts given as strings are markup: markdown, hex colours (0.1.139, ScreenText)
  *  "body": [ elements ], "footer": [ elements ],
  *  "screens": {"<id>": { a screen }}}    // carried along: an "open" action shows one without asking the server
  * }</pre>
@@ -125,6 +126,7 @@ public final class ScreenDef {
         JsonObject root = source.deepCopy();
         if (root.has("type") && root.get("type").isJsonPrimitive()) root = fromDialog(root);
         Reader r = new Reader();
+        r.rootMd = bool(root, "markdown", false);
         Map<String, Screen> screens = new LinkedHashMap<>();
         String rootId = str(root, "id", "screen");
         if (!ID.matcher(rootId).matches()) r.problem("the screen's id \"" + rootId + "\" is not 1 to 64 letters, digits or _ . : / -");
@@ -373,6 +375,11 @@ public final class ScreenDef {
         final List<String> problems = new ArrayList<>();
         int elements;
         int auto;
+        /**
+         * Texts given as strings are markup ({@link ScreenText}, 0.1.139): the root screen's {@code markdown} (the default
+         * of the screens it carries), the screen's being read, and the element's being read (its own or its parent's).
+         */
+        boolean rootMd, screenMd, md;
 
         void problem(String p) {
             if (problems.size() < 40) problems.add(p);
@@ -382,6 +389,10 @@ public final class ScreenDef {
             Screen s = new Screen(id, json);
             auto = 0;
             json.addProperty("id", id);
+            screenMd = json.has("markdown") ? bool(json, "markdown", false) : rootMd;
+            md = screenMd;
+            if (screenMd) json.addProperty("markdown", true);
+            else json.remove("markdown");
             component(json, "title", "screen \"" + id + "\"", false);
             if (!json.has("title")) json.addProperty("title", id);
             component(json, "subtitle", "screen \"" + id + "\"", false);
@@ -465,17 +476,25 @@ public final class ScreenDef {
             Element el = new Element(type, id, o, parent);
             s.elements.put(id, el);
             String where = "element \"" + id + "\" of screen \"" + s.id + "\"";
+            boolean outerMd = md;
+            if (o.has("markdown")) md = bool(o, "markdown", md);
+            if (md || screenMd) o.addProperty("markdown", md);
+            else o.remove("markdown");
             common(o, where);
             switch (type) {
                 case "text" -> {
                     if (!o.has("text")) problem(where + " has no text");
                     component(o, "text", where, true);
                     keep(o, "align", "left", "left", "center", "right");
+                    if (o.has("color")) o.addProperty("color", colour(o.get("color"), 0xFFFFFFFF));   // 0.1.139: the text's own colour
                     o.addProperty("scale", clamp(num(o, "scale", 1), 0.5, 3));
                 }
                 case "button" -> {
                     component(o, "label", where, true);
-                    if (o.has("icon")) item(o, "icon", where);
+                    if (o.has("icon")) {
+                        if (isPicture(o.get("icon"))) picture(o.getAsJsonObject("icon"), where + "'s icon");
+                        else item(o, "icon", where);
+                    }
                     components(o, "lines", where);
                     keep(o, "style", "normal", "normal", "primary", "danger");
                 }
@@ -488,8 +507,18 @@ public final class ScreenDef {
                     if (o.has("card")) o.addProperty("card", bool(o, "card", false));
                 }
                 case "image" -> {
-                    ResourceLocation tex = ResourceLocation.tryParse(str(o, "texture", ""));
-                    if (tex == null || tex.getPath().isEmpty()) problem(where + " has no texture, or one that is no resource location");
+                    if (o.has("url")) {
+                        // a picture from a link (0.1.139): drawn at the size given (32 by 32 without one), fitted
+                        picture(o, where);
+                        if (!o.has("width") && !o.has("height")) {
+                            o.addProperty("width", 32);
+                            o.addProperty("height", 32);
+                        }
+                    } else {
+                        ResourceLocation tex = ResourceLocation.tryParse(str(o, "texture", ""));
+                        if (tex == null || tex.getPath().isEmpty()) problem(where + " has no texture or url, or a texture that is no resource location");
+                        if (o.has("fit")) keep(o, "fit", "stretch", "contain", "cover", "stretch");
+                    }
                     for (String k : new String[] {"height", "region_width", "region_height"}) clampInt(o, k, 0, 1024);
                     for (String k : new String[] {"texture_width", "texture_height"}) clampInt(o, k, 0, 8192);
                     for (String k : new String[] {"u", "v"}) if (o.has(k)) o.addProperty(k, clamp(num(o, k, 0), 0, 8192));
@@ -511,6 +540,8 @@ public final class ScreenDef {
                 case "input" -> {
                     clampInt(o, "max_length", 1, MAX_INPUT_LENGTH);
                     clampInt(o, "lines", 1, 12);
+                    // how long the typing rests before its on_change runs (0.1.141; 400 ms without one)
+                    if (o.has("pause")) clampInt(o, "pause", 50, 2000);
                     boolean numeric = bool(o, "numeric", false);
                     o.addProperty("numeric", numeric);
                     String value = str(o, "value", "");
@@ -601,6 +632,7 @@ public final class ScreenDef {
                 if (el.isInput()) actions(o, "on_change", where);
                 else problem(where + " has on_change, which only inputs take");
             }
+            md = outerMd;
             return el;
         }
 
@@ -679,6 +711,13 @@ public final class ScreenDef {
                 if (required) o.addProperty(key, "");
                 return;
             }
+            if (md) {
+                JsonElement rich = markup(e);
+                if (rich != e) {
+                    o.add(key, rich);
+                    e = rich;
+                }
+            }
             try {
                 if (Component.Serializer.fromJson(e) == null) throw new IllegalArgumentException("empty");
             } catch (RuntimeException ex) {
@@ -698,6 +737,19 @@ public final class ScreenDef {
                 kept.add(holder.get("l"));
             }
             o.add(key, kept);
+        }
+
+        /** A picture from a link or a texture: an image element, or a button's icon (0.1.139). */
+        void picture(JsonObject o, String where) {
+            if (o.has("url")) {
+                String url = str(o, "url", "");
+                if (!imageLink(url)) problem(where + " shows a picture from \"" + (url.length() > 80 ? url.substring(0, 80) + "..." : url) + "\": a link must be https, at most 512 characters, with no spaces");
+            } else {
+                ResourceLocation tex = ResourceLocation.tryParse(str(o, "texture", ""));
+                if (tex == null || tex.getPath().isEmpty()) problem(where + " has no url, or a texture that is no resource location");
+                for (String k : new String[] {"texture_width", "texture_height"}) clampInt(o, k, 0, 8192);
+            }
+            keep(o, "fit", "contain", "contain", "cover", "stretch");
         }
 
         void item(JsonObject o, String key, String where) {
@@ -990,6 +1042,48 @@ public final class ScreenDef {
      */
     public static boolean walkAllowed(@Nullable Screen screen) {
         return screen != null && bool(screen.json, "walk", false);
+    }
+
+    // ------------------------------------------------------------------ rich text and pictures (0.1.139)
+
+    /**
+     * A text field's value as rich text, when it is markup ({@link ScreenText#markupOf}: a string, or Game Start's
+     * plain coloured literal): the finished component's JSON; anything else as it is (the same instance).
+     */
+    public static JsonElement markup(@Nullable JsonElement e) {
+        String src = ScreenText.markupOf(e);
+        if (src == null) return e;
+        return Component.Serializer.toJsonTree(ScreenText.parse(src));
+    }
+
+    /** Whether a screen's or an element's texts are read as markup ({@code "markdown": true}). */
+    public static boolean markdown(@Nullable JsonObject o) {
+        return bool(o, "markdown", false);
+    }
+
+    /**
+     * Whether a picture may be fetched from {@code url}: https, at most 512 characters, no spaces or control
+     * characters, a host. {@code -Dcamafy.screenImagesAllowLocalHttp=true} (tests only) also lets
+     * {@code http://127.0.0.1:<port>/} and {@code http://localhost:<port>/} through.
+     */
+    public static boolean imageLink(@Nullable String url) {
+        if (url == null || url.isEmpty() || url.length() > 512) return false;
+        for (int i = 0; i < url.length(); i++) if (url.charAt(i) <= ' ' || url.charAt(i) == 0x7F) return false;
+        String lower = url.toLowerCase(Locale.ROOT);
+        boolean ok = lower.startsWith("https://") || Boolean.getBoolean("camafy.screenImagesAllowLocalHttp")
+                && (lower.startsWith("http://127.0.0.1:") || lower.startsWith("http://localhost:"));
+        if (!ok) return false;
+        try {
+            java.net.URI uri = new java.net.URI(url);
+            return uri.getHost() != null && !uri.getHost().isEmpty();
+        } catch (java.net.URISyntaxException e) {
+            return false;
+        }
+    }
+
+    /** Whether a button's {@code icon} is a picture ({@code {"url": ...}} or {@code {"texture": ...}}) rather than an item. */
+    public static boolean isPicture(@Nullable JsonElement icon) {
+        return icon != null && icon.isJsonObject() && (icon.getAsJsonObject().has("url") || icon.getAsJsonObject().has("texture"));
     }
 
     // ------------------------------------------------------------------ helpers (both sides)
