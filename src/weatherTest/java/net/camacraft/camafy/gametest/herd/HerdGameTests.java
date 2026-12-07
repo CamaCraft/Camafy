@@ -29,7 +29,8 @@ import java.util.UUID;
 /**
  * Herds (0.1.112, patches herd_panic and herd_fight_back): a hurt pig's herd runs away from the attacker within the
  * herd's radius and not beyond it; a cow made to fight back (chance 1) charges its attacker, lands its one blow and
- * stops; a leashed pig and a named tame horse stay put, a piglet runs with the adults. Each test sets its own herds
+ * stops (judged by the damage the cow itself dealt: other hurts of the golem are logged, not counted); a leashed pig
+ * and a named tame horse stay put, a piglet runs with the adults. Each test sets its own herds
  * ({@link HerdRules#setForTest}) and lays a stone floor round the 3x3 template, in a batch of its own.
  */
 @GameTestHolder(Camafy.MODID)
@@ -54,6 +55,24 @@ public class HerdGameTests {
                 for (int y = 1; y <= 3; y++) level.setBlockAndUpdate(h.absolutePos(new BlockPos(x, y, z)), Blocks.AIR.defaultBlockState());
             }
         }
+    }
+
+    /** The damage each watched body takes (after armour), from a listener registered once. */
+    private static final java.util.Map<net.minecraft.world.entity.LivingEntity, java.util.function.BiConsumer<net.minecraft.world.damagesource.DamageSource, Float>> HURTS =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static boolean listening;
+
+    private static synchronized void hurts(net.minecraft.world.entity.LivingEntity body,
+                                           java.util.function.BiConsumer<net.minecraft.world.damagesource.DamageSource, Float> sink) {
+        if (!listening) {
+            listening = true;
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST, false,
+                    net.minecraftforge.event.entity.living.LivingDamageEvent.class, e -> {
+                        var sinkOf = HURTS.get(e.getEntity());
+                        if (sinkOf != null && !e.getEntity().level().isClientSide()) sinkOf.accept(e.getSource(), e.getAmount());
+                    });
+        }
+        HURTS.put(body, sink);
     }
 
     private static FakePlayer attacker(GameTestHelper h, BlockPos rel) {
@@ -110,6 +129,14 @@ public class HerdGameTests {
         golem.setNoAi(true);
         golem.setPersistenceRequired();
         Cow cow = h.spawn(EntityType.COW, new BlockPos(6, 1, 6));
+        // What hurts the golem, by whom: the cow's blows are judged, anything else only logged (the test's 15-block floor
+        // reaches the places of the tests next to it, and what they leave behind, lava or a mob, once hurt the golem too)
+        float[] byCow = {0f};
+        List<String> others = new ArrayList<>();
+        hurts(golem, (source, amount) -> {
+            if (source.getEntity() == cow) byCow[0] += amount;
+            else others.add(source.getMsgId() + " " + amount + (source.getEntity() == null ? "" : " by " + source.getEntity().getType().toShortString()));
+        });
         h.runAfterDelay(5, () -> {
             float start = golem.getHealth();
             cow.hurt(h.getLevel().damageSources().mobAttack(golem), 1.0f);
@@ -119,13 +146,15 @@ public class HerdGameTests {
             }
             h.runAfterDelay(100, () -> {
                 float afterCharge = golem.getHealth();
+                float cowAfterCharge = byCow[0];
                 int landed = Herds.hitsLanded(cow);
                 h.runAfterDelay(40, () -> {
-                    Camafy.LOGGER.info("[herd gametest] golem {} -> {} -> {}, blows {}, charging {}", start, afterCharge, golem.getHealth(), landed, Herds.charging(cow));
+                    Camafy.LOGGER.info("[herd gametest] golem {} -> {} -> {}, the cow's blows {} for {} then {}, charging {}; other hurts {}",
+                            start, afterCharge, golem.getHealth(), landed, cowAfterCharge, byCow[0], Herds.charging(cow), others);
                     if (landed != 1) h.fail("the cow landed " + landed + " blows, not 1");
-                    else if (Math.abs(start - afterCharge - 3.0f) > 0.01f) h.fail("the blow took " + (start - afterCharge) + ", not 3");
+                    else if (Math.abs(cowAfterCharge - 3.0f) > 0.01f) h.fail("the blow took " + cowAfterCharge + ", not 3");
                     else if (Herds.charging(cow)) h.fail("the cow was still charging after its blow");
-                    else if (golem.getHealth() != afterCharge) h.fail("the cow hit again after stopping");
+                    else if (byCow[0] != cowAfterCharge) h.fail("the cow hit again after stopping");
                     else {
                         HerdRules.setForTest(null);
                         h.succeed();

@@ -16,6 +16,6 @@ public abstract class GenesisShipTravelMixin {
 
     @Inject(method = "teleportShip", at = @At("HEAD"), remap = false, require = 0)
     private static void camafy$shipTravels(long id, @Coerce Object data, ServerLevel newLevel, @Coerce Object shipWorld, CallbackInfo ci) {
-        Celestials.shipTravels(id);
+        Celestials.shipTravels(id, data);
     }
 }

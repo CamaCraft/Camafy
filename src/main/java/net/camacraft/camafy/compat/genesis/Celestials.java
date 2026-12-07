@@ -209,6 +209,7 @@ public final class Celestials {
     public static void travelEnds() {
         TRAVEL.remove();
         GenesisTravelMotion.travelEnds();
+        GenesisRiders.travelEnds();
     }
 
     /** True while Genesis moves things out to space, false while it moves them down to a planet, null otherwise. */
@@ -219,10 +220,16 @@ public final class Celestials {
 
     /** One ship of the current travel (mixin.genesis.GenesisShipTravelMixin). */
     public static void shipTravels(long shipId) {
+        shipTravels(shipId, null);
+    }
+
+    /** As {@link #shipTravels(long)}, with Genesis' {@code TeleportData} for the ship (where it goes), for {@link GenesisRiders}. */
+    public static void shipTravels(long shipId, @Nullable Object teleportData) {
         Travel t = TRAVEL.get();
         if (t == null) return;
         if (t.toSpace()) noteShipDeparture(shipId, t.from(), t.gameTime());
         else noteShipArrival(shipId);
+        GenesisRiders.shipTravels(shipId, teleportData);
     }
 
     /** One entity of the current travel, passengers too (mixin.genesis.GenesisEntityTravelMixin). */
@@ -235,6 +242,7 @@ public final class Celestials {
 
     /** Settings loaded with the world, synced to every client; departures forgotten when the server stops. */
     public static void init(net.minecraftforge.eventbus.api.IEventBus forge) {
+        GenesisRiders.init(forge);
         forge.addListener((net.minecraftforge.event.server.ServerStartingEvent e) -> CelestialSettings.load(e.getServer()));
         forge.addListener((net.minecraftforge.event.server.ServerStoppedEvent e) -> {
             CelestialSettings.unload();

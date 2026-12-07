@@ -176,7 +176,7 @@ public final class CamafyClientConfig {
                         "built in. Client only; nothing is sent or needed on the server.")
                 .define("distantHorizonsLodsFollowTheSeason", true);
         DISTANT_HORIZONS_LODS_TAKE_BLOCK_COLORS = b.comment(
-                        "Distant Horizons 3.3 asks the game's block colours for a tinted block only once per block and biome and",
+                        "Distant Horizons 3.3 and 3.4 ask the game's block colours for a tinted block only once per block and biome and",
                         "then keeps the biome's raw colour, so anything a mod wraps round a block's colour (Quark's Greener Grass,",
                         "on grass, ferns and leaves) reached the chunks near you and not the LODs: a duller, redder green beyond",
                         "the render distance in every season. On: every LOD point asks the block colours as the chunks do. Only",
@@ -196,14 +196,14 @@ public final class CamafyClientConfig {
                         "distance (65 blocks at 8 chunks on a 21:9 window), and an LOD is always a whole block, so through the air",
                         "of a carpet, a slab, a fence or iron bars out there the LOD's full cube showed. On: the LODs start where DH",
                         "starts fading the vanilla terrain into them ((near clip + 16) x 1.5, 98 blocks there), clipped rather than",
-                        "dithered (with Chunks Fade In: only where it has drawn the vanilla section). Only with DH 3.3;",
+                        "dithered (with Chunks Fade In: only where it has drawn the vanilla section). Only with DH 3.3 and 3.4;",
                         "-Dcamafy.dhLodsStartAtVanillaFade=false leaves DH as it is.")
                 .define("distantHorizonsLodsStartAtVanillaFade", true);
         DISTANT_HORIZONS_LODS_HIDDEN_IN_FLUIDS = b.comment(
                         "While the camera is in water, lava or powder snow (or blind), Distant Horizons paints every LOD in the fog",
                         "colour, but the sky behind them is not that colour (in this pack the sky is drawn without the water's fog),",
                         "so far LOD land showed through the water as pale shapes. On: no LOD is drawn then, as vanilla has no terrain",
-                        "past its fog either. Only with DH 3.3; -Dcamafy.dhLodsHiddenInFluids=false leaves DH as it is.")
+                        "past its fog either. Only with DH 3.3 and 3.4; -Dcamafy.dhLodsHiddenInFluids=false leaves DH as it is.")
                 .define("distantHorizonsLodsHiddenInFluids", true);
         CHUNKS_FADE_IN_LOD_UNIFORMS_ON_DH_PROGRAM_ONLY = b.comment(
                         "Chunks Fade In fades every Distant Horizons LOD section in with a uniform it sets for each LOD buffer at a",
@@ -357,6 +357,7 @@ public final class CamafyClientConfig {
         net.camacraft.camafy.client.tooltip.TooltipConfig.define(b); // [tooltips] plain items, lines taken out of every tooltip (0.1.132)
         net.camacraft.camafy.client.compat.ironsspellbooks.ManaHudConfig.define(b); // [manaHud] Iron's Spells' mana on the HUD (0.1.139, patch irons_mana_hud)
         net.camacraft.camafy.client.screen.ScreenClientConfig.define(b); // [screens] pictures from links in server screens (0.1.139)
+        net.camacraft.camafy.client.chat.ChatView.define(b); // [chat] the chat's history and smooth scrolling (0.1.143, patches chat_history, chat_smooth_scroll)
         SPEC = b.build();
     }
 

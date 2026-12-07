@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
  * element's area) give {@code Matrix4f.setPerspective} the panorama's {@code fov} setting as the vertical field of view
  * and the window's or area's shape as the aspect: at 3440 by 1440 with the main pack's {@code fov} 90 that is 135
  * degrees across. The vertical field of view is narrowed when the shape is wider than 16:9. Plain Mixin, by name
- * ({@code @Pseudo}), FancyMenu 3.9 only ({@code CamafyMixinPlugin}); a changed renderer leaves it out quietly.
+ * ({@code @Pseudo}), FancyMenu 3.9 to 3.11 only ({@code CamafyMixinPlugin}); a changed renderer leaves it out quietly.
  */
 @Pseudo
 @Mixin(targets = "de.keksuccino.fancymenu.customization.panorama.LocalTexturePanoramaRenderer", remap = false)

@@ -60,6 +60,9 @@ final class DistantHorizonsWeatherFogImpl {
                 fog.setFarFogMinThickness(Mth.lerp(w, o[2], 0.0F));
                 fog.setFarFogMaxThickness(Mth.lerp(w, o[3], 1.0F));
                 fog.setFarFogDensity(1.0F);
+                // patch dh_weather_fog_terrain: the LODs fog to the colour the frame's own fog has
+                float[] c = DhWeatherFogTerrain.lodFogColour();
+                if (c != null) fog.setFogColor(new java.awt.Color(Mth.clamp(c[0], 0.0F, 1.0F), Mth.clamp(c[1], 0.0F, 1.0F), Mth.clamp(c[2], 0.0F, 1.0F)));
                 last = String.format(Locale.ROOT, "%.0f-%.0f w=%.3f own %.0f-%.0f", b[0], b[1], w, o[0], o[1]);
             }
         });

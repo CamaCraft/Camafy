@@ -311,6 +311,8 @@ configurations {
 }
 dependencies {
     compileOnly fg.deobf("maven.modrinth:vmod:${vmod_modrinth_version}") { transitive = false }
+    // Jade's API for compat.enigmaticgraves.GraveJadePlugin (0.1.143): found by Jade's annotation scan, never loaded without Jade
+    compileOnly fg.deobf("maven.modrinth:jade:11.13.3+forge") { transitive = false }
     vmodJar "maven.modrinth:vmod:${vmod_modrinth_version}"
     compileOnly files(layout.buildDirectory.file('vmod/valkyrien-ship-schematics.jar')) { builtBy 'unpackShipSchematics' }
 }
@@ -348,8 +350,10 @@ dependencies {
 // nest mixinsquared-forge in the packs; without MixinSquared the services files META-INF/services/
 // com.bawnorton.mixinsquared.api.MixinCanceller and .MixinAnnotationAdjuster are never read and nothing of it loads).
 // The adjuster moves Chunks Fade In's avoidClear injection to DH 3.3's call; mixin/client/chunksfadein (by name, gated in
-// CamafyMixinPlugin) fixes its SSAO shader input. To remove the module: this block, compat/chunksfadein,
-// mixin/client/chunksfadein with its line in camafy.mixins.json and its gate in CamafyMixinPlugin, and both services files.
+// CamafyMixinPlugin) fixes its SSAO shader input; on DH 3.4 mixin/client/distanthorizons/chunksfadein does the parts of it
+// DH 3.4 left nothing to hook for. To remove the module: this block, compat/chunksfadein, mixin/client/chunksfadein and
+// mixin/client/distanthorizons/chunksfadein with their lines in camafy.mixins.json and their gates in CamafyMixinPlugin,
+// and both services files.
 repositories {
     maven {
         name = 'MixinSquared'

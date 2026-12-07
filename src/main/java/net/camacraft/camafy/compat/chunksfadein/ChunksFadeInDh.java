@@ -30,11 +30,26 @@ import org.slf4j.LoggerFactory;
  * -Dcamafy.chunksFadeInDhStandDown=false} turns Camafy's handling off ({@link Mode#NONE}: Chunks Fade In as shipped).
  * Only for Chunks Fade In up to 3.0.25 on the 1.20 line with DH 3.3 or later, so a Chunks Fade In that supports DH 3.3
  * lifts it on its own. Chunks Fade In is GPL-3.0 (kerudion / koteinik, github.com/kerudion/chunksfadein), as Camafy is;
- * nothing of its code is copied, the two fixes only move its injection point and one input name.</p>
+ * on DH 3.3 nothing of its code is copied, the two fixes only move its injection point and one input name.</p>
+ *
+ * <p>Distant Horizons 3.4 (0.1.145) rebuilt its LOD renderer on API render definitions: the classes some of Chunks Fade
+ * In's DH mixins name ({@code core.render.RenderParams}, {@code IDhMetaRenderer}), {@code LodRenderer}'s meta renderer
+ * field, {@code LodRenderer.renderTerrain(RenderParams, IProfilerWrapper, boolean)}, the type of
+ * {@code LodBufferContainer}'s corner and the local Chunks Fade In reads in DH's terrain loop are gone, and as shipped
+ * its required mixins stop DH at startup. The rest of its DH support (its terrain, SSAO and shader-pack shader patches,
+ * its terrain program's uniforms, its meta-renderer hook, the depth-clear injection above) still finds what it hooks.
+ * On DH 3.4 {@link Mode#REPAIR} therefore also leaves out the six mixins that can't apply ({@link ChunksFadeInDhCanceller}:
+ * its LOD renderer, LOD section and SSAO mixins), takes the one injection that names DH 3.3's local out of its terrain
+ * program mixin ({@link ChunksFadeInDhAdjuster}), and does their work in Camafy's own mixins
+ * ({@code mixin.client.distanthorizons.chunksfadein}, {@link ChunksFadeInDhLods}, adapted from Chunks Fade In's): LODs
+ * fade in again, and vanilla chunks fade in from the LODs behind them. Before choosing it on DH 3.4 the DH jar is checked
+ * for everything both sides hook ({@link ChunksFadeInDh34Shape}); a DH 3.4.x without one of them, or a DH newer than 3.4,
+ * gets {@link Mode#STAND_DOWN} (chunks fade in, DH's LODs don't), never a crash.</p>
  *
  * <p>Asked from FML's loading list (mixin plugins, cancellers and adjusters run before {@code ModList} exists), once.
- * To remove the whole patch: this package, {@code mixin/client/chunksfadein} with its line in camafy.mixins.json and
- * its gate in {@code CamafyMixinPlugin}, the two MixinSquared services files and the {@code MIXIN CANCELLERS} block in
+ * To remove the whole patch: this package, {@code mixin/client/chunksfadein} and
+ * {@code mixin/client/distanthorizons/chunksfadein} with their lines in camafy.mixins.json and their gates in
+ * {@code CamafyMixinPlugin}, the two MixinSquared services files and the {@code MIXIN CANCELLERS} block in
  * build.gradle.</p>
  */
 public final class ChunksFadeInDh {
@@ -44,19 +59,32 @@ public final class ChunksFadeInDh {
     public enum Mode {
         /** Not Chunks Fade In 3.0.25 or older with DH 3.3 or newer, or switched off: Camafy does nothing. */
         NONE,
-        /** Chunks Fade In's DH support is repaired for DH 3.3 (the default). */
+        /** Chunks Fade In's DH support is repaired for DH 3.3 or 3.4 (the default; {@link #dh34()} says which). */
         REPAIR,
-        /** Chunks Fade In's DH support is left out ({@code -Dcamafy.chunksFadeInDhRepair=false}). */
+        /**
+         * Chunks Fade In's DH support is left out ({@code -Dcamafy.chunksFadeInDhRepair=false}, a DH newer than 3.4, or a DH
+         * 3.4 without what the repair hooks).
+         */
         STAND_DOWN
     }
 
     /** Decided once, on whichever thread asks first. */
     private static final class Holder {
+        static final boolean DH34 = isDh34(version("distanthorizons"));
         static final Mode MODE = decide();
     }
 
     public static Mode mode() {
         return Holder.MODE;
+    }
+
+    /** Whether DH is 3.4.x: with {@link Mode#REPAIR}, the repair's DH 3.4 part runs (0.1.145). */
+    public static boolean dh34() {
+        return Holder.DH34;
+    }
+
+    private static boolean isDh34(ArtifactVersion dh) {
+        return dh != null && dh.getMajorVersion() == 3 && dh.getMinorVersion() == 4;
     }
 
     private static Mode decide() {
@@ -69,13 +97,28 @@ public final class ChunksFadeInDh {
                 || cfi.getMajorVersion() == 3 && (cfi.getMinorVersion() == 0 && cfi.getIncrementalVersion() <= 25));
         boolean newDh = dh.getMajorVersion() > 3 || dh.getMajorVersion() == 3 && dh.getMinorVersion() >= 3;
         if (!oldCfi || !newDh) return Mode.NONE;
+        // 0.1.145: checked against DH 3.3 and 3.4 only; a newer DH may have moved what the repair hooks
+        if (dh.getMajorVersion() > 3 || dh.getMinorVersion() > 4) {
+            LoggerFactory.getLogger("Camafy").warn("[Camafy] Chunks Fade In {} was built for Distant Horizons 3.2, and DH {} is newer than the last"
+                    + " DH Camafy's repair was checked against (3.4); its DH support is left out: chunks still fade in, DH's LODs don't.", cfi, dh);
+            return Mode.STAND_DOWN;
+        }
         if ("false".equalsIgnoreCase(System.getProperty("camafy.chunksFadeInDhRepair"))) {
             LoggerFactory.getLogger("Camafy").warn("[Camafy] Chunks Fade In {} was built for Distant Horizons 3.2 and breaks DH {} at startup;"
                     + " its DH support is left out (-Dcamafy.chunksFadeInDhRepair=false): chunks still fade in, DH's LODs don't.", cfi, dh);
             return Mode.STAND_DOWN;
         }
+        if (isDh34(dh)) {
+            String missing = ChunksFadeInDh34Shape.missing();
+            if (missing != null) {
+                LoggerFactory.getLogger("Camafy").warn("[Camafy] Chunks Fade In {} was built for Distant Horizons 3.2, and DH {} has no {}, which"
+                        + " Camafy's repair hooks; its DH support is left out: chunks still fade in, DH's LODs don't.", cfi, dh, missing);
+                return Mode.STAND_DOWN;
+            }
+        }
         LoggerFactory.getLogger("Camafy").info("[Camafy] Chunks Fade In {} was built for Distant Horizons 3.2; its DH support is repaired"
-                + " for DH {} (-Dcamafy.chunksFadeInDhRepair=false leaves it out instead).", cfi, dh);
+                + " for DH {}{} (-Dcamafy.chunksFadeInDhRepair=false leaves it out instead).", cfi, dh,
+                isDh34(dh) ? ", its LOD renderer, LOD section and SSAO parts done by Camafy" : "");
         return Mode.REPAIR;
     }
 

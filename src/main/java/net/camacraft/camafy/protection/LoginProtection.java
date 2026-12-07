@@ -462,11 +462,16 @@ public final class LoginProtection {
         return Component.translatableWithFallback("camafy.protection.bar", "Protected until you move").withStyle(ChatFormatting.AQUA);
     }
 
-    /** The line above the hotbar, every two seconds once the game has drawn the world (or after ten seconds without a word from it). */
+    /**
+     * The line above the hotbar, every two seconds once the game has drawn the world (or after ten seconds without a word from it).
+     * Not where a match host says no combat tags hold for the player (0.1.143: Game Start's hub and its games with {@code combat_tags}
+     * off; there is nothing to be protected from that the player could tell), unless {@code showMessageWithoutCombatTags}.
+     */
     private static void line(ServerPlayer p, State s, long now) {
         boolean visible = s.readyNs >= 0 || now - s.startNs > 10_000_000_000L;
         if (!visible || (s.lineNs >= 0 && now - s.lineNs < 2_000_000_000L)) return;
         s.lineNs = now;
+        if (!LoginProtectionConfig.showMessageWithoutCombatTags() && !MatchPolicies.combatTags(p)) return;
         p.displayClientMessage(message(), true);
     }
 

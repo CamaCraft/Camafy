@@ -86,6 +86,8 @@ public final class CamafyClient {
         net.camacraft.camafy.client.field.FieldsClient.init(forgeBus, modBus); // fields the server shows: the energy wall and the screen tint (0.1.100; nothing until a server sends one)
         net.camacraft.camafy.client.portal.DyedPortalsClient.init(forgeBus, modBus); // dyed nether portals: the dyes the server sends, the portal's model and textures (0.1.128, patch dyed_portals)
         net.camacraft.camafy.client.social.DisplayNamesClient.init(forgeBus); // shown names the server sends, on name tags (0.1.134; nothing until a server sends one)
+        net.camacraft.camafy.client.textfilter.ClientTextFilter.init(forgeBus); // the server's word lists applied where text is drawn, in the player's own mode (0.1.143; nothing until a server sends lists)
+        net.camacraft.camafy.client.cursor.CursorShapes.init(forgeBus); // the cursor's shape over boxes, buttons and links (0.1.143, patch cursor_shapes)
         net.camacraft.camafy.client.skin.PlayerSkinsClient.init(forgeBus); // skins the server gives listed players, swapped at once (0.1.134; nothing until a server sends one)
         net.camacraft.camafy.client.protection.LoginProtectionClient.init(forgeBus); // login protection: tells a server running it when the world is drawn and the first key (0.1.129; nothing until a server asks)
         net.camacraft.camafy.client.map.MapMarkersClient.init(forgeBus); // places a server shows on the maps, as Xaero waypoints (0.1.136; nothing until a server sends a group)

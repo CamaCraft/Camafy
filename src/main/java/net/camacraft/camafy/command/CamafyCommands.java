@@ -61,24 +61,53 @@ public final class CamafyCommands {
         for (String name : COMMANDS.keySet()) {
             CommandNode<CommandSourceStack> node = d.getRoot().getChild(name);
             if (node == null) continue;
-            LiteralArgumentBuilder<CommandSourceStack> alias = Commands.literal(name).requires(node.getRequirement()).redirect(node);
-            if (node.getCommand() != null) alias.executes(node.getCommand());
+            LiteralArgumentBuilder<CommandSourceStack> alias = Commands.literal(name).requires(node.getRequirement());
+            if (node.getChildren().isEmpty()) {
+                // 0.1.145: a command without arguments (CamaCraft Networking's /hub) is run, not redirected to. Brigadier
+                // counts two literal nodes with the same name, children and command as equal whatever they redirect to,
+                // so a redirecting alias equals its own target: Forge's per-player copy of the tree (a map keyed by node)
+                // then puts the alias in the target's place, and the commands packet numbers the two as one node that
+                // redirects to itself. The client overflows its stack reading it and nobody can join. Zero Point
+                // Systems 2.6.4's rewrite of the packet's numbering hid this; 2.7.1 dropped it.
+                if (node.getCommand() == null && node.getRedirect() == null) continue;
+                if (node.getCommand() != null) alias.executes(node.getCommand());
+                if (node.getRedirect() != null && node.getRedirect() != node) {
+                    alias.forward(node.getRedirect(), node.getRedirectModifier(), node.isFork());
+                }
+            } else {
+                alias.redirect(node);
+                if (node.getCommand() != null) alias.executes(node.getCommand());
+            }
             root.then(alias);
         }
         // every staff permission the pack's commands ask for, for whoever sets the permissions mod up
         root.then(Commands.literal("permissions").requires(net.camacraft.camafy.permission.Permissions.require("camafy", "command.camafy.permissions", 3)).executes(ctx -> {
             java.util.List<net.camacraft.camafy.permission.Permissions.Entry> known = net.camacraft.camafy.permission.Permissions.known();
-            StringBuilder list = new StringBuilder(known.size() + " permissions (the operator level that also opens each):");
+            StringBuilder list = new StringBuilder(known.size() + " permissions (the operator level that also opens each; \"file\": set in "
+                    + net.camacraft.camafy.permission.Permissions.FILE + "):");
             java.util.Collection<net.minecraftforge.server.permission.nodes.PermissionNode<?>> registered =
                     net.minecraftforge.server.permission.PermissionAPI.getRegisteredNodes();
             for (net.camacraft.camafy.permission.Permissions.Entry entry : known) {
-                list.append("\n ").append(entry.id()).append(" (").append(entry.level()).append(")");
+                int level = net.camacraft.camafy.permission.Permissions.levelOf(entry);
+                list.append("\n ").append(entry.id()).append(" (").append(level).append(")");
+                // 0.1.143: the server owner's file sets another level than the code asked for
+                if (level != entry.level()) list.append(" (file; the code's ").append(entry.level()).append(")");
                 // one first asked for after the server started is known to the permissions mod from the next start
                 if (!registered.contains(entry.node())) list.append(" (from the next start)");
             }
+            java.util.List<String> problems = net.camacraft.camafy.permission.Permissions.problems();
+            if (!problems.isEmpty()) list.append("\n").append(problems.size()).append(" problem(s) in ").append(net.camacraft.camafy.permission.Permissions.FILE).append(": ").append(String.join("; ", problems));
             ctx.getSource().sendSuccess(() -> Component.literal(list.toString()), false);
             return known.size();
-        }));
+        })
+                // 0.1.143: the server owner's levels read again (config/camafy-permissions.json)
+                .then(Commands.literal("reload").executes(ctx -> {
+                    java.util.List<String> problems = net.camacraft.camafy.permission.Permissions.reload();
+                    int n = net.camacraft.camafy.permission.Permissions.fileEntries().size();
+                    if (problems.isEmpty()) ctx.getSource().sendSuccess(() -> Component.literal("Read " + n + " permission level(s) from " + net.camacraft.camafy.permission.Permissions.FILE + "."), true);
+                    else ctx.getSource().sendFailure(Component.literal("Read " + n + " permission level(s) from " + net.camacraft.camafy.permission.Permissions.FILE + ", with " + problems.size() + " problem(s): " + String.join("; ", problems)));
+                    return n;
+                })));
         // 0.1.110: the patches for other mods and the game, on or off and why
         root.then(net.camacraft.camafy.patch.PatchCommand.node());
         // 0.1.134: what holds each world's chunks in memory (holders, tickets by type, the heap)

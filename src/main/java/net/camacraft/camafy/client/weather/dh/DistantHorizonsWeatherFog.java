@@ -29,6 +29,7 @@ public final class DistantHorizonsWeatherFog {
                 Camafy.LOGGER.info("[camafy] this Distant Horizons has no before-fog event (API 7 and up): weather fog is kept on vanilla's side only");
             } else {
                 ready = true;
+                DhWeatherFogTerrain.init(); // patch dh_weather_fog_terrain (0.1.143)
             }
         } catch (Throwable t) {
             Camafy.LOGGER.warn("[camafy] Distant Horizons weather fog stands down: {}", t.toString());

@@ -255,6 +255,50 @@ public class ChatGameTests {
         helper.succeed();
     }
 
+    // ---- a failure on the way drops the message ----------------------------------------------------------------------
+
+    /**
+     * 0.1.143: a message Camafy's routing fails on (here: a router's route whose recipient list throws as it is read) is
+     * dropped and the sender told, never handed back to vanilla's broadcast to everyone: {@code onPlayerChat} answers
+     * true (vanilla sends nothing), nothing is recorded as delivered, and the failure is recorded as refused.
+     */
+    @GameTest(template = FLOOR, batch = "camafy_chat_failure")
+    public static void aFailureOnTheWayDropsTheMessage(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        if (!LocalChat.routingActive()) {
+            LOGGER.info("[camafy test] chat routing is off in this run: nothing to drop");
+            helper.succeed();
+            return;
+        }
+        FakePlayer sender = fake(level, "fails", 15000, 100, 9000);
+        ResourceLocation rId = new ResourceLocation(Camafy.MODID, "test_failing_router");
+        String text = "leak-check-" + System.nanoTime();
+        try {
+            LocalChat.registerRouter(rId, 1000, request -> ChatRoute.to(new java.util.AbstractList<>() {
+                @Override
+                public ServerPlayer get(int index) {
+                    throw new IllegalStateException("a broken route");
+                }
+
+                @Override
+                public int size() {
+                    return 1;
+                }
+            }, null, "broken"));
+            net.minecraft.network.chat.PlayerChatMessage message = net.minecraft.network.chat.PlayerChatMessage.system(text);
+            boolean handled = LocalChat.onPlayerChat(level.getServer().getPlayerList(), message, sender,
+                    net.minecraft.network.chat.ChatType.bind(net.minecraft.network.chat.ChatType.CHAT, sender));
+            if (!handled) helper.fail("a failed message was handed back to vanilla's broadcast (everyone would read it)");
+            for (LocalChat.Delivered d : LocalChat.recent()) {
+                if (!d.text().equals(text)) continue;
+                if (d.kind().equals("chat") || !d.recipients().isEmpty()) helper.fail("the failed message was delivered: " + d);
+            }
+        } finally {
+            LocalChat.unregisterRouter(rId);
+        }
+        helper.succeed();
+    }
+
     // ---- a player on a ship -----------------------------------------------------------------------------------------
 
     /**

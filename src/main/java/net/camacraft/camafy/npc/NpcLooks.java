@@ -76,7 +76,21 @@ public final class NpcLooks {
 
         /** Its signature ("" if none: clients then draw the default skin). */
         String skinSignature();
+
+        /**
+         * The skin's parts to draw, as a player's own customisation byte ({@code PlayerModelPart} masks: cape 1, jacket 2,
+         * left sleeve 4, right sleeve 8, left trousers 16, right trousers 32, hat 64): every part unless the look says
+         * otherwise. A changed answer reaches clients through {@link #partsChanged}. @since 0.1.143
+         */
+        default int skinParts() {
+            return ALL_PARTS;
+        }
     }
+
+    /** Every skin part ({@link Look#skinParts}). @since 0.1.143 */
+    public static final int ALL_PARTS = 0x7F;
+    /** The cape's part bit: without it a player NPC's cape (and the cape pattern of its elytra) isn't drawn. @since 0.1.143 */
+    public static final int CAPE_PART = 0x01;
 
     /** A fixed look. */
     public record Fixed(UUID profileId, String profileName, String skinValue, String skinSignature) implements Look {
@@ -163,7 +177,7 @@ public final class NpcLooks {
                 consumer.accept(playerInfo(entity, look));
                 consumer.accept(addPlayer(entity));
                 consumer.accept(new ClientboundRotateHeadPacket(entity, (byte) Mth.floor(entity.getYHeadRot() * 256f / 360f)));
-                consumer.accept(new ClientboundSetEntityDataPacket(entity.getId(), List.of(skinLayers())));
+                consumer.accept(new ClientboundSetEntityDataPacket(entity.getId(), List.of(skinLayers(look))));
             } else if (packet instanceof ClientboundSetEntityDataPacket data && data.id() == entity.getId()) {
                 consumer.accept(cut(data));
             } else {
@@ -278,8 +292,19 @@ public final class NpcLooks {
         return new ClientboundSetEntityDataPacket(data.id(), kept);
     }
 
-    private static SynchedEntityData.DataValue<Byte> skinLayers() {
-        return new SynchedEntityData.DataValue<>(PlayerNpcAccessor.camafy$skinLayers().getId(), EntityDataSerializers.BYTE, (byte) 0x7F);
+    private static SynchedEntityData.DataValue<Byte> skinLayers(Look look) {
+        return new SynchedEntityData.DataValue<>(PlayerNpcAccessor.camafy$skinLayers().getId(), EntityDataSerializers.BYTE, (byte) (look.skinParts() & ALL_PARTS));
+    }
+
+    /**
+     * The look's {@link Look#skinParts} changed (a cape switched off): every client that sees {@code entity} is sent the
+     * player's customisation byte anew, on the same player. Nothing for an entity not shown or not in a server world.
+     * @since 0.1.143
+     */
+    public static void partsChanged(Entity entity) {
+        Look look = of(entity);
+        if (look == null || !(entity.level() instanceof ServerLevel level)) return;
+        level.getChunkSource().broadcast(entity, new ClientboundSetEntityDataPacket(entity.getId(), List.of(skinLayers(look))));
     }
 
     private static ClientboundPlayerInfoUpdatePacket playerInfo(Entity entity, Look look) {

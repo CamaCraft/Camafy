@@ -16,7 +16,7 @@ import java.util.Map;
 /**
  * Distant Horizons' LODs start where DH starts fading the vanilla terrain into them, not at DH's near clip
  * ({@code render.distantHorizonsLodsStartAtVanillaFade}; mixin {@code client.distanthorizons.DhTerrainNearClipMixin},
- * DH 3.3 only). Holds no DH type: the mixin hands over the uniform locations and the frame's near clip.
+ * DH 3.3 and 3.4). Holds no DH type: the mixin hands over the uniform locations and the frame's near clip.
  *
  * <p>DH draws its LODs before the vanilla terrain, which covers them only where it draws something, and keeps them out
  * of the vanilla area only inside its near clip ({@code uClipDistance}: {@code RenderUtil.getNearClipPlaneInBlocks()}

@@ -14,6 +14,7 @@ public final class LoginProtectionConfig {
     static ForgeConfigSpec.IntValue MAX_SECONDS;
     static ForgeConfigSpec.DoubleValue MOVE_BLOCKS;
     static ForgeConfigSpec.BooleanValue SHOW_MESSAGE;
+    static ForgeConfigSpec.BooleanValue SHOW_MESSAGE_WITHOUT_COMBAT_TAGS;
 
     private LoginProtectionConfig() {}
 
@@ -48,6 +49,10 @@ public final class LoginProtectionConfig {
                 .defineInRange("moveBlocks", 4.0, 0.5, 64.0);
         SHOW_MESSAGE = b.comment("A protected player sees \"Protected until you move\" above the hotbar.")
                 .define("showMessage", true);
+        SHOW_MESSAGE_WITHOUT_COMBAT_TAGS = b.comment(
+                        "Show that line too where a match host says no combat tags hold for the player (Game Start's hub, and its games",
+                        "with combat_tags off): there the protection runs quietly by default, since nothing there could hurt the player.")
+                .define("showMessageWithoutCombatTags", false);
         b.pop();
     }
 
@@ -69,5 +74,10 @@ public final class LoginProtectionConfig {
 
     public static boolean showMessage() {
         return ConfigUtil.getOr(SHOW_MESSAGE, true);
+    }
+
+    /** 0.1.143: the line also where a host rules combat tags out (false: silent there). */
+    public static boolean showMessageWithoutCombatTags() {
+        return ConfigUtil.getOr(SHOW_MESSAGE_WITHOUT_COMBAT_TAGS, false);
     }
 }

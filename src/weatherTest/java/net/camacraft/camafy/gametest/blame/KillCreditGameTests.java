@@ -5,6 +5,7 @@ import net.camacraft.camafy.Camafy;
 import net.camacraft.camafy.combat.blame.KillCredit;
 import net.camacraft.camafy.minigame.MatchPolicies;
 import net.camacraft.camafy.minigame.MatchPolicy;
+import net.camacraft.camafy.protection.LoginProtection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -37,7 +38,8 @@ import java.util.UUID;
 /**
  * Kill credit ({@link KillCredit}, patch {@code kill_credit}): a hazard a survival player makes kills, and the kill is
  * theirs, with the hazard's death message. The culprits are survival server players placed as a joining player is
- * (the game's mock players are creative, and creative players take no hazard damage); a mock player isn't ticked by a
+ * (the game's mock players are creative, and creative players take no hazard damage), their login protection ended at
+ * once (it lasts until a player is in control, which a mock player never reports); a mock player isn't ticked by a
  * connection, so a player victim is moved on by {@code doTick} each tick. Mobs are victims with {@code victims: all}.
  */
 @GameTestHolder(Camafy.MODID)
@@ -66,6 +68,9 @@ public class KillCreditGameTests {
         p.setGameMode(GameType.SURVIVAL);
         Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(rel));
         p.teleportTo(level, at.x, at.y, at.z, 0f, pitch);
+        // Camafy's login protection (0.1.129) keeps a joining player from harm until they are in control, which a mock
+        // player never reports: a victim that never acts would stand in the lava unhurt until the test times out
+        LoginProtection.end(p, "the test");
         return p;
     }
 

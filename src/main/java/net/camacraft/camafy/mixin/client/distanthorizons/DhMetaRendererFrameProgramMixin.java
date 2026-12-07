@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Distant Horizons 3.3 has just chosen the frame's LOD program (its own, Colorful Lighting's colored-LOD program, a shader
+ * Distant Horizons 3.3 or 3.4 has just chosen the frame's LOD program (its own, Colorful Lighting's colored-LOD program, a shader
  * pack's): Chunks Fade In's per-LOD uniform is kept to DH's own program ({@link ChunksFadeInDhUniforms},
  * {@code render.chunksFadeInLodUniformsOnDhProgramOnly}). By name ({@code @Pseudo}): the Forge half of DH's jar; applied
  * only while Camafy repairs Chunks Fade In's DH support and not with

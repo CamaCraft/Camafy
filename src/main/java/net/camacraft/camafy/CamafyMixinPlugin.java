@@ -42,6 +42,7 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.vs.EntityDraggerCarryMixin",
             "net.camacraft.camafy.mixin.vs.MoveControlShipJumpMixin",
             "net.camacraft.camafy.mixin.vs.FireBlockShipSpreadMixin",
+            "net.camacraft.camafy.mixin.vs.UseOnContextShipRotationMixin",
             "net.camacraft.camafy.mixin.vs.ChunkMapShipWatchersMixin",
             "net.camacraft.camafy.mixin.vs.ShipCreatePacketReplaceMixin",
             "net.camacraft.camafy.mixin.vs.ShipUnloadKeepChunksMixin",
@@ -90,10 +91,16 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     /** Clockwork 0.5's F3 debug lines leave the depth state off (a client mixin, in mixin.vs for the isolation check): only with Clockwork 0.5.x. */
     private static final String CLOCKWORK_DEBUG_DEPTH = "net.camacraft.camafy.mixin.vs.ClockworkDebugDepthMixin";
     /**
-     * Chunks Fade In 3.0.25's DH support repaired for Distant Horizons 3.3 (compat.chunksfadein.ChunksFadeInDh): only
-     * with Chunks Fade In 3.0.25 or older on the 1.20 line, DH 3.3 or newer, and the repair not switched off.
+     * Chunks Fade In 3.0.25's DH support repaired for Distant Horizons 3.3 and 3.4 (compat.chunksfadein.ChunksFadeInDh):
+     * only with Chunks Fade In 3.0.25 or older on the 1.20 line, DH 3.3.x or 3.4.x (a 3.4 with what the repair hooks), and
+     * the repair not switched off.
      */
     private static final String CHUNKSFADEIN_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.chunksfadein.";
+    /**
+     * Chunks Fade In's LOD renderer, LOD section and SSAO work done by Camafy on DH 3.4 (compat.chunksfadein.ChunksFadeInDhLods,
+     * 0.1.145): only while that repair runs on DH 3.4; its own gate, before the DH package's.
+     */
+    private static final String CHUNKSFADEIN_DH34_MIXINS = "net.camacraft.camafy.mixin.client.distanthorizons.chunksfadein.";
     /**
      * JEI 15's cheat-mode click gives before the item list's delete handler is reached (client.compat.jei.JeiDeleteClick,
      * 0.1.76): only JEI 15 builds up to 15.62 (15.63 changed the handler's interfaces, 15.70 removed it), and not with
@@ -120,13 +127,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
      */
     private static final String DISTANTHORIZONS_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.distanthorizons.";
     /**
-     * Distant Horizons' LODs start at its vanilla fade (client.render.DhLodNearClip): only with DH 3.3, and not with
+     * Distant Horizons' LODs start at its vanilla fade (client.render.DhLodNearClip): only with DH 3.3 or 3.4 (0.1.145:
+     * 3.4's terrain program, its clip uniforms and its vanilla fade are 3.3's), and not with
      * {@code -Dcamafy.dhLodsStartAtVanillaFade=false}; its own gate, before the package's.
      */
     private static final String DH_LOD_NEAR_CLIP_MIXIN = "net.camacraft.camafy.mixin.client.distanthorizons.DhTerrainNearClipMixin";
     /**
      * Chunks Fade In's per-LOD uniform only on Distant Horizons' own program (compat.chunksfadein.ChunksFadeInDhUniforms,
-     * 0.1.67): only while Camafy repairs Chunks Fade In for DH 3.3, and not with
+     * 0.1.67): only while Camafy repairs Chunks Fade In for DH 3.3 or 3.4, and not with
      * {@code -Dcamafy.chunksFadeInLodUniformsOnDhProgramOnly=false}; its own gate, before the package's.
      */
     private static final String DH_FRAME_PROGRAM_MIXIN = "net.camacraft.camafy.mixin.client.distanthorizons.DhMetaRendererFrameProgramMixin";
@@ -234,6 +242,18 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             // 0.1.139: Lloyd's Throwing Disc 1.0's discs in the pack's other materials (compat.throwingdisc.ThrowingDiscs)
             return modVersionStartsWith("throwing_disc", "1.0.") && !"false".equals(System.getProperty("camafy.throwingDiscMaterials"));
         }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.pointblank.")) {
+            // 0.1.143: Point Blank 2.2's guns and grenades drawn where no player holds them (pedestals, frames, stands, mobs)
+            return modVersionStartsWith("pointblank", "2.2.") && !"false".equals(System.getProperty("camafy.pointBlankShownGuns"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.pointblankpose.")) {
+            // 0.1.144: Point Blank 2.2's third-person gun holders look where they look whatever this client's player holds
+            return modVersionStartsWith("pointblank", "2.2.") && hasMod("playeranimator") && !"false".equals(System.getProperty("camafy.pointBlankPlayerLook"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.waterframes.") || mixinClassName.startsWith("net.camacraft.camafy.mixin.client.waterframes.")) {
+            // 0.1.144: WaterFrames 3's links checked against the server's list of sites (compat.waterframes.WaterFramesLinks)
+            return modVersionStartsWith("waterframes", "3.");
+        }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.cataclysm.")) {
             // 0.1.118: L_Ender's Cataclysm 3's dart traps hold fire where entities don't tick (compat.cataclysm.DartTraps)
             return modVersionStartsWith("cataclysm", "3.") && !"false".equals(System.getProperty("camafy.cataclysmDartTraps"));
@@ -288,6 +308,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             return net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.mode()
                     == net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.Mode.REPAIR;
         }
+        if (mixinClassName.startsWith(CHUNKSFADEIN_DH34_MIXINS)) {
+            return net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.mode() == net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.Mode.REPAIR
+                    && net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.dh34();
+        }
         if (mixinClassName.equals(DH_FRAME_PROGRAM_MIXIN)) {
             // 0.1.67: Chunks Fade In's per-LOD uniform only on DH's own program; only where Camafy repairs Chunks Fade In
             return net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.mode() == net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.Mode.REPAIR
@@ -295,7 +319,8 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         }
         if (mixinClassName.equals(DH_LOD_NEAR_CLIP_MIXIN)) {
             // 0.1.64: the same hook hides the LODs while the camera is in a fluid (its own -D switch)
-            return modVersionStartsWith("distanthorizons", "3.3") && !("false".equals(System.getProperty("camafy.dhLodsStartAtVanillaFade"))
+            return (modVersionInLine("distanthorizons", "3.3") || modVersionInLine("distanthorizons", "3.4"))
+                    && !("false".equals(System.getProperty("camafy.dhLodsStartAtVanillaFade"))
                     && "false".equals(System.getProperty("camafy.dhLodsHiddenInFluids")));
         }
         if (mixinClassName.startsWith(PARTICLE_RAIN_CLIENT_MIXINS)) {
@@ -322,8 +347,13 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             return modVersionInLine("panorama_screens", "1.0");
         }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.fancymenu.")) {
-            // 0.1.130: FancyMenu 3.9's panorama keeps its 16:9 width on a wider screen (patch panorama_wide_fov)
-            return modVersionInLine("fancymenu", "3.9");
+            // 0.1.130: FancyMenu 3.9's panorama keeps its 16:9 width on a wider screen (patch panorama_wide_fov);
+            // 0.1.145: also 3.10 and 3.11, whose LocalTexturePanoramaRenderer is the same class (byte for byte in 3.11.1)
+            return modVersionInLine("fancymenu", "3.9") || modVersionInLine("fancymenu", "3.10") || modVersionInLine("fancymenu", "3.11");
+        }
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.client.jei.ForgePluginFinderPetrolparkMixin")) {
+            // 0.1.145: Petrolpark's JEI plugin handed to JEI 15.75 in place of its mixin (patch petrolpark_jei_plugin)
+            return net.camacraft.camafy.compat.petrolpark.PetrolparkJei.repairs();
         }
         if (mixinClassName.startsWith(JEI_CLIENT_MIXINS)) {
             return modVersionStartsWith("jei", "15.") && hasClassFile("mezz/jei/gui/input/handlers/CheatInputHandler.class")

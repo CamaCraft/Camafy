@@ -14,7 +14,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * through non-full blocks a few blocks off).
  * The source is fixed as it leaves Chunks Fade In's own {@code ShaderInjector.get}, which every one of its patches goes
  * through. Plain Mixin, by name ({@code @Pseudo}: nothing here needs Chunks Fade In to compile), applied only while
- * Camafy repairs Chunks Fade In for DH 3.3 ({@code CamafyMixinPlugin}).
+ * Camafy repairs Chunks Fade In for DH 3.3 or 3.4 ({@code CamafyMixinPlugin}; DH 3.4's terrain and SSAO shaders keep
+ * what both fixes look for).
  */
 @Pseudo
 @Mixin(targets = "com.koteinik.chunksfadein.core.ShaderInjector", remap = false)

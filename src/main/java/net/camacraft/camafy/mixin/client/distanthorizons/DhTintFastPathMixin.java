@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Distant Horizons 3.3's shortcut for a tinted block's colour: {@code tryGetBlockTint(DhBlockPosMutable)} answers the
+ * Distant Horizons 3.3's and 3.4's shortcut for a tinted block's colour: {@code tryGetBlockTint(DhBlockPosMutable)} answers the
  * biome resolver's raw colour cached for the block and biome, and only when there is none yet does DH ask
  * {@code BlockColors}, the way vanilla's chunks are coloured. Answering "none" (-1) here sends every LOD point through
  * {@code BlockColors}, so what mods wrap round a block's colour (Quark's Greener Grass) reaches the LODs too; the

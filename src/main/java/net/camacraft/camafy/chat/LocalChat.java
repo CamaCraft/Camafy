@@ -388,8 +388,17 @@ public final class LocalChat {
         try {
             return routePlayerChat(list, message, sender, bound);
         } catch (Throwable t) {
-            LogOnce.error(Camafy.LOGGER, "camafy-local-chat", "[Camafy] local chat failed on a message; vanilla sends it to everyone (logged once)", t);
-            return false;
+            // 0.1.143: a message that failed on its way is dropped, never handed to vanilla's broadcast: it may have been
+            // meant for a few (talk range, a party, a faction, an isolated match), and everyone would have read it
+            LogOnce.error(Camafy.LOGGER, "camafy-local-chat", "[Camafy] local chat failed on a message; it was not delivered (logged once)", t);
+            try {
+                sender.sendSystemMessage(Component.translatableWithFallback("camafy.chat.not_delivered",
+                        "Your message wasn't delivered: the chat failed on it (the server's log says why).").withStyle(s -> s.withColor(0xFF5555)));
+                record("refused", sender, "?", "failed", List.of(), message.signedContent(), Component.literal(String.valueOf(t)));
+            } catch (Throwable ignored) {
+                // nothing more to do for it
+            }
+            return true;
         }
     }
 
