@@ -1,6 +1,6 @@
 # Ad Astra gravity for Valkyrien Skies ships (datapack)
 
-**You don't need this with Camafy 0.1.8 or later.** Camafy gives Valkyrien Skies ships Ad Astra's gravity by itself when the server starts (`valkyrienSkies.adAstraShipGravity = true` in `config/camafy-common.toml`, the default), and it also covers addon planets. This pack is the same thing as static data, for a server without Camafy 0.1.8 or with that setting off.
+**You don't need this with Camafy 0.1.8 or later.** Camafy gives Valkyrien Skies ships Ad Astra's gravity by itself when the server starts, and it also covers addon planets. Since 0.1.110 that is the patch `ad_astra_ship_gravity`, off like every patch until `[patches]` in `config/camafy-common.toml` turns it on (`disablePatches = false`, or the id in `enabledPatches`); `valkyrienSkies.adAstraShipGravity = true` (the default) must stay on as well. This pack is the same thing as static data, for a server without Camafy 0.1.8 or with that patch or setting off.
 
 ## What it does
 

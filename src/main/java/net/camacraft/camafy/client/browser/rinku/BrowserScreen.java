@@ -286,7 +286,9 @@ public final class BrowserScreen extends Screen implements CursorShapes.OwnCurso
     private void drawStatus(GuiGraphics g) {
         String text = RinkuHost.status;
         if (Util.getMillis() - RinkuHost.noticeAt < NOTICE_MS && !RinkuHost.notice.isEmpty()) {
-            text = Component.translatableWithFallback("camafy.browser.opened_outside", "Opened in your browser: %s", RinkuHost.notice).getString();
+            text = RinkuHost.noticeDownload
+                    ? Component.translatableWithFallback("camafy.browser.download_blocked", "Downloads are blocked in the game: %s", RinkuHost.notice).getString()
+                    : Component.translatableWithFallback("camafy.browser.opened_outside", "Opened in your browser: %s", RinkuHost.notice).getString();
         }
         if (text == null || text.isEmpty()) return;
         String line = font.plainSubstrByWidth(text, Math.max(20, pageW - 12));

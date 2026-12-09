@@ -2,6 +2,7 @@ package net.camacraft.camafy.client.browser;
 
 import net.camacraft.camafy.Camafy;
 import net.camacraft.camafy.client.browser.rinku.RinkuHost;
+import net.camacraft.camafy.patch.Patches;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModList;
@@ -25,8 +26,17 @@ public final class InGameBrowser {
 
     private InGameBrowser() {}
 
-    /** Called once from {@code CamafyClient.init}: the confirm screen's third button, with the patch on. */
+    /** The patch that makes Rinku's pages refuse every download (0.1.150). */
+    public static final String DOWNLOADS_PATCH = "rinku_downloads";
+
+    /**
+     * Called once from {@code CamafyClient.init}: Rinku's pages refuse downloads (patch {@code rinku_downloads}), and the
+     * confirm screen's third button (patch {@code browser_links}).
+     */
     public static void init(IEventBus forge) {
+        if (rinkuLoaded() && Patches.isOn(DOWNLOADS_PATCH) && !"false".equals(System.getProperty("camafy.rinkuDownloads"))) {
+            net.camacraft.camafy.client.browser.rinku.RinkuDownloads.init();
+        }
         if (!LinkRouting.patchOn()) return;
         ConfirmLinkButton.init(forge);
         Camafy.LOGGER.info("[Camafy] links open in the in-game browser when Rinku is ready (patch {})", PATCH);

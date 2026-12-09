@@ -151,6 +151,7 @@
   "camafy.browser.not_secure": "Not secure: this page is not encrypted (http)",
   "camafy.browser.local": "Not a web page",
   "camafy.browser.opened_outside": "Opened in your browser: %s",
+  "camafy.browser.download_blocked": "Downloads are blocked in the game: %s",
   "camafy.browser.blocked.title": "Link not opened",
   "camafy.browser.blocked.text": "This pack does not open that address."
 }

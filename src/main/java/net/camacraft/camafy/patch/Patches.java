@@ -146,6 +146,8 @@ public final class Patches {
                     "distanthorizons", "", "", ""),
             p("dh_weather_fog_terrain", "In a weather's fog with Distant Horizons nothing past the fog shows through it: Embeddium draws the chunks out to the render distance (its fog occlusion left a band with no terrain before the LODs), and the LODs fog to the frame's fog colour.",
                     "distanthorizons embeddium", "client.embeddium.EmbeddiumWeatherFogOcclusionMixin", "", ""),
+            p("effect_fog_terrain", "Under darkness and blindness Embeddium draws the chunks past the effect's fog, whole in the fog's colour as the game does, instead of leaving out every chunk past it: what lay behind them (Distant Horizons' LODs) showed through the walls of a large cave, and the chunks left out came back late, with holes, when the effect ran out.",
+                    "embeddium", "client.embeddium.EmbeddiumEffectFogOcclusionMixin", "", ""),
             p("chunksfadein_dh", "Chunks Fade In 3.0.25's Distant Horizons support repaired for DH 3.3 and 3.4 (as shipped it crashes either at startup); on DH 3.4 Camafy does its LOD renderer, LOD section and SSAO parts itself. Chunks Fade In 3.0.30 supports DH 3.4 on its own, and the patch stands aside for it.",
                     "chunksfadein", "client.chunksfadein. client.distanthorizons.chunksfadein.",
                     "camafy.chunksFadeInDhStandDown camafy.chunksFadeInDhRepair", ""),
@@ -313,8 +315,8 @@ public final class Patches {
                     "minecraft", "itemstats.", "", ""),
             p("dyed_portals", "Nether portals can be dyed: a creative player, or staff with camafy.portal.dye, right-clicks one with a dye and the whole portal takes its colour (sneaking clears it); every client with Camafy sees it, particles too, the swirl over the screen of a player standing in it, and with Colorful Lighting 2.14.4 or newer its light.",
                     "minecraft colorful_lighting", "client.PortalParticleDyeMixin client.PortalOverlayDyeMixin", "", ""),
-            p("bedrock_fog", "Bedrock fog: deep down near the bottom of an overworld-kind world, away from the sky light, a dark fog closes the view in, as the old void fog did (from about 28 blocks above the bottom to some 11 standing on the bedrock; not in creative or spectator; Distant Horizons' LODs close in with it). Client option render.bedrockFog.",
-                    "minecraft", "", "", ""),
+            p("bedrock_fog", "Bedrock fog: deep down near the bottom of an overworld-kind world, away from the sky light, a dark fog closes the view in, as the old void fog did (from about 28 blocks above the bottom to some 11 standing on the bedrock; not in creative or spectator; Distant Horizons' LODs close in with it). The sky closes in with it and is not drawn once the fog is whole, as under blindness, so no bright sky shows past the fog in a large cave. Client option render.bedrockFog.",
+                    "minecraft", "client.LevelRendererBedrockSkyMixin", "", ""),
             p("login_protection", "A player who logs in (a network's server hop too) or changes dimension can't be hurt, targeted by mobs or knocked back until they are in control: until they act, press a movement key, walk off or stand idle with the world drawn, at most maxSeconds ([loginProtection]).",
                     "minecraft", "", "", ""),
             p("pointblank_shown_guns", "Point Blank 2.2's guns and grenades are drawn where no player holds them: on a pedestal (Supplementaries', Iron's Spells'), in an item frame, on an armor stand, in a mob's or an NPC's hand (Point Blank drew them only for a player and left them invisible there).",
@@ -336,7 +338,9 @@ public final class Patches {
                     "minecraft", "", "", ""),
             // ---- the in-game browser (0.1.147) ----
             p("browser_links", "Web links open in the in-game browser (Rinku's Chromium, which the pack starts with the game for FancyMenu) instead of the system browser: links in the chat, books, signs, server screens, FancyMenu's buttons and other mods' menus. The game's confirm screen still asks first and gets a third button, Open in my browser. Payment and sign-in pages go to the system browser, also when a page leads there (camafy-client.toml [browser] systemBrowserSites); [browser] blockedSites are opened nowhere; mailto:, discord: and file links go where they always went.",
-                    "rinku", "client.browser.", "camafy.browserLinks", ""));
+                    "rinku", "client.browser.", "camafy.browserLinks", ""),
+            p("rinku_downloads", "Rinku's pages refuse every download, the in-game browser's and FancyMenu's browser elements' alike: Rinku answers a download with Chromium's Save dialog, which a page drawn inside the game can't show, and the game crashed. The in-game browser names the refused file on its bottom line, and refuses downloads with this patch off too.",
+                    "rinku", "", "camafy.rinkuDownloads", ""));
 
     private static final Map<String, Patch> BY_ID = new LinkedHashMap<>();
 

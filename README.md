@@ -4,7 +4,7 @@ Camafy is the shared library behind the CamaCraft mods for Minecraft Forge 1.20.
 
 It also carries **patches**: repairs of bugs in other mods and in the game, tweaks of them, and gameplay and visual features of its own (ship redstone and fire, local chat, combat tags, herds, dyed portals, item bans and more). **Every patch is off by default**, so a pack that adds Camafy for a mod built on it gets nothing it didn't ask for; the library itself does nothing until a mod or the pack maker uses it.
 
-- **Mod id** `camafy` · **package** `net.camacraft.camafy` · **licence** GPL-3.0 (`LICENSE`) · **version** 0.1.143 ([CHANGELOG.md](CHANGELOG.md))
+- **Mod id** `camafy` · **package** `net.camacraft.camafy` · **licence** GPL-3.0 (`LICENSE`) · **version** 0.1.151 ([CHANGELOG.md](CHANGELOG.md))
 - **Needs** Minecraft 1.20.1 and Forge 47.4 or newer. Valkyrien Skies 2.4.11+ is optional (the ship utilities fall back to plain-world behaviour without it); every other mod it touches is optional too and found at run time.
 - **Sides:** client only, server only or both (`displayTest = IGNORE_ALL_VERSION`).
 - **Versioning:** SemVer. While Camafy is 0.x a minor bump may break the API, so a mod declares `[0.1.<floor>,0.2)`, the floor being the version that added what it uses.
@@ -21,7 +21,7 @@ Put the release jar (`camafy-<version>.jar`, the one that bundles its libraries)
 ./gradlew runClient             # dev client, with Valkyrien Skies loaded (patches on; -PpatchesOff for a pack's default)
 ```
 
-Java 17 (the Gradle daemon's JDK is pinned to 17 in `~/.gradle/gradle.properties`). The `-all` jar is the one to ship: it nests MixinExtras, the MariaDB driver and Flywheel ([docs/BUNDLED_LIBRARIES.md](docs/BUNDLED_LIBRARIES.md)). `checkIsolation` fails the build when another mod's classes are named outside the one place allowed for them (`compat/vs/impl` for Valkyrien Skies, `compat/thirst/impl` for Thirst Was Taken, `storage/DatabaseBackend` for the MariaDB driver, `client/weather/dh`, `client/season/dh` and `mixin/client/distanthorizons` for Distant Horizons' API).
+Java 17 (the Gradle daemon's JDK is pinned to 17 in `~/.gradle/gradle.properties`). The `-all` jar is the one to ship: it nests MixinExtras, the MariaDB driver and Flywheel ([docs/BUNDLED_LIBRARIES.md](docs/BUNDLED_LIBRARIES.md)). `checkIsolation` fails the build when another mod's classes are named outside the one place allowed for them (`compat/vs/impl` and `mixin/vs` for Valkyrien Skies, `compat/vs/impl`, `mixin/vmod` and `client/vs/vmod` for VMod, `compat/thirst/impl` for Thirst Was Taken, `compat/create` and `client/create` for Create, `client/compat/jei` for JEI, `compat/voicechat/impl` and `client/voicechat` for Simple Voice Chat, `client/browser/rinku` for Rinku and Chromium, `storage/DatabaseBackend` for the MariaDB driver, `client/weather/dh`, `client/season/dh` and `mixin/client/distanthorizons` for Distant Horizons' API; each with its mixins), and when a package that runs on dedicated servers names client classes.
 
 ## Using Camafy in a mod
 
@@ -31,8 +31,8 @@ Java 17 (the Gradle daemon's JDK is pinned to 17 in `~/.gradle/gradle.properties
    ```
 2. In the mod's `gradle.properties`:
    ```properties
-   camafy_version=0.1.143
-   camafy_version_range=[0.1.143,0.2)   # the floor is the version that added what the mod uses
+   camafy_version=0.1.151
+   camafy_version_range=[0.1.151,0.2)   # the floor is the version that added what the mod uses
    forge_version_range=[47.4,)
    ```
 3. In the mod's `build.gradle`:
@@ -63,7 +63,7 @@ Each package is one area, wired up from its own `init`; client halves live under
 | `network` | Channels that force a direction on every message, main-thread handling, NaN-safe reading of client input, per-player packet limits, why each player left | `CamafyChannel`, `Packets`, `NetValidate`, `ServerboundLimits`, `Disconnects` | 0.1.1 |
 | `config`, `data`, `util` | Safe config reads, id matchers (`#tags`, wildcards, `/regex/`), `id=value` lists, migrations; saved data, NBT codecs, per-player session state; maths (rotation, quaternions, units), colours, easing, atomic JSON, locale-safe numbers, log-once | `ConfigUtil`, `IdMatcher`, `KeyValueList`, `SavedDataUtil`, `PlayerSessions`, `EntityRotation`, `Argb`, `Ease`, `JsonStore`, `LogOnce` | 0.1.1 |
 | `compat` | Mod presence at mixin time; optional integrations that switch themselves off on failure | `ModPresence`, `SoftDep` | 0.1.1 |
-| `compat.vs` | Valkyrien Skies: ships, handles, riders, forces, collisions on every backend, joints, fire, redstone, schematics, ship paths ([docs/SHIPS.md](docs/SHIPS.md)). Only `compat.vs.impl` names VS classes | `Ships`, `ShipRef`, `ShipEntities`, `ShipForces`, `ShipCollisions`, `ShipJoints`, `ShipSchematics`, `ShipPaths` | 0.1.1; paths 0.1.82 |
+| `compat.vs` | Valkyrien Skies: ships, handles, riders, forces, collisions on every backend, joints, fire, redstone, schematics, ship paths, furniture kept on decks (`#camafy:ship_furniture`) ([docs/SHIPS.md](docs/SHIPS.md)). Only `compat.vs.impl` names VS classes | `Ships`, `ShipRef`, `ShipEntities`, `ShipForces`, `ShipCollisions`, `ShipJoints`, `ShipSchematics`, `ShipPaths`, `ShipFurniture` | 0.1.1; paths 0.1.82; furniture 0.1.146 |
 | `compat.gravity` | The gravity bridge Gravity Unbound provides; vanilla gravity without a provider | `Gravity`, `GravityFrame` | 0.1.1 |
 | `compat.genesis`, `compat.space` | VS Genesis: bodies, space, travel, rockets, star heat; space suits and air | `Celestials`, `CelestialSettings`, `RocketDestinations`, `SpaceSuits`, `Air` | 0.1.50 |
 | `compat.thirst`, `compat.scale` | Thirst Was Taken and liquids drunk by hand; an entity's size next to its type's (Pehkui included) | `Thirst`, `LiquidDrinks`, `EntityScale` | 0.1.21 |
@@ -79,10 +79,12 @@ Each package is one area, wired up from its own `init`; client halves live under
 | `charge`, `client.charge` | Hold-to-charge: strain, aim scatter, hand tremor, the charge bar | `HoldStrain`, `AimScatter` | 0.1.13 |
 | `client.gui`, `client.input`, `client.sound`, `client.camera`, `client.render`, `client.anim` | The XP-bar slot and HUD bars, key state and the key resolver, one arbiter of low-pass filters, camera shake, GUI portraits, frame-rate-independent fades | `XpBarSlot`, `Keys`, `AudioEffects`, `CameraShake`, `GuiEntityRender`, `AnimatedFloat` | 0.1.1 |
 | `client.gui.theme`, `client.texture` | The dashboard look menus share (its grouped header since 0.1.146); textures recoloured at run time from other mods' art by a table | `DashboardScreen`, `DashboardHeader`, `DashboardTheme`, `Recolours` | 0.1.107 |
+| `client.text`, `client.cursor`, `client.emoji`, `client.chat` | Text boxes and the chat as newer versions have them: selecting by dragging and double clicks, the cursor's shapes, Modern UI's emoji shortcodes in every box, a longer chat history and smooth scrolling (patches `text_selection`, `cursor_shapes`, `emoji_shortcodes`, `chat_history`, `chat_smooth_scroll`) | `TextSelection`, `CursorShapes`, `EmojiShortcodes`, `ChatView` | 0.1.143, 0.1.146 |
+| `client.browser` | The in-game browser: web links opened in a screen over the game on Rinku's Chromium, payment and sign-in pages sent to the system browser, downloads refused (patches `browser_links`, `rinku_downloads`; `[browser]` in camafy-client.toml); only `client.browser.rinku` names Rinku | `InGameBrowser`, `LinkRouting`, `BrowserSettings` | 0.1.147 |
 | `combat`, `combat.blame` | Combat tags and the body a player who logs out in combat leaves; kills by hazards credited to the player who set them | `Combat`, `CombatBodies`, `KillCredit` | 0.1.51, 0.1.112 |
 | `npc` | Living entities shown to clients as skinned players (Camafy NPCs' bodies) | `NpcLooks` | 0.1.51 |
 | `minigame`, `minigame.ui` | The contract between minigames and a host; match rules every mod asks (`MatchPolicies`: may X harm Y, may this block change, may this mechanic be used); a match's HUD, waypoints and banner on clients; staff bypass | `MatchPolicies`, `MatchUi`, `MechanicGates` | 0.1.1; ui 0.1.94 |
-| `team`, `chat`, `social` | Who is on whose team; local chat and shouting, chat routers, private messages; friends, parties, badges, display names, player settings, vanish | `Teams`, `LocalChat`, `PrivateMessages`, `Friends`, `Parties`, `Badges`, `Vanish` | 0.1.65; social 0.1.123 |
+| `team`, `chat`, `social` | Who is on whose team; local chat and shouting, chat routers, private messages, the word filter other mods ask, staff chat control (`/chat`); friends, parties, badges, display names, player settings, vanish | `Teams`, `LocalChat`, `PrivateMessages`, `TextFilters`, `ChatControl`, `Friends`, `Parties`, `Badges`, `Vanish` | 0.1.65; social 0.1.123; filters 0.1.136 |
 | `permission` | Staff permission nodes beside the operator level (`/camafy permissions`) | `Permissions` | 0.1.89 |
 | `economy` | The economy hook every mod reads and changes the currency through; a stand-in on the storage until an economy mod registers ([docs/ECONOMY.md](docs/ECONOMY.md)) | `Economy`, `EconomyProvider` | 0.1.96 |
 | `storage` | Shared records about players and the network: files, the network's hub or a database ([docs/SHARED_STORAGE.md](docs/SHARED_STORAGE.md)) | `Storage`, `StorageNamespace` | 0.1.98 |
@@ -152,7 +154,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `ad_astra_genesis` | Ad Astra's rockets reach VS Genesis' bodies, and its orbits and planets lead into Genesis' worlds (the default worlds.redirectedDimensions). | `ad_astra` `genesis` |  |  |
 | `genesis_willow_planks` | VS Genesis' Withering Willow planks get a texture, so other mods' blocks of that wood (Every Compat, Supplementaries) have one. | `genesis` | `camafy.genesisWillowPlanks` |  |
 
-### Seasons and Distant Horizons (11)
+### Seasons and Distant Horizons (12)
 
 | Patch | What it does | Acts on | Older switch | Needed by |
 |---|---|---|---|---|
@@ -164,6 +166,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `dh_lods_follow_changes` | Distant Horizons' LODs take the blocks that change in a loaded chunk (flowing water, a waterfall, growing crops), not only the chunk as it arrived. | `distanthorizons` | `camafy.dhLodsFollowChanges` |  |
 | `dh_liquid_colors` | Distant Horizons' LODs show other mods' liquids in their own colour, not their texture's grey (through DH's colour override API). | `distanthorizons` |  |  |
 | `dh_weather_fog_terrain` | In a weather's fog with Distant Horizons nothing past the fog shows through it: Embeddium draws the chunks out to the render distance (its fog occlusion left a band with no terrain before the LODs), and the LODs fog to the frame's fog colour. | `distanthorizons` `embeddium` |  |  |
+| `effect_fog_terrain` | Under darkness and blindness Embeddium draws the chunks past the effect's fog, whole in the fog's colour as the game does, instead of leaving out every chunk past it: what lay behind them (Distant Horizons' LODs) showed through the walls of a large cave, and the chunks left out came back late, with holes, when the effect ran out. | `embeddium` |  |  |
 | `chunksfadein_dh` | Chunks Fade In 3.0.25's Distant Horizons support repaired for DH 3.3 and 3.4 (as shipped it crashes either at startup); on DH 3.4 Camafy does its LOD renderer, LOD section and SSAO parts itself. Chunks Fade In 3.0.30 supports DH 3.4 on its own, and the patch stands aside for it. | `chunksfadein` | `camafy.chunksFadeInDhStandDown` `camafy.chunksFadeInDhRepair` |  |
 | `chunksfadein_lod_uniform` | Chunks Fade In's per-LOD fade value goes only to Distant Horizons' own LOD program: where another program draws the LODs (Colorful Lighting's colored LODs, a shader pack's) every LOD buffer raised an OpenGL error that DH parsed, half the frame rate with DH's LODs in view. | `chunksfadein` | `camafy.chunksFadeInLodUniformsOnDhProgramOnly` |  |
 | `zpl_server_ponder` | Zero Point Labs 1.5.0's Ponder mixin is left out on a dedicated server, where it names a client-only class and stopped every Clockwork heat node's tick (gas thrusters, ducts). | `zpl` |  |  |
@@ -257,7 +260,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `mob_equipment` | Staff deny or replace the items and armour mobs spawn with (config/camafy-mobequipment.json: per item id, tag or pattern, mob, slot and dimension, a chance), applied once as each mob's spawn is finalized; the pack replaces Caverns and Chasms' copper gear with Vanilla Backport's. | `minecraft` |  |  |
 | `item_stats` | Staff change a tool's, weapon's or armour piece's values while the server runs (/itemstats: attack damage, speed and knockback, armour, toughness, knockback resistance, durability, mining speed and level, enchantability; per item, tag or id pattern; config/camafy-itemstats.json), and every client's tooltips follow. | `minecraft` |  |  |
 | `dyed_portals` | Nether portals can be dyed: a creative player, or staff with camafy.portal.dye, right-clicks one with a dye and the whole portal takes its colour (sneaking clears it); every client with Camafy sees it, particles too, the swirl over the screen of a player standing in it, and with Colorful Lighting 2.14.4 or newer its light. | `minecraft` `colorful_lighting` |  |  |
-| `bedrock_fog` | Bedrock fog: deep down near the bottom of an overworld-kind world, away from the sky light, a dark fog closes the view in, as the old void fog did (from about 28 blocks above the bottom to some 11 standing on the bedrock; not in creative or spectator; Distant Horizons' LODs close in with it). Client option render.bedrockFog. | `minecraft` |  |  |
+| `bedrock_fog` | Bedrock fog: deep down near the bottom of an overworld-kind world, away from the sky light, a dark fog closes the view in, as the old void fog did (from about 28 blocks above the bottom to some 11 standing on the bedrock; not in creative or spectator; Distant Horizons' LODs close in with it). The sky closes in with it and is not drawn once the fog is whole, as under blindness, so no bright sky shows past the fog in a large cave. Client option render.bedrockFog. | `minecraft` |  |  |
 | `login_protection` | A player who logs in (a network's server hop too) or changes dimension can't be hurt, targeted by mobs or knocked back until they are in control: until they act, press a movement key, walk off or stand idle with the world drawn, at most maxSeconds ([loginProtection]). | `minecraft` |  |  |
 | `pointblank_shown_guns` | Point Blank 2.2's guns and grenades are drawn where no player holds them: on a pedestal (Supplementaries', Iron's Spells'), in an item frame, on an armor stand, in a mob's or an NPC's hand (Point Blank drew them only for a player and left them invisible there). | `pointblank` | `camafy.pointBlankShownGuns` |  |
 | `pointblank_player_look` | Players holding a Point Blank 2.2 gun (other players, player NPCs) are drawn looking where they look, whatever this client's player holds: with Player Animator, Point Blank put the view's pitch and yaw back on a gun holder's head and arms only while the local player held a gun and no screen was open, so otherwise every gun holder's head pointed along its body, level. | `pointblank` `playeranimator` | `camafy.pointBlankPlayerLook` | `camafynpcs` |
@@ -273,13 +276,14 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `chat_smooth_scroll` | The open chat scrolls smoothly, gliding to where the mouse wheel sends it (camafy-client.toml [chat] smoothScroll, smoothScrollMillis). | `minecraft` | `camafy.chatSmoothScroll` |  |
 | `chat_control` | Staff control the chat: /chat clear [players] empties players' chat on their screens, /chat off [time] [reason] and /chat on stop and start player chat (announced; staff with camafy.chat.bypass chat on), /chat slow <seconds> one message per player per so many seconds. | `minecraft` |  |  |
 
-### The in-game browser (0.1.147) (1)
+### The in-game browser (0.1.147) (2)
 
 | Patch | What it does | Acts on | Older switch | Needed by |
 |---|---|---|---|---|
 | `browser_links` | Web links open in the in-game browser (Rinku's Chromium, which the pack starts with the game for FancyMenu) instead of the system browser: links in the chat, books, signs, server screens, FancyMenu's buttons and other mods' menus. The game's confirm screen still asks first and gets a third button, Open in my browser. Payment and sign-in pages go to the system browser, also when a page leads there (camafy-client.toml [browser] systemBrowserSites); [browser] blockedSites are opened nowhere; mailto:, discord: and file links go where they always went. | `rinku` | `camafy.browserLinks` |  |
+| `rinku_downloads` | Rinku's pages refuse every download, the in-game browser's and FancyMenu's browser elements' alike: Rinku answers a download with Chromium's Save dialog, which a page drawn inside the game can't show, and the game crashed. The in-game browser names the refused file on its bottom line, and refuses downloads with this patch off too. | `rinku` | `camafy.rinkuDownloads` |  |
 
-125 patches.
+127 patches.
 
 <!-- patches:end -->
 
@@ -287,9 +291,10 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 
 | File | Sections | Notes |
 |---|---|---|
-| `config/camafy-common.toml` (both sides) | `[patches]`, `[valkyrienSkies]`, `[thirst]`, `[liquids]`, `[weather]`, `[c2me]`, `[genesis]`, `[air]`, `[worlds]`, `[create]`, `[commands]`, `[network]`, `[chat]`, `[voice]`, `[combat]`, `[economy]`, `[storage]` with `[storage.database]`, `[announce]`, `[schedules]`, `[bans]`, `[enchantments]`, `[clientMods]`, `[darkness]`, `[fields]`, `[screens]`, `[seasons]`, `[npcLooks]`, `[loginProtection]`, `[graves]`, `[champions]`, `[pingWheel]` | Every key is commented in the file. `[network]` holds the per-player packet limits, the rate limit by the clock and the join timeout grace; `[storage]` the mode (`auto`, `local`, `network`, `database`). |
-| `config/camafy-client.toml` | `[audio]`, `[render]`, `[compat]`, `[weather]`, `[valkyrienSkies]`, `[vmod]`, `[genesis]`, `[stellarView]`, `[manaHud]`, `[fields]`, `[playerList]`, `[screens]`, `[tooltips]`, `[voice]` | Looks and sounds on this client; `render.bedrockFog`, `[tooltips] hideLines`, `[fields] shaderPacksWithoutWorldDepth`. |
+| `config/camafy-common.toml` (both sides) | `[patches]`, `[valkyrienSkies]`, `[thirst]`, `[liquids]`, `[weather]`, `[c2me]`, `[genesis]`, `[air]`, `[worlds]`, `[create]`, `[commands]`, `[network]`, `[chat]`, `[voice]`, `[combat]`, `[economy]`, `[storage]` with `[storage.database]`, `[announce]`, `[schedules]`, `[bans]`, `[enchantments]`, `[clientMods]`, `[darkness]`, `[fields]`, `[screens]`, `[seasons]`, `[npcLooks]`, `[loginProtection]`, `[graves]`, `[champions]`, `[pingWheel]`, `[waterframes]`, `[news]` | Every key is commented in the file. `[network]` holds the per-player packet limits, the rate limit by the clock and the join timeout grace; `[storage]` the mode (`auto`, `local`, `network`, `database`). |
+| `config/camafy-client.toml` | `[audio]`, `[render]`, `[compat]`, `[weather]`, `[valkyrienSkies]`, `[vmod]`, `[genesis]`, `[stellarView]`, `[manaHud]`, `[fields]`, `[playerList]`, `[screens]`, `[tooltips]`, `[voice]`, `[chat]`, `[browser]` | Looks and sounds on this client; `render.bedrockFog`, `[tooltips] hideLines`, `[fields] shaderPacksWithoutWorldDepth`, `[chat] historyLines`, `[browser] openLinksInGame`, `systemBrowserSites`, `blockedSites`. |
 | `config/camafy-weight.toml` | `[general]`, `[entities]`, `[inventory]`, `[items]` | Densities, overrides and how much of a load counts. |
+| `config/camafy-permissions.json` | | A level of the server owner's for any permission node (`/camafy permissions reload`). |
 | `config/camafy-itembans.json` | | `/itemban`: the bans by kind (recipe, inventory, pickup, use, place, jei, creative, trade, open), in groups; transferable between servers. |
 | `config/camafy-enchantments.json` | | `/enchantments`: an enchantment disabled, capped, shut out of a source, weighted or grouped. |
 | `config/camafy-announcements.json` | | `/announce`: announcements at set times and the message rules (joins, deaths, advancements, the server-list text). |
@@ -304,7 +309,7 @@ Pack-wide fixes have one switch each: a patch id, a config key or a `-Dcamafy.<n
 
 | Command | What it does |
 |---|---|
-| `/camafy patches [id]`, `/camafy permissions`, `/camafy chunks` | The patches on or off and why; every permission node; what holds each world's chunks in memory |
+| `/camafy patches [id]`, `/camafy permissions [reload]`, `/camafy chunks` | The patches on or off and why; every permission node and its level (the file re-read); what holds each world's chunks in memory |
 | `/camafy money [<player> [balance\|give\|take\|set ...]]` | The economy in use, a balance, a staff change with the reason `camafy:staff` |
 | `/camafy storage status\|test\|migrate ...` | The shared storage's mode and health; a round trip; copying records between stores |
 | `/camafy tooltip`, `/camafy portal color`, `/camafy protection` | Plain or hidden tooltip lines on a held item; a nether portal's dye; login protection |
@@ -315,13 +320,16 @@ Pack-wide fixes have one switch each: a patch id, a config key or a `-Dcamafy.<n
 | `/itemban ...`, `/enchantments ...`, `/itemstats ...`, `/mobequipment ...`, `/herds ...`, `/killcredit ...` | The rule files above, in game: add, remove, list, info, reload, a menu for bans |
 | `/announce chat\|title\|actionbar\|countdown\|send\|list\|reload`, `/announce here ...` | Announcements to the network, or this server only |
 | `/screen open\|show\|update\|close\|list\|reload` | Server screens |
+| `/news [tab]`, `/news read <post>`, `/patchnotes`; staff `/news refresh\|status\|reset <players>\|whatsnew <players>` | News and patch notes from the website, only while `[news] url` is set (`camafy.command.news`, everyone; `camafy.command.news.admin`, level 2) |
+| `/setwelcome network\|server [on\|off\|message\|title\|sound\|test]` | The first-join messages of the network and of this server (rules in `camafy-announcements.json`) |
+| `/chat clear [players]`, `/chat off [time] [reason]`, `/chat on`, `/chat slow <seconds>\|off`, `/chat status` | Staff control of player chat (patch `chat_control`; `camafy.chat.bypass` chats through) |
 | `/ch`, `/teamvoice on\|off\|status`, `/msg` (`/w`, `/tell`) | The chat channel (talk, shout, faction, team); team voice over Simple Voice Chat; private messages, across the network through the mod that handles them |
 | `/clientmods`, `/adminbypass`, `/shippath ...` | Refused clients; top staff pass every match refusal; ship paths |
 | `/summon pig*12`, `/summon zombie,spider*5` | Vanilla's `/summon` with counts and riding stacks (`[commands]`) |
 
 ## Network channels
 
-All optional on both sides, registered through `network.CamafyChannel` with a fixed direction per message: `camafy:weather`, `thirst`, `fluidlog`, `coat`, `tick`, `seasons`, `field`, `screen`, `matchui`, `matchview`, `mechanics`, `bans`, `enchantments`, `itemstats`, `portals`, `protection`, `session`, `travel`, `markers`, `names`, `skin`, `darkness`, `genesis`, `jukebox`, `shipfire`, `shippath`, `voice`. A serverbound packet is a client's word: its handler checks everything against what the server knows, and what a client can send every tick has a per-player limit (`[network]`).
+All optional on both sides, registered through `network.CamafyChannel` with a fixed direction per message: `camafy:weather`, `thirst`, `fluidlog`, `coat`, `tick`, `seasons`, `field`, `screen`, `matchui`, `matchview`, `mechanics`, `bans`, `enchantments`, `itemstats`, `portals`, `protection`, `session`, `travel`, `markers`, `names`, `skin`, `darkness`, `genesis`, `jukebox`, `shipfire`, `shippath`, `voice`, `chatcontrol`, `textfilter`, `waterframes`. A serverbound packet is a client's word: its handler checks everything against what the server knows, and what a client can send every tick has a per-player limit (`[network]`).
 
 ## Testing
 
@@ -331,12 +339,12 @@ All optional on both sides, registered through `network.CamafyChannel` with a fi
 
 ## Ground rules (the build enforces the first two)
 
-- Only `compat/vs/impl/` may reference Valkyrien Skies classes, and only `compat/thirst/impl/` Thirst Was Taken's. The `checkIsolation` task fails the build otherwise.
-- Nothing under `util/`, `weather/`, `charge/`, `liquid/` or `compat/thirst/` may reference client classes, because they run on dedicated servers (the weather's client half is `client/weather`, the charge mechanic's is `client/charge`, drinking by hand's is `client/thirst`; the liquid API has no client half).
+- Only `compat/vs/impl/` (and VS's own mixins) may reference Valkyrien Skies classes, only `compat/thirst/impl/` Thirst Was Taken's, and each other optional mod's classes only the packages named under *Build*. The `checkIsolation` task fails the build otherwise.
+- Nothing under `util/`, `weather/`, `charge/`, `liquid/`, `compat/thirst/`, `compat/create/`, `compat/voicechat/`, `compat/genesis/` or `compat/fantasy/` may reference client classes, because they run on dedicated servers (the weather's client half is `client/weather`, the charge mechanic's is `client/charge`, drinking by hand's is `client/thirst`; the liquid API has no client half).
 - Camafy's mixins (`camafy.mixins.json`, package `mixin`) exist only where no event can do the job: into vanilla where it has no hook, and into other mods to repair them or let the pack's systems reach them. `CamafyMixinPlugin` applies a mixin into another mod only when that mod is loaded, and a repair only for the versions it was written against, so an update of that mod makes the repair lapse instead of crashing; every pack-wide fix has one switch (a config key or a `-Dcamafy...` property). Common and vanilla-client mixins are plain Mixin (no MixinExtras), never a contested `@Redirect` or `@ModifyConstant`, never `@ModifyArgs`. The config is not `required`, so a moved target is logged, not fatal.
 - Client-only code lives under `client/` and is only reached from client-side code.
 - Code joins Camafy when a second mod needs it, or when it fixes a bug that exists in two or more copies.
-- Versioning is SemVer. While Camafy is 0.x, a minor bump (0.1 → 0.2) may break the API, so consumers declare `[0.1.0,0.2)`.
+- Versioning is SemVer. While Camafy is 0.x, a minor bump (0.1 → 0.2) may break the API, so consumers declare `[0.1.<floor>,0.2)`, the floor being the version that added what they use.
 
 ## Cross-mod rules
 

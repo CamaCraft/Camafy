@@ -10,6 +10,7 @@ import net.camacraft.camafy.weather.impl.CellSyncPacket;
 import net.camacraft.camafy.weather.impl.LevelWeatherSlot;
 import net.camacraft.camafy.weather.impl.WeatherEffects;
 import net.camacraft.camafy.weather.impl.WeatherHooks;
+import net.minecraft.util.Mth;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -427,19 +428,29 @@ public final class ClientWeatherHooks {
         if (vanillaFogTakesOver(event.getCamera(), event.getCamera().getFluidInCamera())) return;
         List<WeatherView> views = views((float) event.getPartialTick(), event.getCamera());
         if (views.isEmpty()) return;
+        float r0 = event.getRed(), g0 = event.getGreen(), b0 = event.getBlue();
         each(views, true, "fogColor", (r, v) -> r.fogColor(v, event));
+        float back = leavingFluid();
+        if (back > 0.0F) {
+            event.setRed(Mth.lerp(back, event.getRed(), r0));
+            event.setGreen(Mth.lerp(back, event.getGreen(), g0));
+            event.setBlue(Mth.lerp(back, event.getBlue(), b0));
+        }
     }
 
     private static void onFog(ViewportEvent.RenderFog event) {
         if (vanillaFogTakesOver(event.getCamera(), event.getType())) {
             // no weather fog: Distant Horizons keeps its own (fully thick under water), vanilla's stays vanilla's
+            if (event.getMode() == FogRenderer.FogMode.FOG_TERRAIN) BedrockFog.stoodDown();
             WeatherFog.afterEvent(event, false);
             return;
         }
         List<WeatherView> views = views((float) event.getPartialTick(), event.getCamera());
-        // the bedrock fog (patch bedrock_fog) belongs to the place, not a weather, but goes the same way to Distant Horizons
+        // the bedrock fog (patch bedrock_fog) belongs to the place, not a weather, but goes the same way to Distant Horizons;
+        // the sky closes in with it (0.1.151)
         boolean bedrock = BedrockFog.wanted(event);
-        if (views.isEmpty() && !bedrock) {
+        boolean bedrockSky = BedrockFog.wantedSky(event);
+        if (views.isEmpty() && !bedrock && !bedrockSky) {
             WeatherFog.afterEvent(event, false);
             return;
         }
@@ -447,7 +458,15 @@ public final class ClientWeatherHooks {
         var shape = event.getFogShape();
         WeatherFog.beginEvent();
         if (bedrock) BedrockFog.apply(event);
+        if (bedrockSky) BedrockFog.applySky(event);
         if (!views.isEmpty()) each(views, true, "fog", (r, v) -> r.fog(v, event));
+        float back = leavingFluid();
+        if (back > 0.0F) {
+            // just out of the water: the weather's fog comes in over a moment, not in one frame (a swimmer's eye at the surface
+            // goes in and out of the water, and each way was a jump between the water's fog and the whole weather fog)
+            event.setFarPlaneDistance(Mth.lerp(back, event.getFarPlaneDistance(), far));
+            event.setNearPlaneDistance(Mth.lerp(back, event.getNearPlaneDistance(), near));
+        }
         boolean changed = near != event.getNearPlaneDistance() || far != event.getFarPlaneDistance() || shape != event.getFogShape();
         if (changed) {
             // Forge applies RenderFog's changes only when the event is cancelled.
@@ -471,7 +490,10 @@ public final class ClientWeatherHooks {
      */
     static boolean vanillaFogTakesOver(net.minecraft.client.Camera camera, net.minecraft.world.level.material.FogType type) {
         if (!CamafyClientConfig.weatherFogYieldsToVanillaFog()) return false;
-        if (type != null && type != net.minecraft.world.level.material.FogType.NONE) return true;
+        if (type != null && type != net.minecraft.world.level.material.FogType.NONE) {
+            lastInFluidNanos = System.nanoTime();
+            return true;
+        }
         if (camera == null) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null) {
@@ -482,6 +504,23 @@ public final class ClientWeatherHooks {
         }
         return camera.getEntity() instanceof net.minecraft.world.entity.LivingEntity living
                 && (living.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS) || living.hasEffect(net.minecraft.world.effect.MobEffects.DARKNESS));
+    }
+
+    /** When the camera was last in a fluid or powder snow (the weather fog stood down), nanoTime; 0 never. */
+    private static long lastInFluidNanos;
+    /** Seconds the weather's fog takes to come back after the camera leaves a fluid. */
+    private static final double LEAVE_FLUID_SECONDS = 0.6;
+
+    /**
+     * How much of vanilla's fog still shows in the weather's after the camera has just left a fluid: 1 right after, easing to
+     * 0 over {@value #LEAVE_FLUID_SECONDS} seconds (0 when it has not been in one).
+     */
+    private static float leavingFluid() {
+        if (lastInFluidNanos == 0L) return 0.0F;
+        double t = (System.nanoTime() - lastInFluidNanos) / 1.0E9 / LEAVE_FLUID_SECONDS;
+        if (t >= 1.0 || t < 0.0) return 0.0F;
+        float x = (float) (1.0 - t);
+        return x * x * (3.0F - 2.0F * x);
     }
 
     private static void onRenderStage(RenderLevelStageEvent event) {

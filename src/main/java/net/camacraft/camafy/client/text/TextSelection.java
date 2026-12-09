@@ -52,6 +52,8 @@ public final class TextSelection {
     private static SelectableText pressed;
     private static double tx, ty, sx = 1, sy = 1;
     private static boolean dragged;
+    /** The drag box took no click of this press (it takes its click on release). */
+    private static boolean late;
     /** Where the press was, in the screen's coordinates. */
     private static double pressX, pressY;
     /** The box last drawn under the mouse, and how its drawing was moved and scaled. */
@@ -75,6 +77,9 @@ public final class TextSelection {
         forge.addListener(EventPriority.HIGHEST, true, (InputEvent.MouseButton.Pre e) -> buttonStarts(e.getButton(), e.getAction()));
         forge.addListener(EventPriority.LOWEST, true, (InputEvent.MouseButton.Post e) -> buttonEnds(e.getButton()));
         forge.addListener(EventPriority.HIGH, true, (ScreenEvent.MouseDragged.Pre e) -> drag(e.getScreen(), e.getMouseX(), e.getMouseY(), e.getMouseButton()));
+        forge.addListener(EventPriority.HIGHEST, false, (ScreenEvent.MouseButtonReleased.Pre e) -> {
+            if (releaseOutsideLateBox(e.getButton(), e.getMouseX(), e.getMouseY())) e.setCanceled(true);
+        });
         forge.addListener((ScreenEvent.Opening e) -> forget());
         forge.addListener((ScreenEvent.Closing e) -> forget());
     }
@@ -108,6 +113,7 @@ public final class TextSelection {
         lastClickTime = now;
         if (phase == PRESS) {
             pressed = box;
+            late = false;
             candidate = null;
             dragged = false;
             Minecraft mc = Minecraft.getInstance();
@@ -151,6 +157,7 @@ public final class TextSelection {
         if (phase != PRESS || button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return;
         pressed = null;
         dragged = false;
+        late = false;
         candidate = null;
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen == null) return;
@@ -185,6 +192,7 @@ public final class TextSelection {
             sy = hsy;
             over.camafy$anchorAt((pressX - tx) / sx, (pressY - ty) / sy);
             pressed = box = over;
+            late = true;
         }
         if (!box.camafy$takesDrag()) {
             pressed = null;
@@ -193,6 +201,17 @@ public final class TextSelection {
         box.camafy$dragTo((mouseX - tx) / sx, (mouseY - ty) / sy);
         if (box.camafy$hasSelection()) dragged = true;
         drags++;
+    }
+
+    /**
+     * A drag that selected in a box taking its click only when the button goes up (JEI's search box) and ends outside
+     * it: that release would be a click elsewhere and take the box's focus, so typing stopped until a click back. The
+     * release is not delivered; the box stays focused with its selection.
+     */
+    private static boolean releaseOutsideLateBox(int button, double mouseX, double mouseY) {
+        if (!on || button != GLFW.GLFW_MOUSE_BUTTON_LEFT || !dragged || !late) return false;
+        SelectableText box = pressed;
+        return box != null && !box.camafy$isOver((mouseX - tx) / sx, (mouseY - ty) / sy);
     }
 
     private static boolean isChildOf(GuiEventListener parent, Object box, int depth) {

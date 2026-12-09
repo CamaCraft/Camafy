@@ -228,6 +228,8 @@ public final class CloudShading {
             // fog that covers the sky hides the clouds through the air, rain only toward the horizon (0.1.38)
             if (fog && Minecraft.getInstance().level != null) {
                 CLOUD_FOG[3] = Weathers.skyCoverAt(Minecraft.getInstance().level, cam.x, cam.y, cam.z, partialTick);
+                // the bedrock fog covers the sky as it closes in (0.1.151): its clouds go with the sky it hides
+                CLOUD_FOG[3] = Math.max(CLOUD_FOG[3], BedrockFog.skyCover());
             }
             if (storms) {
                 gather(state, cam.x, cam.z, partialTick);

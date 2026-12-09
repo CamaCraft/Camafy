@@ -33,6 +33,15 @@ import java.util.Locale;
  * blindness, darkness: {@link ClientWeatherHooks#vanillaFogTakesOver}). A weather fog in the same place is drawn with it,
  * the nearer winning.
  *
+ * <p>The sky (0.1.151): it is fogged with the terrain, its fog's end pulled in by the same weight toward {@value #SKY_VIEW}
+ * blocks (the sky's dome lies 16 blocks above the camera, so it goes over to the fog's colour as the fog closes), and once
+ * the fog has closed in whole it is not drawn at all, the game's own way under blindness and darkness
+ * ({@code LevelRenderer.doesMobEffectBlockSky}, {@link #hidesSky}): the sun, the moon, the stars and other mods' bodies with
+ * it. Embeddium skips the chunks past a fog's end, so in a large cave the ceiling beyond the fog was left out and the sky
+ * was drawn there, bright where the fog should be dark, and Chunks Fade In's fog colour taken from the sky behind the
+ * terrain brightened the walls toward it. The clouds fade into the fog as a weather's do ({@code CloudShading}), covered
+ * by it through the air ({@link #skyCover}).
+ *
  * <p>Where: a world of the overworld kind ({@link Dimensions#kind}: the overworld, Multiworld's and Genesis' overworld
  * worlds), with sky light and no ceiling, not Genesis' space, and not superflat (vanilla's own rule for darkening the fog
  * there). Not for a player in creative or spectator, as in the old versions. Costs one light read per frame.
@@ -48,6 +57,15 @@ public final class BedrockFog {
     static final float START = 0.3F;
     /** The span of {@code d} below 1 over which the fog comes in. */
     private static final float COME_IN = 0.2F;
+    /** The sky's fog end once the fog has closed in whole, blocks (the sky's dome is 16 above the camera). */
+    static final float SKY_VIEW = 8.0F;
+    /** The weight past which the sky is not drawn at all. */
+    private static final float SKY_HIDDEN = 0.999F;
+    /**
+     * How long the last terrain fog event's weight stands for the sky (it is drawn before the terrain's fog is set). Every
+     * frame's terrain event sets it again, so this only ends it when no world is drawn; a slow frame keeps it.
+     */
+    private static final long SKY_WEIGHT_NANOS = 2_000_000_000L;
     /** How fast the sky light term follows, per second. */
     private static final double EASE_PER_SECOND = 4.0;
 
@@ -56,6 +74,9 @@ public final class BedrockFog {
     private static long easedAt;
     // this event's fog
     private static float d = 2.0F, weight, view;
+    // the last terrain event's weight, for the next sky and clouds (0.1.151)
+    private static volatile float skyWeight;
+    private static volatile long skyWeightAt;
 
     private BedrockFog() {}
 
@@ -64,6 +85,8 @@ public final class BedrockFog {
         if (event.getMode() != FogRenderer.FogMode.FOG_TERRAIN) return false;
         weight = 0.0F;
         d = 2.0F;
+        skyWeight = 0.0F;
+        skyWeightAt = System.nanoTime();
         if (!CamafyClientConfig.bedrockFog()) return false;
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
@@ -86,7 +109,51 @@ public final class BedrockFog {
         view = Math.max(MIN_VIEW, FULL_VIEW * Math.max(0.0F, d) * Math.max(0.0F, d));
         float t = Mth.clamp((1.0F - d) / COME_IN, 0.0F, 1.0F);
         weight = t * t * (3.0F - 2.0F * t);
+        skyWeight = weight;
         return weight > 0.0F;
+    }
+
+    /** Vanilla's own fog took over (a fluid, blindness, darkness): no bedrock fog this frame, and none for the sky. */
+    static void stoodDown() {
+        weight = 0.0F;
+        d = 2.0F;
+        skyWeight = 0.0F;
+        skyWeightAt = System.nanoTime();
+    }
+
+    /** The bedrock fog's weight for the sky and the clouds: the last terrain fog event's, while it is fresh. */
+    static float skyWeight() {
+        if (System.nanoTime() - skyWeightAt > SKY_WEIGHT_NANOS) return 0.0F;
+        return skyWeight;
+    }
+
+    /** Whether the bedrock fog fogs this sky fog event. */
+    static boolean wantedSky(ViewportEvent.RenderFog event) {
+        return event.getMode() == FogRenderer.FogMode.FOG_SKY && skyWeight() > 0.0F;
+    }
+
+    /** Pulls the sky's fog in by the bedrock fog's weight, toward {@link #SKY_VIEW}. */
+    static void applySky(ViewportEvent.RenderFog event) {
+        float w = skyWeight();
+        if (w <= 0.0F) return;
+        float baseFar = event.getFarPlaneDistance();
+        float far = logLerp(w, baseFar, Math.min(baseFar, SKY_VIEW));
+        if (!(far < baseFar)) return;
+        event.setFarPlaneDistance(Math.max(1.0F, far));
+        event.setNearPlaneDistance(Mth.lerp(w, event.getNearPlaneDistance(), 0.0F));
+    }
+
+    /**
+     * Whether the sky is left undrawn ({@code LevelRenderer.doesMobEffectBlockSky}, which answers for blindness and
+     * darkness): the bedrock fog has closed in whole. Render thread.
+     */
+    public static boolean hidesSky() {
+        return skyWeight() >= SKY_HIDDEN && CamafyClientConfig.bedrockFog();
+    }
+
+    /** How much of the sky the bedrock fog covers for the clouds (0..1): its weight. */
+    static float skyCover() {
+        return skyWeight();
     }
 
     /** Closes the fog in for this event ({@link #wanted} said so), and tells {@link WeatherFog} for far renderers. */
@@ -114,8 +181,8 @@ public final class BedrockFog {
         return (float) Math.exp(Mth.lerp(t, Math.log(Math.max(0.5, from)), Math.log(Math.max(0.5, to))));
     }
 
-    /** For the harness: "d x weight w view v sky s". */
+    /** For the harness: "d x weight w view v sky s hidesSky b". */
     public static String describe() {
-        return String.format(Locale.ROOT, "d %.3f weight %.3f view %.1f sky %.3f", d, weight, view, easedSky);
+        return String.format(Locale.ROOT, "d %.3f weight %.3f view %.1f sky %.3f hidesSky %b", d, weight, view, easedSky, hidesSky());
     }
 }

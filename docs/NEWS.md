@@ -19,7 +19,9 @@ written once on the website and shown in the game (`news`, since 0.1.147). Nothi
   shared storage (namespace `camafy.news`, one record per player), so it happens once for the whole network. A player
   the news has never seen is only noted: new players, and every player on the day the news is set up, do not get the
   updates that were already there.
-- Links in posts open through the game's own link handling (its confirmation, or whatever a browser mod makes of it).
+- Links in posts open through the game's own link handling: its confirmation, then the system browser, or the in-game
+  browser where patch `browser_links` is on and Rinku is installed (payment and sign-in pages still go to the system
+  browser).
 
 ## Setting it up
 

@@ -210,10 +210,14 @@ public final class RinkuHost {
         return address;
     }
 
-    /** For tests: made, closed, open now, screen up, loading, the last load error, address, title. */
+    /**
+     * For tests: made, closed, open now, screen up, loading, downloads refused (the page's, all Rinku pages'), the last
+     * load error, address, title.
+     */
     public static String describe() {
         RinkuBrowser b = browser;
         return "made=" + made + " closed=" + closed + " open=" + (b != null) + " screen=" + screenUp + " loading=" + loading
+                + " downloadsRefused=" + downloadsRefused + " allDownloadsRefused=" + RinkuDownloads.refused()
                 + " texture=" + (b != null && b.isTextureReady()) + " error=" + error + " address=" + address + " title=" + title;
     }
 
@@ -228,6 +232,9 @@ public final class RinkuHost {
         if (handlersAdded && handle == handlersOn) return;
         handlersAdded = true;
         handlersOn = handle;
+        // a download crashed the game (Rinku answers one with a Save dialog an off-screen page can't show): the page
+        // refuses them, with or without the patch rinku_downloads (which does it from Rinku's start, for every page)
+        if (!"false".equals(System.getProperty("camafy.rinkuDownloads"))) RinkuDownloads.refuse();
         client.addDisplayHandler(new CefDisplayHandlerAdapter() {
             @Override
             public void onAddressChange(CefBrowser b, CefFrame frame, String url) {
@@ -344,15 +351,29 @@ public final class RinkuHost {
         }
     }
 
-    /** "Opened in your browser: host", shown on the screen for a few seconds. */
+    /** "Opened in your browser: host" or "Download blocked: file", shown on the screen for a few seconds. */
     static volatile String notice = "";
+    static volatile boolean noticeDownload;
     static volatile long noticeAt;
 
     private static void notice(String url) {
         java.net.URI uri = LinkRouting.parse(url);
+        noticeDownload = false;
         notice = uri == null || uri.getHost() == null ? url : uri.getHost();
         noticeAt = Util.getMillis();
     }
+
+    /** A download of the page was refused ({@link RinkuDownloads}): the screen names it. Any thread. */
+    static void downloadRefused(@Nullable CefBrowser b, String name) {
+        if (!ours(b)) return;
+        downloadsRefused++;
+        trace("download refused {}", name);
+        noticeDownload = true;
+        notice = name;
+        noticeAt = Util.getMillis();
+    }
+
+    private static volatile int downloadsRefused;
 
     /** A new window's address, checked as a navigation of the page is. */
     private static void follow(String url) {
