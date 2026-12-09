@@ -48,6 +48,10 @@ public final class CamafyVs {
         MinecraftForge.EVENT_BUS.addListener(ShipFire::onServerStopped);
         // A jukebox assembled into a ship while it plays resumes its disc there (valkyrienSkies.jukeboxesFollowShips).
         ShipJukebox.register();
+        // Furniture put on a ship stays on it, kept in the shipyard (Vanilla Backport's cushions, #camafy:ship_furniture; patch ship_cushions).
+        MinecraftForge.EVENT_BUS.addListener(ShipFurniture::onTagsUpdated);
+        MinecraftForge.EVENT_BUS.addListener(ShipFurniture::onDismount);
+        MinecraftForge.EVENT_BUS.addListener(ShipFurniture::onServerTick);
         // A ship let go of after being static is woken in the physics engine (valkyrienSkies.wakeUnfrozenShips).
         MinecraftForge.EVENT_BUS.addListener(ShipWake::onLevelTick);
         MinecraftForge.EVENT_BUS.addListener(ShipWake::onLevelUnload);

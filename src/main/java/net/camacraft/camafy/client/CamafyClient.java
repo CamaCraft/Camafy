@@ -88,6 +88,8 @@ public final class CamafyClient {
         net.camacraft.camafy.client.social.DisplayNamesClient.init(forgeBus); // shown names the server sends, on name tags (0.1.134; nothing until a server sends one)
         net.camacraft.camafy.client.textfilter.ClientTextFilter.init(forgeBus); // the server's word lists applied where text is drawn, in the player's own mode (0.1.143; nothing until a server sends lists)
         net.camacraft.camafy.client.cursor.CursorShapes.init(forgeBus); // the cursor's shape over boxes, buttons and links (0.1.143, patch cursor_shapes)
+        net.camacraft.camafy.client.text.TextSelection.init(forgeBus); // text boxes select by dragging and double clicks (0.1.146, patch text_selection)
+        net.camacraft.camafy.client.browser.InGameBrowser.init(forgeBus); // web links open in the in-game browser on Rinku (0.1.147, patch browser_links)
         net.camacraft.camafy.client.skin.PlayerSkinsClient.init(forgeBus); // skins the server gives listed players, swapped at once (0.1.134; nothing until a server sends one)
         net.camacraft.camafy.client.protection.LoginProtectionClient.init(forgeBus); // login protection: tells a server running it when the world is drawn and the first key (0.1.129; nothing until a server asks)
         net.camacraft.camafy.client.map.MapMarkersClient.init(forgeBus); // places a server shows on the maps, as Xaero waypoints (0.1.136; nothing until a server sends a group)

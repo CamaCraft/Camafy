@@ -135,5 +135,22 @@
   "camafy.grave.robbable_in": "Warzone: it can be robbed in %s",
   "config.jade.plugin_camafy.grave_info": "Camafy: grave info",
   "planet.genesis.moon": "Moon",
-  "planet.genesis.malachite": "Malachite"
+  "planet.genesis.malachite": "Malachite",
+  "camafy.browser.title": "Browser",
+  "camafy.browser.open_in_system": "Open in my browser",
+  "camafy.browser.open_in_system.tip": "Open this page in the browser of your computer",
+  "camafy.browser.close": "Close",
+  "camafy.browser.back": "Back (Alt+Left)",
+  "camafy.browser.forward": "Forward (Alt+Right)",
+  "camafy.browser.reload": "Reload (F5)",
+  "camafy.browser.stop": "Stop",
+  "camafy.browser.address": "Address",
+  "camafy.browser.loading": "Loading…",
+  "camafy.browser.error": "This page could not be loaded.",
+  "camafy.browser.secure": "Secure connection (https)",
+  "camafy.browser.not_secure": "Not secure: this page is not encrypted (http)",
+  "camafy.browser.local": "Not a web page",
+  "camafy.browser.opened_outside": "Opened in your browser: %s",
+  "camafy.browser.blocked.title": "Link not opened",
+  "camafy.browser.blocked.text": "This pack does not open that address."
 }

@@ -326,6 +326,17 @@ tasks.register('unpackShipSchematics', Copy) {
 }
 // ---- end VMOD SHIP SCHEMATICS ---------------------------------------------------------------------
 
+// ---- RINKU (client.browser: the in-game browser, 0.1.147) --------------------------------------------
+// Rinku 3 (LGPL-3.0, Keksuccino's Chromium library, which the pack runs for FancyMenu), compile-only, never bundled,
+// never on the dev runtime: the same jar as the pack's (Modrinth's maven). Only client/browser/rinku names its classes
+// and Chromium's (org.cef, inside Rinku's jar) (checkIsolation), and that package is reached only once Rinku is loaded.
+// To remove the module: this block, client/browser, mixin/client/browser with its lines in camafy.mixins.json and
+// CamafyMixinPlugin, the [browser] section, the init line in CamafyClient and the patch browser_links.
+dependencies {
+    compileOnly fg.deobf("maven.modrinth:rinku:3.0.4-1.20.1-forge") { transitive = false }
+}
+// ---- end RINKU ------------------------------------------------------------------------------------
+
 // ---- INSTANCED SHIPS (client.vs.instancing, experimental) ------------------------------------------
 // Draws identical Valkyrien Skies ships as instances of one Flywheel model. Only that package names
 // Flywheel's classes (and only when Flywheel is loaded); this puts Flywheel on the compile classpath,
@@ -576,6 +587,9 @@ tasks.register('checkIsolation') {
             // The liquid API answers for dedicated servers too (ship buoyancy, weather effects).
             if (rel.startsWith('liquid/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
                 problems << "${rel}: liquid/ must stay dist-neutral"
+            }
+            if (!rel.startsWith('client/browser/rinku/') && text =~ /de\.keksuccino\.rinku|org\.cef\./) {
+                problems << "${rel}: references Rinku or Chromium (org.cef) outside client/browser/rinku"
             }
             if (rel.startsWith('charge/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
                 problems << "${rel}: charge/ must stay dist-neutral (client code belongs in client/charge)"

@@ -78,7 +78,7 @@ Each package is one area, wired up from its own `init`; client halves live under
 | `world` | Block marks one mod leaves for another; `Dimensions.kind` and `matches` for worlds made at run time; closed and redirected dimensions; ore rates | `BlockMarks`, `Dimensions`, `ClosedDimensions` | 0.1.40 |
 | `charge`, `client.charge` | Hold-to-charge: strain, aim scatter, hand tremor, the charge bar | `HoldStrain`, `AimScatter` | 0.1.13 |
 | `client.gui`, `client.input`, `client.sound`, `client.camera`, `client.render`, `client.anim` | The XP-bar slot and HUD bars, key state and the key resolver, one arbiter of low-pass filters, camera shake, GUI portraits, frame-rate-independent fades | `XpBarSlot`, `Keys`, `AudioEffects`, `CameraShake`, `GuiEntityRender`, `AnimatedFloat` | 0.1.1 |
-| `client.gui.theme`, `client.texture` | The dashboard look menus share; textures recoloured at run time from other mods' art by a table | `DashboardScreen`, `DashboardTheme`, `Recolours` | 0.1.107 |
+| `client.gui.theme`, `client.texture` | The dashboard look menus share (its grouped header since 0.1.146); textures recoloured at run time from other mods' art by a table | `DashboardScreen`, `DashboardHeader`, `DashboardTheme`, `Recolours` | 0.1.107 |
 | `combat`, `combat.blame` | Combat tags and the body a player who logs out in combat leaves; kills by hazards credited to the player who set them | `Combat`, `CombatBodies`, `KillCredit` | 0.1.51, 0.1.112 |
 | `npc` | Living entities shown to clients as skinned players (Camafy NPCs' bodies) | `NpcLooks` | 0.1.51 |
 | `minigame`, `minigame.ui` | The contract between minigames and a host; match rules every mod asks (`MatchPolicies`: may X harm Y, may this block change, may this mechanic be used); a match's HUD, waypoints and banner on clients; staff bypass | `MatchPolicies`, `MatchUi`, `MechanicGates` | 0.1.1; ui 0.1.94 |
@@ -90,6 +90,7 @@ Each package is one area, wired up from its own `init`; client halves live under
 | `screen`, `client.screen` | Server screens: a server-only mod opens real screens on clients ([SERVER_SCREENS.md](SERVER_SCREENS.md)); buttons on the merchant screen | `ServerScreens`, `MerchantButtons` | 0.1.95 |
 | `field`, `client.field` | Areas shown as a see-through energy wall (a zone's edge, a capture area) | `Fields`, `Field` | 0.1.100 |
 | `announce`, `schedule` | Announcements to a server or the network, message rules (joins, deaths, advancements), the server-list text; opening times in the server's zone | `Announcements`, `AnnounceRules`, `Schedule` | 0.1.108 |
+| `news` | News and patch notes from the network's website on server screens: `/news` (tabs of posts, each opening its text and pictures), `/patchnotes`, a "what's new" screen once per player after an update; a news.json, a JSON Feed, RSS or Atom fetched by the server and kept on disk; nothing until `[news] url` is set ([docs/NEWS.md](docs/NEWS.md)) | `News`, `NewsPost` | 0.1.147 |
 | `bans`, `enchant`, `itemstats`, `mobequipment` | Item bans by kind with groups and bypasses; enchantment rules; tool, weapon and armour values changed live; what mobs spawn with | `ItemBans`, `EnchantControl`, `ItemStats`, `MobEquipment` | 0.1.70, 0.1.109, 0.1.134 |
 | `mob.herd`, `portal`, `protection`, `interact` | Herds that panic together and fight back; dyed nether portals; protection after a login until the player is in control; a refused use puts the item back | `Herds`, `DyedPortals`, `LoginProtection`, `RefusedUses` | 0.1.112, 0.1.128, 0.1.138 |
 | `clientmods` | Required, forbidden and allowed client mods; refusals logged | `ClientMods` | 0.1.74 |
@@ -113,7 +114,7 @@ The longer notes per patch (commands, files, guides) are in [docs/PATCHES.md](do
 Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replaces this block, `--check` compares it): edit the code, then run the script.
 *Acts on* is the mod a patch needs loaded (`minecraft`: the game itself); *Older switch* a system property (`-D<name>=false`) or config key that also turns it off; *Needed by* the mods that have it on whatever the master switch says.
 
-### Valkyrien Skies (19)
+### Valkyrien Skies (20)
 
 | Patch | What it does | Acts on | Older switch | Needed by |
 |---|---|---|---|---|
@@ -123,6 +124,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `ship_currents` | Ships drift with the current of the water they float in. | `valkyrienskies` |  |  |
 | `ship_shadows` | Ships cast shadows on the world, and entities on a deck cast theirs on it. | `valkyrienskies` |  |  |
 | `ship_placement_rotation` | An item used on a ship's block reads the player's facing in the ship's frame, so Vanilla Backport's cushions, Supplementaries' sign posts and hat stands and anything else placed by the player's yaw face the way the player does on a turned ship. | `valkyrienskies` |  |  |
+| `ship_cushions` | Vanilla Backport's cushions put on a ship stay on its deck: kept with the ship's blocks as Valkyrien Skies keeps item frames and seats, they move and turn with it, are sat on there, are saved with it, go into the garage and between worlds with it, and come along when the blocks they rest on are assembled into a ship (more entity types through #camafy:ship_furniture); whoever sits on a seat kept with a ship (a cushion, a Create seat) is seated on it again when VS Genesis takes the ship between a planet and space. | `valkyrienskies` `vanillabackport` `genesis` |  |  |
 | `vs_terrain_scan` | Valkyrien Skies' terrain feed looks only at the chunks with a ticket of their own each tick, the only ones it takes, instead of at every chunk the world holds (its cost grew with every chunk a pre-generator kept in hand). | `valkyrienskies` | `camafy.vsTerrainScanTrace` |  |
 | `vs_shipyard_chunks` | Shipyard chunks: reads that don't load them, generated alone without a halo of chunk holders (no freeze for every new ship), relit at chunk borders. | `valkyrienskies` | `camafy.shipyardGenTrace` |  |
 | `vs_ship_carry` | Bodies on a deck: carried with its turn and spin, let go of once they leave it, steps turn with it, mobs don't hop on it, moves against a hull finish. | `valkyrienskies` | `camafy.wallContactFinishesTheMove` |  |
@@ -150,7 +152,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `ad_astra_genesis` | Ad Astra's rockets reach VS Genesis' bodies, and its orbits and planets lead into Genesis' worlds (the default worlds.redirectedDimensions). | `ad_astra` `genesis` |  |  |
 | `genesis_willow_planks` | VS Genesis' Withering Willow planks get a texture, so other mods' blocks of that wood (Every Compat, Supplementaries) have one. | `genesis` | `camafy.genesisWillowPlanks` |  |
 
-### Seasons and Distant Horizons (10)
+### Seasons and Distant Horizons (11)
 
 | Patch | What it does | Acts on | Older switch | Needed by |
 |---|---|---|---|---|
@@ -162,16 +164,18 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `dh_lods_follow_changes` | Distant Horizons' LODs take the blocks that change in a loaded chunk (flowing water, a waterfall, growing crops), not only the chunk as it arrived. | `distanthorizons` | `camafy.dhLodsFollowChanges` |  |
 | `dh_liquid_colors` | Distant Horizons' LODs show other mods' liquids in their own colour, not their texture's grey (through DH's colour override API). | `distanthorizons` |  |  |
 | `dh_weather_fog_terrain` | In a weather's fog with Distant Horizons nothing past the fog shows through it: Embeddium draws the chunks out to the render distance (its fog occlusion left a band with no terrain before the LODs), and the LODs fog to the frame's fog colour. | `distanthorizons` `embeddium` |  |  |
-| `chunksfadein_dh` | Chunks Fade In 3.0.25's Distant Horizons support repaired for DH 3.3 and 3.4 (as shipped it crashes either at startup); on DH 3.4 Camafy does its LOD renderer, LOD section and SSAO parts itself. | `chunksfadein` | `camafy.chunksFadeInDhStandDown` `camafy.chunksFadeInDhRepair` `camafy.chunksFadeInLodUniformsOnDhProgramOnly` |  |
+| `chunksfadein_dh` | Chunks Fade In 3.0.25's Distant Horizons support repaired for DH 3.3 and 3.4 (as shipped it crashes either at startup); on DH 3.4 Camafy does its LOD renderer, LOD section and SSAO parts itself. Chunks Fade In 3.0.30 supports DH 3.4 on its own, and the patch stands aside for it. | `chunksfadein` | `camafy.chunksFadeInDhStandDown` `camafy.chunksFadeInDhRepair` |  |
+| `chunksfadein_lod_uniform` | Chunks Fade In's per-LOD fade value goes only to Distant Horizons' own LOD program: where another program draws the LODs (Colorful Lighting's colored LODs, a shader pack's) every LOD buffer raised an OpenGL error that DH parsed, half the frame rate with DH's LODs in view. | `chunksfadein` | `camafy.chunksFadeInLodUniformsOnDhProgramOnly` |  |
 | `zpl_server_ponder` | Zero Point Labs 1.5.0's Ponder mixin is left out on a dedicated server, where it names a client-only class and stopped every Clockwork heat node's tick (gas thrusters, ducts). | `zpl` |  |  |
 
-### Weather compat (6)
+### Weather compat (7)
 
 | Patch | What it does | Acts on | Older switch | Needed by |
 |---|---|---|---|---|
 | `particle_rain_local_weather` | Particle Rain and Pretty Rain show rain or snow by the local weather, not the biome. | `particlerain` | `camafy.particleRainFollowsLocalWeather` | `moreweathers` |
 | `particle_rain_sprites` | Particle Rain 4.0's heavy rain and snow sprites start transparent instead of with leftover memory. | `particlerain` | `camafy.particleRainSpriteMemory` |  |
 | `particle_rain_weather_pass` | Particle Rain 4.0.4's cancel of the whole weather pass is taken out: the local weather's sheets and the dimensions' weather renderers still draw, vanilla's rain and snow stay off. | `particlerain` | `camafy.particleRainWeatherPass` | `moreweathers` |
+| `lightning_blend` | Lightning is drawn additive, as the game means it: after another mod's shader without a blend mode (VS Genesis' planets, Wakes, The Sift, Clockwork) the lightning shader's own blend mode put the plain see-through blend over its render type's, and bolts were drawn dark grey against the sky. | `minecraft` |  |  |
 | `thirst_local_rain` | Thirst Was Taken's rain drinking follows the local weather. | `thirst` |  | `moreweathers` |
 | `carry_on_third_person` | Carry On 2.1 with Gravity Unbound: a carried mob is drawn in the carrier's arms in third person (Carry On zeroes its copy's old position and Gravity Unbound's ship-ride shift then moved it by minus its own place, far above and behind the camera). | `carryon` `gravityunbound` | `camafy.carryOnThirdPerson` |  |
 | `thirst_carry_on` | Thirst Was Taken: a player carrying a block or a mob with Carry On doesn't drink water by hand (both arms are full). | `thirst` | `camafy.thirstCarryOn` |  |
@@ -258,17 +262,24 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `pointblank_shown_guns` | Point Blank 2.2's guns and grenades are drawn where no player holds them: on a pedestal (Supplementaries', Iron's Spells'), in an item frame, on an armor stand, in a mob's or an NPC's hand (Point Blank drew them only for a player and left them invisible there). | `pointblank` | `camafy.pointBlankShownGuns` |  |
 | `pointblank_player_look` | Players holding a Point Blank 2.2 gun (other players, player NPCs) are drawn looking where they look, whatever this client's player holds: with Player Animator, Point Blank put the view's pitch and yaw back on a gun holder's head and arms only while the local player held a gun and no screen was open, so otherwise every gun holder's head pointed along its body, level. | `pointblank` `playeranimator` | `camafy.pointBlankPlayerLook` | `camafynpcs` |
 
-### Chat and text boxes (0.1.143) (5)
+### Chat and text boxes (0.1.143) (6)
 
 | Patch | What it does | Acts on | Older switch | Needed by |
 |---|---|---|---|---|
-| `emoji_shortcodes` | Modern UI's emoji shortcodes (:fire:, :heart:) work in every text box, not only the chat box: an anvil's name (Easy Anvils' too, and its name tag editor), signs, books, server screens, waypoint and waystone names; the table and the player's own switch are Modern UI's. | `modernui` | `camafy.emojiShortcodes` |  |
+| `emoji_shortcodes` | Modern UI's emoji shortcodes (:fire:, :heart:) work in every text box, not only the chat box: an anvil's name (Easy Anvils' too, and its name tag editor), signs, books, server screens, waypoint and waystone names, and in the chat box the message text of a command (/msg, /r, /p, /me, a report's reason), with Modern UI's completions there; the table and the player's own switch are Modern UI's. | `modernui` | `camafy.emojiShortcodes` |  |
 | `cursor_shapes` | The mouse cursor takes newer versions' shapes: a text cursor over a box, a pointing hand over buttons, sliders, tabs and links in the chat and in books, the arrow elsewhere (the system's own cursors; set only when the shape changes). Also over widgets no screen lists as its own: JEI's search box and arrows, a screen's buttons drawn by hand, other mods' buttons and fields by their class names, CreativeCore's controls (WaterFrames). Modern UI's, Resourceful Lib's (the quest book) and FancyMenu's screens keep their own. | `minecraft` | `camafy.cursorShapes` |  |
+| `text_selection` | Text boxes select as newer versions' do: dragging the mouse over the text selects it, a double click selects the word under the mouse, a shift-click extends the selection by the shift key held at the click (the game read the last key pressed in the box, so a click after typing a capital letter selected). A click in a multi-line box moves its cursor (1.20.1's never did), and clicks land on the character clicked under Modern UI too. In the chat box, anvils, command blocks, the recipe book, JEI's search box and other mods' boxes built on the game's, one-line and multi-line. Books already did this; signs take no mouse in any version. | `minecraft` | `camafy.textSelection` |  |
 | `chat_history` | The chat keeps more messages to scroll back through (camafy-client.toml [chat] historyLines, 1000; the game keeps 100). | `minecraft` | `camafy.chatHistory` |  |
 | `chat_smooth_scroll` | The open chat scrolls smoothly, gliding to where the mouse wheel sends it (camafy-client.toml [chat] smoothScroll, smoothScrollMillis). | `minecraft` | `camafy.chatSmoothScroll` |  |
 | `chat_control` | Staff control the chat: /chat clear [players] empties players' chat on their screens, /chat off [time] [reason] and /chat on stop and start player chat (announced; staff with camafy.chat.bypass chat on), /chat slow <seconds> one message per player per so many seconds. | `minecraft` |  |  |
 
-120 patches.
+### The in-game browser (0.1.147) (1)
+
+| Patch | What it does | Acts on | Older switch | Needed by |
+|---|---|---|---|---|
+| `browser_links` | Web links open in the in-game browser (Rinku's Chromium, which the pack starts with the game for FancyMenu) instead of the system browser: links in the chat, books, signs, server screens, FancyMenu's buttons and other mods' menus. The game's confirm screen still asks first and gets a third button, Open in my browser. Payment and sign-in pages go to the system browser, also when a page leads there (camafy-client.toml [browser] systemBrowserSites); [browser] blockedSites are opened nowhere; mailto:, discord: and file links go where they always went. | `rinku` | `camafy.browserLinks` |  |
+
+125 patches.
 
 <!-- patches:end -->
 
@@ -339,7 +350,7 @@ All optional on both sides, registered through `network.CamafyChannel` with a fi
 
 - [CHANGELOG.md](CHANGELOG.md): every version, newest first. The workspace's `DOCS\history\CAMAFY_HISTORY.md` has the same from 0.1.78 on, with the causes and numbers.
 - [SERVER_SCREENS.md](SERVER_SCREENS.md): server screens for developers: the JSON format, the Java API, live updates, what the server checks.
-- `docs/`: [WEATHER.md](docs/WEATHER.md), [ECONOMY.md](docs/ECONOMY.md), [SHARED_STORAGE.md](docs/SHARED_STORAGE.md), [SHIPS.md](docs/SHIPS.md), [PATCHES.md](docs/PATCHES.md), [PACKAGES.md](docs/PACKAGES.md), [BUNDLED_LIBRARIES.md](docs/BUNDLED_LIBRARIES.md).
+- `docs/`: [WEATHER.md](docs/WEATHER.md), [ECONOMY.md](docs/ECONOMY.md), [SHARED_STORAGE.md](docs/SHARED_STORAGE.md), [SHIPS.md](docs/SHIPS.md), [PATCHES.md](docs/PATCHES.md), [PACKAGES.md](docs/PACKAGES.md), [BUNDLED_LIBRARIES.md](docs/BUNDLED_LIBRARIES.md), [NEWS.md](docs/NEWS.md).
 - The workspace's plans: `DOCS\plans\CAMAFY_PLAN.md`, `SEASONS_PLAN.md`, `WEATHER_LIFE_PLAN.md`, `CELESTIAL_PLAN.md`, `COMMS_PLAN.md`; the rules every mod follows and the evidence behind them: `DOCS\LESSONS.md`.
 
 ## Licence

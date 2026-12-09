@@ -132,11 +132,15 @@ public final class CursorShapes {
     @Nullable
     private static Class<?> decidedBy;
 
+    /** A screen that sets the cursor itself (0.1.147: the in-game browser, whose page sets it); this patch leaves it alone. */
+    public interface OwnCursor {}
+
     /** Screens with a cursor of their own: Modern UI's, Resourceful Lib's cursor screens, FancyMenu's own. */
     private static final ClassValue<Boolean> OWN_CURSOR = new ClassValue<>() {
         @Override
         protected Boolean computeValue(Class<?> type) {
             if (type.getName().startsWith("de.keksuccino.fancymenu.")) return true;
+            if (OwnCursor.class.isAssignableFrom(type)) return true;
             for (String name : new String[]{"icyllis.modernui.mc.MuiScreen", "com.teamresourceful.resourcefullib.client.screens.CursorScreen"}) {
                 Class<?> c = load(name);
                 if (c != null && c.isAssignableFrom(type)) return true;

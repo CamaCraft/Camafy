@@ -7,7 +7,10 @@ import org.slf4j.LoggerFactory;
 
 /**
  * What Camafy does about Chunks Fade In's Distant Horizons support against Distant Horizons 3.3 (0.1.59, a temporary
- * patch until Chunks Fade In ships a 1.20 build for DH 3.3; upstream fixed it only for MC 26.3, in 3.0.29).
+ * patch until Chunks Fade In ships a 1.20 build for DH 3.3; upstream fixed it only for MC 26.3, in 3.0.29, and for 1.20
+ * in 3.0.30 of 2026-12-08, which needs DH 3.4: the version gate below leaves 3.0.30 as shipped, and this package can go
+ * once no pack runs 3.0.25. The guard on Chunks Fade In's per-LOD uniform is a patch of its own since 0.1.148,
+ * {@link ChunksFadeInDhUniforms}).
  *
  * <p>Chunks Fade In 3.0.25 for 1.20 (the last for 1.20) was built against DH 3.2. Against DH 3.3 two things in it break,
  * and nothing else: every DH class, field and method it names resolves in DH 3.3.3, and its terrain shader patches

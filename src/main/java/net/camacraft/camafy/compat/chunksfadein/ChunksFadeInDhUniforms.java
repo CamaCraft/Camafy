@@ -9,8 +9,9 @@ import java.lang.reflect.Method;
 /**
  * Chunks Fade In's per-LOD uniform goes only to Distant Horizons' own terrain program
  * ({@code render.chunksFadeInLodUniformsOnDhProgramOnly}, 0.1.67; mixin
- * {@code client.distanthorizons.DhMetaRendererFrameProgramMixin}, applied only while Camafy repairs Chunks Fade In's DH
- * support, {@link ChunksFadeInDh}).
+ * {@code client.distanthorizons.DhMetaRendererFrameProgramMixin}; patch {@code chunksfadein_lod_uniform} since 0.1.148,
+ * with any Chunks Fade In beside DH, before that only while Camafy repaired Chunks Fade In's DH support,
+ * {@link ChunksFadeInDh}).
  *
  * <p>The owner, 2026-10-30, the main pack: "please figure out why my recent world in the main pack is so damn laggy. I'm
  * getting like 90 fps when I used to get like 260". Chunks Fade In 3.0.25 fades each LOD section in with a uniform of
@@ -28,6 +29,12 @@ import java.lang.reflect.Method;
  * {@code bindUniforms} already skips, and put back when DH's own program draws again. Chunks Fade In's per-section fade
  * only ever existed in DH's own program (its shader patch), so nothing is lost. No DH or Chunks Fade In type is named
  * here: the frame's program, DH's own program and Chunks Fade In's field are found by name, once.
+ *
+ * <p>0.1.148: Chunks Fade In 3.0.30 (2026-12-08) supports DH 3.4 itself, so Camafy's repair stands aside for it, but
+ * it sets the same uniform the same way (its {@code modifyRender} binds each LOD buffer's fader into DH's program
+ * while Colorful Lighting's program draws): 196 fps against 393 with 3.0.25 and this guard, in a flat world with DH's
+ * default LOD distance (harness {@code perf_owner}); with the uniform skipped live, 399. The guard therefore no longer
+ * depends on the repair.
  *
  * @since 0.1.67
  */

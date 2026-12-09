@@ -80,6 +80,8 @@ public final class Patches {
                     "valkyrienskies", "client.ClientLevelShipShadowMixin client.EntityShadowOnShipMixin", "", ""),
             p("ship_placement_rotation", "An item used on a ship's block reads the player's facing in the ship's frame, so Vanilla Backport's cushions, Supplementaries' sign posts and hat stands and anything else placed by the player's yaw face the way the player does on a turned ship.",
                     "valkyrienskies", "vs.UseOnContextShipRotationMixin", "", ""),
+            p("ship_cushions", "Vanilla Backport's cushions put on a ship stay on its deck: kept with the ship's blocks as Valkyrien Skies keeps item frames and seats, they move and turn with it, are sat on there, are saved with it, go into the garage and between worlds with it, and come along when the blocks they rest on are assembled into a ship (more entity types through #camafy:ship_furniture); whoever sits on a seat kept with a ship (a cushion, a Create seat) is seated on it again when VS Genesis takes the ship between a planet and space.",
+                    "valkyrienskies vanillabackport genesis", "genesis.GenesisShipyardFacingMixin", "", ""),
             p("vs_terrain_scan", "Valkyrien Skies' terrain feed looks only at the chunks with a ticket of their own each tick, the only ones it takes, instead of at every chunk the world holds (its cost grew with every chunk a pre-generator kept in hand).",
                     "valkyrienskies", "vs.ChunkMapVsTerrainScanMixin vs.ServerLevelVsTerrainScanArmMixin vs.ServerLevelVsTerrainScanDisarmMixin", "camafy.vsTerrainScanTrace", ""),
             p("vs_shipyard_chunks", "Shipyard chunks: reads that don't load them, generated alone without a halo of chunk holders (no freeze for every new ship), relit at chunk borders.",
@@ -144,9 +146,12 @@ public final class Patches {
                     "distanthorizons", "", "", ""),
             p("dh_weather_fog_terrain", "In a weather's fog with Distant Horizons nothing past the fog shows through it: Embeddium draws the chunks out to the render distance (its fog occlusion left a band with no terrain before the LODs), and the LODs fog to the frame's fog colour.",
                     "distanthorizons embeddium", "client.embeddium.EmbeddiumWeatherFogOcclusionMixin", "", ""),
-            p("chunksfadein_dh", "Chunks Fade In 3.0.25's Distant Horizons support repaired for DH 3.3 and 3.4 (as shipped it crashes either at startup); on DH 3.4 Camafy does its LOD renderer, LOD section and SSAO parts itself.",
-                    "chunksfadein", "client.chunksfadein. client.distanthorizons.DhMetaRendererFrameProgramMixin client.distanthorizons.chunksfadein.",
-                    "camafy.chunksFadeInDhStandDown camafy.chunksFadeInDhRepair camafy.chunksFadeInLodUniformsOnDhProgramOnly", ""),
+            p("chunksfadein_dh", "Chunks Fade In 3.0.25's Distant Horizons support repaired for DH 3.3 and 3.4 (as shipped it crashes either at startup); on DH 3.4 Camafy does its LOD renderer, LOD section and SSAO parts itself. Chunks Fade In 3.0.30 supports DH 3.4 on its own, and the patch stands aside for it.",
+                    "chunksfadein", "client.chunksfadein. client.distanthorizons.chunksfadein.",
+                    "camafy.chunksFadeInDhStandDown camafy.chunksFadeInDhRepair", ""),
+            p("chunksfadein_lod_uniform", "Chunks Fade In's per-LOD fade value goes only to Distant Horizons' own LOD program: where another program draws the LODs (Colorful Lighting's colored LODs, a shader pack's) every LOD buffer raised an OpenGL error that DH parsed, half the frame rate with DH's LODs in view.",
+                    "chunksfadein", "client.distanthorizons.DhMetaRendererFrameProgramMixin",
+                    "camafy.chunksFadeInLodUniformsOnDhProgramOnly", ""),
             p("zpl_server_ponder", "Zero Point Labs 1.5.0's Ponder mixin is left out on a dedicated server, where it names a client-only class and stopped every Clockwork heat node's tick (gas thrusters, ducts).",
                     "zpl", "", "", ""),
             // ---- weather compat ----
@@ -157,6 +162,8 @@ public final class Patches {
                     "particlerain", "client.particlerain.", "camafy.particleRainSpriteMemory", ""),
             p("particle_rain_weather_pass", "Particle Rain 4.0.4's cancel of the whole weather pass is taken out: the local weather's sheets and the dimensions' weather renderers still draw, vanilla's rain and snow stay off.",
                     "particlerain", "", "camafy.particleRainWeatherPass", "moreweathers"),
+            p("lightning_blend", "Lightning is drawn additive, as the game means it: after another mod's shader without a blend mode (VS Genesis' planets, Wakes, The Sift, Clockwork) the lightning shader's own blend mode put the plain see-through blend over its render type's, and bolts were drawn dark grey against the sky.",
+                    "minecraft", "client.weather.ShaderInstanceLightningBlendMixin client.weather.BlendModeAccessor", "", ""),
             p("thirst_local_rain", "Thirst Was Taken's rain drinking follows the local weather.",
                     "thirst", "thirst.PlayerThirstRainMixin", "", "moreweathers"),
             p("carry_on_third_person", "Carry On 2.1 with Gravity Unbound: a carried mob is drawn in the carrier's arms in third person (Carry On zeroes its copy's old position and Gravity Unbound's ship-ride shift then moved it by minus its own place, far above and behind the camera).",
@@ -315,16 +322,21 @@ public final class Patches {
             p("pointblank_player_look", "Players holding a Point Blank 2.2 gun (other players, player NPCs) are drawn looking where they look, whatever this client's player holds: with Player Animator, Point Blank put the view's pitch and yaw back on a gun holder's head and arms only while the local player held a gun and no screen was open, so otherwise every gun holder's head pointed along its body, level.",
                     "pointblank playeranimator", "client.pointblankpose.", "camafy.pointBlankPlayerLook", "camafynpcs"),
             // ---- chat and text boxes (0.1.143) ----
-            p("emoji_shortcodes", "Modern UI's emoji shortcodes (:fire:, :heart:) work in every text box, not only the chat box: an anvil's name (Easy Anvils' too, and its name tag editor), signs, books, server screens, waypoint and waystone names; the table and the player's own switch are Modern UI's.",
+            p("emoji_shortcodes", "Modern UI's emoji shortcodes (:fire:, :heart:) work in every text box, not only the chat box: an anvil's name (Easy Anvils' too, and its name tag editor), signs, books, server screens, waypoint and waystone names, and in the chat box the message text of a command (/msg, /r, /p, /me, a report's reason), with Modern UI's completions there; the table and the player's own switch are Modern UI's.",
                     "modernui", "client.emoji.", "camafy.emojiShortcodes", ""),
             p("cursor_shapes", "The mouse cursor takes newer versions' shapes: a text cursor over a box, a pointing hand over buttons, sliders, tabs and links in the chat and in books, the arrow elsewhere (the system's own cursors; set only when the shape changes). Also over widgets no screen lists as its own: JEI's search box and arrows, a screen's buttons drawn by hand, other mods' buttons and fields by their class names, CreativeCore's controls (WaterFrames). Modern UI's, Resourceful Lib's (the quest book) and FancyMenu's screens keep their own.",
                     "minecraft", "client.cursor.", "camafy.cursorShapes", ""),
+            p("text_selection", "Text boxes select as newer versions' do: dragging the mouse over the text selects it, a double click selects the word under the mouse, a shift-click extends the selection by the shift key held at the click (the game read the last key pressed in the box, so a click after typing a capital letter selected). A click in a multi-line box moves its cursor (1.20.1's never did), and clicks land on the character clicked under Modern UI too. In the chat box, anvils, command blocks, the recipe book, JEI's search box and other mods' boxes built on the game's, one-line and multi-line. Books already did this; signs take no mouse in any version.",
+                    "minecraft", "client.text.", "camafy.textSelection", ""),
             p("chat_history", "The chat keeps more messages to scroll back through (camafy-client.toml [chat] historyLines, 1000; the game keeps 100).",
                     "minecraft", "client.chat.ChatComponentHistoryMixin", "camafy.chatHistory", ""),
             p("chat_smooth_scroll", "The open chat scrolls smoothly, gliding to where the mouse wheel sends it (camafy-client.toml [chat] smoothScroll, smoothScrollMillis).",
                     "minecraft", "client.chat.ChatComponentSmoothScrollMixin", "camafy.chatSmoothScroll", ""),
             p("chat_control", "Staff control the chat: /chat clear [players] empties players' chat on their screens, /chat off [time] [reason] and /chat on stop and start player chat (announced; staff with camafy.chat.bypass chat on), /chat slow <seconds> one message per player per so many seconds.",
-                    "minecraft", "", "", ""));
+                    "minecraft", "", "", ""),
+            // ---- the in-game browser (0.1.147) ----
+            p("browser_links", "Web links open in the in-game browser (Rinku's Chromium, which the pack starts with the game for FancyMenu) instead of the system browser: links in the chat, books, signs, server screens, FancyMenu's buttons and other mods' menus. The game's confirm screen still asks first and gets a third button, Open in my browser. Payment and sign-in pages go to the system browser, also when a page leads there (camafy-client.toml [browser] systemBrowserSites); [browser] blockedSites are opened nowhere; mailto:, discord: and file links go where they always went.",
+                    "rinku", "client.browser.", "camafy.browserLinks", ""));
 
     private static final Map<String, Patch> BY_ID = new LinkedHashMap<>();
 

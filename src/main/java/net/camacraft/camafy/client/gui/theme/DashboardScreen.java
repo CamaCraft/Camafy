@@ -8,19 +8,25 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 
+import net.camacraft.camafy.client.cursor.CursorShapes;
+
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
  * The CamaCraft dashboard as a screen to build on (the layout of CamaCraft Frontiers' faction dashboard): a centred
- * panel up to 480 x 300, a 50-pixel header with an accent stripe, a bold title, a subtitle and a chip at its right, a
- * row of tabs along its bottom with room for one button at the row's right end, a list area, a 20-pixel footer row for
- * buttons, a flash line for a few seconds' message, and a modal for confirmations and one-line prompts. A subclass
- * says what the tabs are and builds and draws each one; everything else is here. Since 0.1.44.
+ * panel up to 480 x 300, the shared header ({@link DashboardHeader}, since 0.1.146: a band with an accent stripe, a
+ * bold title, a subtitle and a chip at its right, the groups of tabs along its bottom with the pack's other menus at
+ * the right end, and a strip under it with the picked group's tabs and room for one small button), a list area, a
+ * 20-pixel footer row for buttons, a flash line for a few seconds' message, and a modal for confirmations and one-line
+ * prompts. A subclass says what the tabs are (and how they group, {@link #tabGroups}) and builds and draws each one;
+ * everything else is here. Since 0.1.44.
  *
  * <p>Widgets are rebuilt from scratch by {@link #rebuild()} (call it after anything the buttons depend on changes);
  * a subclass adds its own in {@link #buildTab} with {@link #add}. Scroll offsets are kept per tab ({@link #scroll}).
  */
-public abstract class DashboardScreen extends Screen {
+public abstract class DashboardScreen extends Screen implements CursorShapes.Hint {
     protected int left, top, panelWidth, panelHeight;
     /** Where a tab's content starts and the list area ends (the footer row sits below it). */
     protected int listTop, listBottom, footer;
@@ -42,6 +48,11 @@ public abstract class DashboardScreen extends Screen {
     private Component flash;
     private int flashColour;
     private long flashUntil;
+    /** The header's titles for the current size and tab (0.1.146). */
+    private final List<DashboardHeader.Hit> headerHits = new ArrayList<>();
+    /** The tab last open in each group (a group's title opens it again). */
+    @Nullable
+    private int[] lastInGroup;
 
     protected DashboardScreen(Component title, int tabs, int tab, @Nullable Screen parent) {
         super(title);
@@ -54,6 +65,16 @@ public abstract class DashboardScreen extends Screen {
 
     /** The tabs' titles, in order. */
     protected abstract Component[] tabTitles();
+
+    /**
+     * How the tabs group (0.1.146): each group's title in the header's row and the tabs its strip shows, in order. By
+     * default one group, titled with the screen's title, holding every tab.
+     */
+    protected List<DashboardHeader.Group> tabGroups() {
+        int[] all = new int[tabTitles().length];
+        for (int i = 0; i < all.length; i++) all[i] = i;
+        return List.of(new DashboardHeader.Group(title, all));
+    }
 
     /**
      * This menu's id in {@link DashboardLinks} when it registers itself there (its own link isn't shown as a tab);
@@ -120,7 +141,7 @@ public abstract class DashboardScreen extends Screen {
         panelHeight = Math.min(height - 24, 300);
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
-        listTop = top + 58;
+        listTop = top + DashboardHeader.CONTENT_TOP;
         listBottom = top + panelHeight - 30;
         footer = top + panelHeight - 25;
         rebuild();
@@ -128,6 +149,7 @@ public abstract class DashboardScreen extends Screen {
 
     /** Clears and adds every widget again. */
     protected void rebuild() {
+        layoutHeader();
         clearWidgets();
         promptBox = null;
         if (modalText != null) {
@@ -149,6 +171,13 @@ public abstract class DashboardScreen extends Screen {
 
     public int tab() {
         return tab;
+    }
+
+    /** The small button at the right end of the tabs' strip (a refresh, say; 0.1.146), with its tooltip. */
+    protected ThemedButton stripButton(Component label, @Nullable Component tooltip, ThemedButton.OnPress onPress) {
+        ThemedButton b = addRenderableWidget(ThemedButton.of(label, DashboardHeader.stripButtonX(left, panelWidth), DashboardHeader.stripButtonY(top), 16, 12, onPress));
+        b.tooltip(tooltip);
+        return b;
     }
 
     /** A themed button in the footer row (or anywhere). */
@@ -230,7 +259,7 @@ public abstract class DashboardScreen extends Screen {
         return parent;
     }
 
-    /** A message over the footer for four seconds, red. */
+    /** A message over the footer for five seconds, red. */
     public void flash(Component message) {
         flash(message, DashboardTheme.BAD);
     }
@@ -238,7 +267,7 @@ public abstract class DashboardScreen extends Screen {
     public void flash(Component message, int colour) {
         flash = message;
         flashColour = colour;
-        flashUntil = System.currentTimeMillis() + 4000;
+        flashUntil = System.currentTimeMillis() + 5000;
     }
 
     // ---- drawing ----
@@ -258,47 +287,58 @@ public abstract class DashboardScreen extends Screen {
         }
         super.render(g, mouseX, mouseY, partialTick);
         if (flash != null && System.currentTimeMillis() < flashUntil) {
-            g.drawString(font, flash, left + 10, listBottom - 10, flashColour, false);
+            // on the line above the footer row, on the panel's colour over whatever list ends there
+            int y = top + panelHeight - 37;
+            List<net.minecraft.util.FormattedCharSequence> lines = font.split(flash, panelWidth - 20);
+            if (!lines.isEmpty()) {
+                g.fill(left + 6, y - 2, left + panelWidth - 6, y + 10, DashboardTheme.BG | 0xFF000000);
+                g.drawString(font, lines.get(0), left + 10, y, flashColour, false);
+            }
         }
     }
 
     private void drawHeader(GuiGraphics g, int mouseX, int mouseY) {
         int accent = accent();
-        DashboardTheme.header(g, left, top, panelWidth, 50, accent);
-        g.drawString(font, title.copy().withStyle(ChatFormatting.BOLD), left + 10, top + 7, DashboardTheme.TEXT, false);
-        Component sub = subtitle();
-        if (sub != null) g.drawString(font, sub, left + 10, top + 19, DashboardTheme.MUTED, false);
+        DashboardHeader.band(g, left, top, panelWidth, accent);
         Component chip = chip();
-        if (chip != null) DashboardTheme.chip(g, font, chip, left + panelWidth - 8, top + 6, chipColour());
-        Component[] tabs = allTabs();
-        int own = tabTitles().length;
-        int tx = left + 10;
-        int gap = tabGap(tabs);
-        for (int i = 0; i < tabs.length; i++) {
-            int w = font.width(tabs[i]);
-            boolean hover = modalText == null && mouseX >= tx - 4 && mouseX < tx + w + 4 && mouseY >= top + 33 && mouseY < top + 50;
-            if (i == own) g.fill(tx - gap / 2 - 1, top + 36, tx - gap / 2, top + 46, DashboardTheme.LINE);
-            int idle = i < own ? DashboardTheme.MUTED : 0xFF7E8296;
-            g.drawString(font, tabs[i], tx, top + 37, i == tab ? DashboardTheme.TEXT : hover ? 0xFFC8C8D0 : idle, false);
-            if (i == tab) g.fill(tx - 2, top + 48, tx + w + 2, top + 50, accent);
-            tx += w + gap;
+        int textEnd = chip != null ? DashboardHeader.chip(g, font, chip, left, top, panelWidth, chipColour()) - 8 : left + panelWidth - 10;
+        DashboardHeader.title(g, font, title, left, top, textEnd - (left + 10));
+        Component sub = subtitle();
+        if (sub != null) DashboardHeader.subtitle(g, font, sub, left, top, textEnd - (left + 10));
+        DashboardHeader.titles(g, font, headerHits, top, accent, groupOf(tab), tab, mouseX, mouseY, modalText == null);
+    }
+
+    /** Lays out the header's titles for the current size and tab. */
+    private void layoutHeader() {
+        List<DashboardHeader.Group> groups = tabGroups();
+        if (lastInGroup == null || lastInGroup.length != groups.size()) {
+            lastInGroup = new int[groups.size()];
+            for (int g = 0; g < groups.size(); g++) lastInGroup[g] = groups.get(g).tabs().length > 0 ? groups.get(g).tabs()[0] : 0;
         }
+        int group = groupOf(tab);
+        if (group >= 0) lastInGroup[group] = tab;
+        List<Component> links = new ArrayList<>();
+        for (DashboardLinks.Link link : DashboardLinks.all(linkId())) links.add(link.title());
+        headerHits.clear();
+        headerHits.addAll(DashboardHeader.layout(font, left, top, panelWidth, groups, group, tabTitles(), links));
     }
 
-    /** This menu's tabs, then a tab per other registered menu ({@link DashboardLinks}). */
-    private Component[] allTabs() {
-        Component[] own = tabTitles();
-        java.util.List<DashboardLinks.Link> links = DashboardLinks.all(linkId());
-        if (links.isEmpty()) return own;
-        Component[] all = java.util.Arrays.copyOf(own, own.length + links.size());
-        for (int i = 0; i < links.size(); i++) all[own.length + i] = links.get(i).title();
-        return all;
+    /** The group the tab is in (-1 for none). */
+    protected int groupOf(int tab) {
+        List<DashboardHeader.Group> groups = tabGroups();
+        for (int g = 0; g < groups.size(); g++) for (int t : groups.get(g).tabs()) if (t == tab) return g;
+        return -1;
     }
 
-    private int tabGap(Component[] tabs) {
-        int titles = 0;
-        for (Component t : tabs) titles += font.width(t);
-        return Mth.clamp((panelWidth - 70 - titles) / Math.max(1, tabs.length - 1), 6, 14);
+    /** What the header's titles are now (for the pack harness: kind, x, y, w, h, label per title). */
+    public List<String> headerLayout() {
+        return DashboardHeader.describe(headerHits, null, null);
+    }
+
+    @Override
+    @Nullable
+    public CursorShapes.Shape cursorShape(double mouseX, double mouseY) {
+        return modalText == null ? DashboardHeader.cursor(headerHits, mouseX, mouseY, groupOf(tab), tab) : null;
     }
 
     private void drawModal(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
@@ -338,23 +378,18 @@ public abstract class DashboardScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (modalText != null) return super.mouseClicked(mouseX, mouseY, button);
-        Component[] tabs = allTabs();
-        int own = tabTitles().length;
-        int tx = left + 10;
-        int gap = tabGap(tabs);
-        for (int i = 0; i < tabs.length; i++) {
-            int w = font.width(tabs[i]);
-            if (mouseX >= tx - 4 && mouseX < tx + w + 4 && mouseY >= top + 33 && mouseY < top + 50) {
-                if (i < own) {
-                    showTab(i);
-                } else {
-                    // Another menu: it opens in this one's place and goes back where this one would.
-                    java.util.List<DashboardLinks.Link> links = DashboardLinks.all(linkId());
-                    if (i - own < links.size()) links.get(i - own).open().accept(parent);
-                }
-                return true;
+        DashboardHeader.Hit hit = DashboardHeader.hit(headerHits, mouseX, mouseY);
+        if (hit != null) {
+            if (hit.link() >= 0) {
+                // Another menu: it opens in this one's place and goes back where this one would.
+                List<DashboardLinks.Link> links = DashboardLinks.all(linkId());
+                if (hit.link() < links.size()) links.get(hit.link()).open().accept(parent);
+            } else if (hit.group() >= 0) {
+                if (lastInGroup != null && hit.group() < lastInGroup.length) showTab(lastInGroup[hit.group()]);
+            } else {
+                showTab(hit.tab());
             }
-            tx += w + gap;
+            return true;
         }
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
         if (mouseX < left || mouseX >= left + panelWidth || mouseY < listTop || mouseY >= top + panelHeight) return false;

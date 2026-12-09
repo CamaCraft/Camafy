@@ -716,6 +716,7 @@ public final class CamafyConfig {
         net.camacraft.camafy.protection.LoginProtectionConfig.define(b); // [loginProtection] protected until in control after a login or a hop (0.1.129)
         net.camacraft.camafy.compat.pingwheel.PingCircleConfig.define(b); // [pingWheel] who sees a ping in Ping Wheel's default channel (0.1.139)
         net.camacraft.camafy.compat.waterframes.WaterFramesLinksConfig.define(b); // [waterframes] the sites WaterFrames 3's displays may show (0.1.144)
+        net.camacraft.camafy.news.NewsConfig.define(b); // [news] news and patch notes from the website (0.1.147)
         SPEC = b.build();
     }
 

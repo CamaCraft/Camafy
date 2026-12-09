@@ -422,7 +422,7 @@ Layouts hold other elements in `children`. Elements may be nested at most 12 dee
 | `grid` | `children`, `columns` (1 to 16, default 2), `gap` | Children in equal columns, left to right, then down. |
 | `panel` | `children`, `title` (text), `gap` | A card with an optional title: groups a section. |
 | `list` | `children`, `height` (20 to 2000), `gap` | A column that scrolls on its own inside `height` pixels. The mouse wheel passes on to the body's scroll at the list's ends. |
-| `tabs` | `children` (or `tabs`): only `tab` elements | Tab buttons, and the chosen tab's children under them. An entry without a `type` is a `tab`. |
+| `tabs` | `children` (or `tabs`): only `tab` elements; `value`: the id of the tab shown first | Tab buttons, and the chosen tab's children under them. An entry without a `type` is a `tab`. Without a `value` the first tab is shown; the player's own choice is kept across updates and a redraw of the same id. |
 | `tab` | `label` (text), `children` | One tab. Only inside `tabs`. |
 | `spacer` | `height` (0 to 256), `width` | Empty space. |
 | `separator` | | A thin horizontal line. |

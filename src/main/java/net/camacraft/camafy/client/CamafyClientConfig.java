@@ -211,7 +211,7 @@ public final class CamafyClientConfig {
                         "Lighting's colored LODs, on by default; a shader pack's), and there every LOD buffer raised an OpenGL error",
                         "that DH then parsed and ignored: thousands a frame, about 3 ms of every frame at a 256-chunk LOD distance.",
                         "On: Chunks Fade In's uniform is held back while another program draws the LODs (its fade only ever existed",
-                        "in DH's own program). Read live; only while Camafy repairs Chunks Fade In for DH 3.3;",
+                        "in DH's own program). Read live; with any Chunks Fade In beside Distant Horizons (patch chunksfadein_lod_uniform);",
                         "-Dcamafy.chunksFadeInLodUniformsOnDhProgramOnly=false leaves it as shipped.")
                 .define("chunksFadeInLodUniformsOnDhProgramOnly", true);
         FLUID_IN_CAMERA_ONCE_PER_FRAME = b.comment(
@@ -358,6 +358,7 @@ public final class CamafyClientConfig {
         net.camacraft.camafy.client.compat.ironsspellbooks.ManaHudConfig.define(b); // [manaHud] Iron's Spells' mana on the HUD (0.1.139, patch irons_mana_hud)
         net.camacraft.camafy.client.screen.ScreenClientConfig.define(b); // [screens] pictures from links in server screens (0.1.139)
         net.camacraft.camafy.client.chat.ChatView.define(b); // [chat] the chat's history and smooth scrolling (0.1.143, patches chat_history, chat_smooth_scroll)
+        net.camacraft.camafy.client.browser.BrowserSettings.define(b); // [browser] the in-game browser and the links it opens (0.1.147, patch browser_links)
         SPEC = b.build();
     }
 
@@ -616,7 +617,7 @@ public final class CamafyClientConfig {
      * @since 0.1.67
      */
     public static boolean chunksFadeInLodUniformsOnDhProgramOnly() {
-        if (!net.camacraft.camafy.patch.Patches.isOn("chunksfadein_dh")) return false;
+        if (!net.camacraft.camafy.patch.Patches.isOn("chunksfadein_lod_uniform")) return false;
         return ConfigUtil.getOr(CHUNKS_FADE_IN_LOD_UNIFORMS_ON_DH_PROGRAM_ONLY, true);
     }
 

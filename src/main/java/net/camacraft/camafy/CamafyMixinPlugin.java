@@ -134,7 +134,8 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     private static final String DH_LOD_NEAR_CLIP_MIXIN = "net.camacraft.camafy.mixin.client.distanthorizons.DhTerrainNearClipMixin";
     /**
      * Chunks Fade In's per-LOD uniform only on Distant Horizons' own program (compat.chunksfadein.ChunksFadeInDhUniforms,
-     * 0.1.67): only while Camafy repairs Chunks Fade In for DH 3.3 or 3.4, and not with
+     * 0.1.67, patch chunksfadein_lod_uniform): with any Chunks Fade In beside DH (0.1.148: 3.0.30 sets the uniform itself
+     * on DH 3.4, where Camafy's repair set it for 3.0.25), and not with
      * {@code -Dcamafy.chunksFadeInLodUniformsOnDhProgramOnly=false}; its own gate, before the package's.
      */
     private static final String DH_FRAME_PROGRAM_MIXIN = "net.camacraft.camafy.mixin.client.distanthorizons.DhMetaRendererFrameProgramMixin";
@@ -313,8 +314,9 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
                     && net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.dh34();
         }
         if (mixinClassName.equals(DH_FRAME_PROGRAM_MIXIN)) {
-            // 0.1.67: Chunks Fade In's per-LOD uniform only on DH's own program; only where Camafy repairs Chunks Fade In
-            return net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.mode() == net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.Mode.REPAIR
+            // 0.1.67: Chunks Fade In's per-LOD uniform only on DH's own program; 0.1.148: with any Chunks Fade In beside DH,
+            // not only where Camafy repairs it (3.0.30 raised the same error per LOD buffer: 196 fps against 399)
+            return hasMod("chunksfadein") && hasMod("distanthorizons")
                     && !"false".equals(System.getProperty("camafy.chunksFadeInLodUniformsOnDhProgramOnly"));
         }
         if (mixinClassName.equals(DH_LOD_NEAR_CLIP_MIXIN)) {
@@ -345,6 +347,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.panoramascreens.")) {
             // 0.1.130: Panorama Screens 1.0's panorama turned by the real time between frames (patch panorama_screens_spin)
             return modVersionInLine("panorama_screens", "1.0");
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.browser.fancymenu.")) {
+            // 0.1.147: FancyMenu 3's own link opening offered to the in-game browser (patch browser_links)
+            return hasMod("fancymenu");
         }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.fancymenu.")) {
             // 0.1.130: FancyMenu 3.9's panorama keeps its 16:9 width on a wider screen (patch panorama_wide_fov);
