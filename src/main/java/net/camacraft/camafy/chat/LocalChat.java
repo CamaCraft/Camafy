@@ -90,10 +90,14 @@ public final class LocalChat {
 
     /** Called once from Camafy's constructor. */
     public static void init(IEventBus forge) {
-        CamafyCommands.add("ch", "local chat: your channel (talk, shout, faction, team), cycle, and the prefixes");
+        CamafyCommands.add("ch", "chat channels: /ch <channel> to talk there, /ch <channel> <text> for one line, hide/show, cycle");
         forge.addListener((RegisterCommandsEvent e) -> ChatCommand.register(e.getDispatcher()));
+        // 0.1.152: the [chat] shortcuts after every other mod's commands, so a name one of them has is shared, not lost
+        forge.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST, (RegisterCommandsEvent e) -> ChatCommand.registerShortcuts(e.getDispatcher()));
         forge.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> SHOUT_READY_AT.remove(e.getEntity().getUUID()));
         Teams.listen(LocalChat::teamsChanged);
+        ChatChannels.registerNodes(); // 0.1.152: camafy.channel.<id>.send|read
+        ChatTabs.init(forge);          // 0.1.152: a history per channel on clients, once a mod turns it on
         PrivateMessages.init(forge); // 0.1.123: /msg with room for whispers to other servers and ignore lists
     }
 
@@ -187,7 +191,10 @@ public final class LocalChat {
 
     // ---- channels picked ---------------------------------------------------------------------------------------------
 
-    /** The channel {@code player} picked with {@code /ch} (talk until they pick another; kept with the player). */
+    /**
+     * The channel {@code player} picked with {@code /ch} (talk until they pick another; kept with the player). A channel
+     * another mod adds ({@link ChatChannels.Extra}) reads as talk here: {@link #activeId} names it.
+     */
     public static ChatChannel channelOf(ServerPlayer player) {
         ChatChannel c = ChatChannel.byId(player.getPersistentData().getString(CHANNEL_KEY));
         return c == null || !c.pickable() ? ChatChannel.TALK : c;
@@ -198,11 +205,47 @@ public final class LocalChat {
         else player.getPersistentData().putString(CHANNEL_KEY, channel.id());
     }
 
-    /** The team {@link ChatChannel#TEAM} reaches for {@code player}: their running match's team, else their party. */
+    /**
+     * The id of the channel {@code player} talks on (0.1.152): one of Camafy's ({@link #channelOf}) or one another mod
+     * adds, while it is there for them (available, and they may talk on it); talk otherwise.
+     */
+    public static String activeId(ServerPlayer player) {
+        String id = player.getPersistentData().getString(CHANNEL_KEY);
+        if (!id.isEmpty() && ChatChannel.byId(id) == null) {
+            ChatChannels.Extra x = ChatChannels.extra(id);
+            if (x != null && x.available(player) && ChatChannels.maySend(player, x.id())) return x.id();
+            return ChatChannel.TALK.id();
+        }
+        return channelOf(player).id();
+    }
+
+    /** Picks the channel {@code id} (Camafy's or an extra one) for {@code player}; talk for an unknown id. */
+    public static void setActive(ServerPlayer player, String id) {
+        ChatChannel c = ChatChannel.byId(id);
+        if (c != null) setChannel(player, c);
+        else if (ChatChannels.extra(id) != null) player.getPersistentData().putString(CHANNEL_KEY, ChatChannels.extra(id).id());
+        else setChannel(player, ChatChannel.TALK);
+        ChatTabs.refresh(player);
+    }
+
+    /** The tab the player's lines show in ({@link ChatTabs}): their channel's, talk for shout. */
+    public static String activeTab(ServerPlayer player) {
+        String id = activeId(player);
+        ChatChannel c = ChatChannel.byId(id);
+        if (c == null) return id;
+        String tab = ChatChannels.tabOf(c);
+        return tab == null ? "talk" : tab;
+    }
+
+    /**
+     * The team {@link ChatChannel#TEAM} reaches for {@code player}: their running match's team, else their party (only
+     * while no mod adds a party channel of its own: CamaCraft Social's {@code party} reaches the party on every server).
+     */
     @Nullable
     public static Team teamChannelTeam(ServerPlayer player) {
         Team t = Teams.of(player, TeamKind.MATCH_TEAM);
-        return t != null ? t : Teams.of(player, TeamKind.PARTY);
+        if (t != null || ChatChannels.extra("party") != null) return t;
+        return Teams.of(player, TeamKind.PARTY);
     }
 
     /** Whether {@code player} could use {@code channel} right now (has a faction, a team). */
@@ -216,9 +259,11 @@ public final class LocalChat {
     }
 
     private static void teamsChanged(ServerPlayer player) {
+        ChatTabs.channelsChanged(player); // 0.1.152: /ch, the shortcuts and the tabs follow a party or team change at once
         ChatChannel picked = channelOf(player);
         if (picked == ChatChannel.TALK || picked == ChatChannel.SHOUT || available(player, picked)) return;
         setChannel(player, ChatChannel.TALK);
+        ChatTabs.refresh(player);
         if (ChatConfig.localChat()) {
             player.sendSystemMessage(Component.translatableWithFallback("camafy.chat.reset",
                     "Your chat channel %s is gone: you now talk to players nearby.", picked.displayName()).withStyle(s -> s.withColor(0xAAAAAA)));
@@ -343,7 +388,7 @@ public final class LocalChat {
         for (ServerPlayer p : candidates) {
             if (p == sender) continue; // every listed player, as vanilla's broadcast (a player mid dimension change too)
             // a match's spectators hear the living nearby, as anyone does; only their own chat stays among them
-            if (within(sender, p, range) && mayHear(sender, p)) out.add(p);
+            if (within(sender, p, range) && mayHear(sender, p) && ChatChannels.mayRead(p, channel.id())) out.add(p);
         }
         return new Selection(channel, out, tag(channel, null), null, false);
     }
@@ -354,7 +399,7 @@ public final class LocalChat {
         out.add(sender);
         for (ServerPlayer p : candidates) {
             if (p == sender || !members.contains(p)) continue;
-            if (mayHear(sender, p)) out.add(p);
+            if (mayHear(sender, p) && ChatChannels.mayRead(p, channel.id())) out.add(p);
         }
         return new Selection(channel, out, tag(channel, team), null, false);
     }
@@ -402,11 +447,34 @@ public final class LocalChat {
         }
     }
 
+    /**
+     * One line {@code sender} says on Camafy's channel {@code channel} with {@code /ch <channel> <text>} (0.1.152): routed
+     * as a prefix would route it (the routers first, then the channel), still the signed message the command carried.
+     */
+    public static void sayOn(ServerPlayer sender, ChatChannel channel, PlayerChatMessage message) {
+        PlayerList list = sender.server.getPlayerList();
+        ChatType.Bound bound = ChatType.bind(ChatType.CHAT, sender);
+        try {
+            // local chat off: talk is everyone, as plain chat is then (vanilla's broadcast, through the mixin)
+            if (!routePlayerChat(list, message, sender, bound, channel)) list.broadcastChatMessage(message, sender, bound);
+        } catch (Throwable t) {
+            LogOnce.error(Camafy.LOGGER, "camafy-local-chat-say", "[Camafy] local chat failed on a /ch line; it was not delivered (logged once)", t);
+        }
+    }
+
     private static boolean routePlayerChat(PlayerList list, PlayerChatMessage message, ServerPlayer sender, ChatType.Bound bound) {
+        return routePlayerChat(list, message, sender, bound, null);
+    }
+
+    private static boolean routePlayerChat(PlayerList list, PlayerChatMessage message, ServerPlayer sender, ChatType.Bound bound,
+                                           @Nullable ChatChannel forced) {
         String raw = message.signedContent();
         boolean local = ChatConfig.localChat();
-        Parsed parsed = parse(raw);
-        ChatChannel channel = parsed.channel() != null ? parsed.channel() : local ? channelOf(sender) : ChatChannel.TALK;
+        Parsed parsed = forced != null ? new Parsed(forced, raw, 0) : parse(raw);
+        // 0.1.152: a channel another mod adds (CamaCraft Social's global, staff, party), picked with /ch
+        String active = parsed.channel() == null ? activeId(sender) : null;
+        ChatChannels.Extra extra = active == null ? null : ChatChannels.extra(active);
+        ChatChannel channel = parsed.channel() != null ? parsed.channel() : local && extra == null ? channelOf(sender) : ChatChannel.TALK;
         ChatRequest request = new ChatRequest(sender, parsed.text(), channel, parsed.channel() != null, local);
 
         for (Entry e : ROUTERS) {
@@ -428,20 +496,38 @@ public final class LocalChat {
             to.add(sender);
             for (ServerPlayer p : route.recipients()) if (p != null && p != sender) to.add(p);
             PlayerChatMessage sent = withText(message, parsed, raw);
-            deliver(list, sent, sender, formatted(sender, sent, bound, route.tag(), String.valueOf(route.label())), to);
+            // 0.1.152: a router that carries the channel asked for (Frontiers' faction line) files it under that channel's
+            // tab; a router's own route (a match's team, its spectators, everyone) shows in every tab
+            String tab = channel.id().equals(route.label()) || channel == ChatChannel.SHOUT && "shout".equals(route.label())
+                    ? ChatChannels.tabOf(channel) : null;
+            deliver(list, sent, sender, formatted(sender, sent, bound, route.tag(), String.valueOf(route.label())), to, null, tab);
             record("chat", sender, channel.id(), e.id + ":" + route.label(), to, parsed.text(), null);
+            return true;
+        }
+
+        if (extra != null) {
+            // 0.1.152: the line goes to the extra channel the sender talks on, delivered by its mod
+            Component why = ChatChannels.maySend(sender, extra.id()) ? extra.refusal(sender)
+                    : Component.translatableWithFallback("camafy.chat.no_send", "You can't talk in %s.", ChatChannels.displayName(extra.id()));
+            if (why != null) {
+                sender.sendSystemMessage(why.copy().withStyle(s -> s.getColor() == null ? s.withColor(0xFF5555) : s));
+                record("refused", sender, extra.id(), extra.id(), List.of(), parsed.text(), why);
+                return true;
+            }
+            extra.say(sender.createCommandSourceStack(), message);
+            record("chat", sender, extra.id(), extra.id(), List.of(sender), parsed.text(), null);
             return true;
         }
 
         if (!local) {
             // vanilla's broadcast, without anyone a router keeps the sender from (an isolated match)
-            if (ROUTERS.isEmpty() && formatter == null) return false;
+            if (ROUTERS.isEmpty() && formatter == null && !ChatTabs.enabled()) return false;
             List<ServerPlayer> to = new ArrayList<>();
             for (ServerPlayer p : list.getPlayers()) if (mayHear(sender, p)) to.add(p);
             // 0.1.134: a formatter's layout for plain public chat (its bound; vanilla's own when it declines)
             ChatType.Bound laidOut = formatter == null ? bound : formatted(sender, message, bound, null, "all");
-            if (laidOut == bound && to.size() == list.getPlayers().size()) return false;
-            deliver(list, message, sender, laidOut, to);
+            if (laidOut == bound && to.size() == list.getPlayers().size() && !ChatTabs.enabled()) return false;
+            deliver(list, message, sender, laidOut, to, null, ChatChannels.tabOf(ChatChannel.TALK));
             record("chat", sender, "all", "vanilla-isolated", to, raw, null);
             return true;
         }
@@ -461,7 +547,8 @@ public final class LocalChat {
             SHOUT_READY_AT.put(sender.getUUID(), Util.getMillis() + ChatConfig.shoutCooldownSeconds() * 1000L);
         }
         PlayerChatMessage shown = withText(message, parsed, raw);
-        deliver(list, shown, sender, formatted(sender, shown, bound, sel.tag(), sel.channel().id()), sel.recipients());
+        deliver(list, shown, sender, formatted(sender, shown, bound, sel.tag(), sel.channel().id()), sel.recipients(), null,
+                ChatChannels.tabOf(sel.channel()));
         record("chat", sender, sel.channel().id(), sel.channel().id(), sel.recipients(), parsed.text(), null);
         if (sel.recipients().size() <= 1 && ChatConfig.tellWhenNobodyHears()
                 && (sel.channel() == ChatChannel.TALK || sel.channel() == ChatChannel.SHOUT)) {
@@ -483,7 +570,7 @@ public final class LocalChat {
             if (type == null || !type.equals(ChatType.EMOTE_COMMAND.location())) return false; // /say stays server-wide
             Selection sel = select(sender, ChatChannel.TALK, false, list.getPlayers());
             if (sel.refusal() != null) return false;
-            deliver(list, message, sender, bound, sel.recipients(), source);
+            deliver(list, message, sender, bound, sel.recipients(), source, ChatChannels.tabOf(ChatChannel.TALK));
             record("emote", sender, sel.channel().id(), "me", sel.recipients(), message.signedContent(), null);
             return true;
         } catch (Throwable t) {
@@ -543,14 +630,12 @@ public final class LocalChat {
         return message;
     }
 
+    /**
+     * Vanilla's broadcast loop ({@code PlayerList.broadcastChatMessage}) over {@code recipients} only; {@code tab} marks
+     * each line for the clients' per-channel chat ({@link ChatTabs}, null: shown in every tab).
+     */
     private static void deliver(PlayerList list, PlayerChatMessage message, ServerPlayer sender, ChatType.Bound bound,
-                                Collection<ServerPlayer> recipients) {
-        deliver(list, message, sender, bound, recipients, null);
-    }
-
-    /** Vanilla's broadcast loop ({@code PlayerList.broadcastChatMessage}) over {@code recipients} only. */
-    private static void deliver(PlayerList list, PlayerChatMessage message, ServerPlayer sender, ChatType.Bound bound,
-                                Collection<ServerPlayer> recipients, @Nullable CommandSourceStack source) {
+                                Collection<ServerPlayer> recipients, @Nullable CommandSourceStack source, @Nullable String tab) {
         boolean trusted = message.hasSignature() && !message.hasExpiredServer(Instant.now());
         list.getServer().logChatMessage(message.decoratedContent(), bound, trusted ? null : "Not Secure");
         OutgoingChatMessage outgoing = OutgoingChatMessage.create(message);
@@ -559,6 +644,7 @@ public final class LocalChat {
         for (ServerPlayer p : list.getPlayers()) {
             if (!to.contains(p)) continue;
             boolean filter = source != null ? source.shouldFilterMessageTo(p) : sender.shouldFilterMessageTo(p);
+            ChatTabs.tag(p, tab, message);
             p.sendChatMessage(outgoing, filter, bound);
             fullyFiltered |= filter && message.isFullyFiltered();
         }
@@ -572,6 +658,35 @@ public final class LocalChat {
         RECENT.addLast(new Delivered(kind, sender.getGameProfile().getName(), channel, label, names, text,
                 refusal == null ? null : refusal.getString(), Util.getMillis()));
         while (RECENT.size() > RECENT_MAX) RECENT.pollFirst();
+    }
+
+    /**
+     * The players on this server a line of {@code sender}'s would reach on the channel they talk on (0.1.152; the sender
+     * first): talk or shout range, their faction or team, an extra channel's readers here; everyone who may hear them
+     * while local chat is off. For things a player shows in chat ({@link ChatShares}).
+     */
+    public static List<ServerPlayer> recipientsOf(ServerPlayer sender) {
+        List<ServerPlayer> players = sender.server.getPlayerList().getPlayers();
+        ChatChannels.Extra extra = ChatChannels.extra(activeId(sender));
+        List<ServerPlayer> out = new ArrayList<>();
+        out.add(sender);
+        if (extra != null) {
+            for (ServerPlayer p : extra.recipients(sender)) if (p != null && p != sender && mayHear(sender, p)) out.add(p);
+            return out;
+        }
+        if (!ChatConfig.localChat()) {
+            for (ServerPlayer p : players) if (p != sender && mayHear(sender, p)) out.add(p);
+            return out;
+        }
+        ChatChannel c = channelOf(sender);
+        Selection sel = c == ChatChannel.SHOUT ? near(sender, ChatChannel.SHOUT, ChatConfig.shoutRange(), players)
+                : select(sender, c, false, players);
+        return sel.refusal() != null ? out : sel.recipients();
+    }
+
+    /** Records an item shown in chat (for {@code /ch debug} and the harness). */
+    static void recordShare(ServerPlayer sender, String tab, Collection<ServerPlayer> to) {
+        record("share", sender, tab, "share", to, "", null);
     }
 
     /** The last messages Camafy delivered or refused, oldest first (at most 64). */

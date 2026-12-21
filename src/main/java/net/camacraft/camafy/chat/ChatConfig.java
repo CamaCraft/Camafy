@@ -20,6 +20,7 @@ public final class ChatConfig {
     static ForgeConfigSpec.BooleanValue ADVANCEMENTS_NEARBY;
     static ForgeConfigSpec.BooleanValue EMOTES_NEARBY;
     static ForgeConfigSpec.BooleanValue TELL_WHEN_NOBODY_HEARS;
+    static ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> SHORTCUTS;
 
     private ChatConfig() {}
 
@@ -60,6 +61,13 @@ public final class ChatConfig {
                 .define("emotesNearby", true);
         TELL_WHEN_NOBODY_HEARS = b.comment("A player whose talk or shout reached nobody is told so above the hotbar.")
                 .define("tellWhenNobodyHears", true);
+        SHORTCUTS = b.comment("One-line commands for chat channels, \"name=channel\": /g <text> says one line in global without",
+                        "switching (the same as /ch global <text>). Each is offered only to players who may talk on its channel",
+                        "(a staff channel's never reaches the others' completion). Channels: talk, shout, faction, team, and those",
+                        "another mod adds (CamaCraft Social: global, staff, party). Empty: /ch alone. Read when commands are",
+                        "registered (a server start, /reload). A name another mod's command already has is left out, with a",
+                        "warning naming that mod: pick another name for it here.")
+                .defineListAllowEmpty("shortcutCommands", DEFAULT_SHORTCUTS, o -> o instanceof String);
         b.pop();
     }
 
@@ -106,5 +114,15 @@ public final class ChatConfig {
 
     public static boolean tellWhenNobodyHears() {
         return ConfigUtil.getOr(TELL_WHEN_NOBODY_HEARS, true);
+    }
+
+    /** The one-line commands by default: names no mod of the CamaCraft pack has (SecurityCraft has /sc). */
+    static final java.util.List<String> DEFAULT_SHORTCUTS = java.util.List.of("g=global", "staff=staff", "pc=party");
+
+    /** {@code [chat] shortcutCommands}: "name=channel" one-line commands (0.1.152). */
+    @SuppressWarnings("unchecked")
+    public static java.util.List<String> shortcuts() {
+        java.util.List<? extends String> l = ConfigUtil.getOr(SHORTCUTS, DEFAULT_SHORTCUTS);
+        return (java.util.List<String>) l;
     }
 }

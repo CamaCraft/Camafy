@@ -73,6 +73,8 @@ public final class ShipRef {
     private static final int MAX_CONTACT_CELLS = 65_536;
     /** Depths below the feet {@link #isUnderfoot} probes (steps, slabs, a gap). */
     private static final double[] UNDERFOOT_DEPTHS = {0.1, 0.65, 1.2};
+    /** Cells under the middle of a body {@link #isInside} looks for the ship's blocks in (a jump, a step down into a hold). */
+    private static final int INSIDE_DEPTH = 4;
 
     private final long id;
     private final WeakReference<Level> level;
@@ -517,6 +519,40 @@ public final class ShipRef {
                 if (!blocks.isInside(cursor)) continue;
                 if (!reader.get(cursor).isAir()) return true;
             }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the entity is within this ship or right over it: the middle of its box (or of the vehicle it rides), taken
+     * into ship space, lies over the ship's blocks' footprint, no lower than its lowest blocks and at most
+     * {@value #INSIDE_DEPTH} cells above its highest, with a block of the ship in its own cell or in the
+     * {@value #INSIDE_DEPTH} cells under it (ship space). That is someone in a cabin or a hold, on a ladder or a mast, or
+     * at the top of a jump on the deck; it is never someone beside the hull, under an overhang or in the gap of an
+     * L-shaped hull, where the ship's blocks are not under them. Loaded chunks only. Since 0.1.158.
+     */
+    public boolean isInside(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        Level lvl = level();
+        if (lvl == null) return false;
+        BoundingBox blocks = shipyardBlocks();
+        Matrix4d worldToShip = blocks == null ? null : matrix(Pose.TICK, false);
+        if (worldToShip == null) return false;
+        Entity body = entity.getRootVehicle();
+        AABB bb = (body == null ? entity : body).getBoundingBox();
+        Vector3d centre = worldToShip.transformPosition(new Vector3d((bb.minX + bb.maxX) * 0.5,
+                (bb.minY + bb.maxY) * 0.5, (bb.minZ + bb.maxZ) * 0.5));
+        if (!centre.isFinite()) return false;
+        int x = floor(centre.x), y = floor(centre.y), z = floor(centre.z);
+        if (x < blocks.minX() || x > blocks.maxX() || z < blocks.minZ() || z > blocks.maxZ()
+                || y < blocks.minY() || y > blocks.maxY() + INSIDE_DEPTH) {
+            return false;
+        }
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        LoadedBlocks reader = new LoadedBlocks(lvl);
+        for (int down = 0; down <= INSIDE_DEPTH && y - down >= blocks.minY(); down++) {
+            if (y - down > blocks.maxY()) continue;
+            if (!reader.get(cursor.set(x, y - down, z)).isAir()) return true;
         }
         return false;
     }

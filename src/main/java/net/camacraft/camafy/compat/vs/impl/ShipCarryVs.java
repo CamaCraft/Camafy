@@ -51,7 +51,8 @@ public final class ShipCarryVs {
         Level level = entity.level();
         if (!gliding && ShipCarry.standsOn(entity, ShipRef.of(level, now))) return;
         ShipCarry.noteRejectedStand();
-        if (entity.onGround()) {
+        // on the ground by this side's own judgement: a body moved from elsewhere carries no ground flag of ours (0.1.158)
+        if (ShipCarry.onGround(entity)) {
             info.setLastShipStoodOn(null);
         } else {
             info.setLastShipStoodOn(before);

@@ -350,6 +350,7 @@ public final class ClientWeatherHooks {
         ClientWeatherState state = state();
         if (state == null) return;
         state.tick();
+        ParticleRainLocalRain.clientTick(mc.level);
         Entity camEntity = mc.getCameraEntity();
         if (camEntity != null && ticks % 5 == 0) cameraExposed = Shelter.isExposed(camEntity);
         if (state.cells.isEmpty()) {

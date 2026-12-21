@@ -95,7 +95,8 @@ public final class ChatControl {
         });
         forge.addListener(EventPriority.HIGH, (CommandEvent e) -> {
             var nodes = e.getParseResults().getContext().getNodes();
-            if (nodes.isEmpty() || !CHAT_COMMANDS.contains(nodes.get(0).getNode().getName())) return;
+            // 0.1.152: a line said on a channel (/ch <channel> <text>, a [chat] shortcut such as /g) is chat too
+            if (nodes.isEmpty() || !CHAT_COMMANDS.contains(nodes.get(0).getNode().getName()) && !ChatChannels.saysSomething(e.getParseResults())) return;
             if (!(e.getParseResults().getContext().getSource().source instanceof ServerPlayer p)) return;
             Component why = refusal(p, Util.getMillis(), true);
             if (why != null) {

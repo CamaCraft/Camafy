@@ -116,6 +116,71 @@ public final class Thirst {
         return GUARD.call(b::waterByHand, false);
     }
 
+    /**
+     * The purity Thirst Was Taken gives the liquid at a block: 0 dirty, 1 slightly dirty, 2 acceptable, 3 purified
+     * (the mod's {@code WaterPurity.getBlockPurity}: world water by its place, a water cauldron by what was poured
+     * in, -1 for a cauldron nothing gave a purity). With patch {@code water_purity_by_place} on, world water follows
+     * {@code config/camafy-waterpurity.json}. Empty without the mod. Reads the block, so only where it is loaded.
+     *
+     * @since 0.1.154
+     */
+    public static OptionalInt waterPurityAt(Level level, BlockPos pos) {
+        if (!loaded()) return OptionalInt.empty();
+        try {
+            return OptionalInt.of(bridge().blockPurity(level, pos));
+        } catch (RuntimeException | LinkageError e) {
+            // a release without that method: no answer, and the rest of the bridge stays up
+            return OptionalInt.empty();
+        }
+    }
+
+    /**
+     * Whether a stack is one of Thirst Was Taken's filled water containers, whose drink has a purity (a water bottle, a
+     * water bucket, its water bowl, the drinks its container list names). False without the mod.
+     *
+     * @since 0.1.154
+     */
+    public static boolean isWaterContainer(net.minecraft.world.item.ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !loaded()) return false;
+        try {
+            return bridge().waterContainer(stack);
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
+    }
+
+    /**
+     * Names an item to Thirst Was Taken as a filled water container: its water has a purity (the tag {@code Purity}
+     * on the stack, the mod's default without one), shown in the tooltip and taken over by a cauldron it is poured
+     * into. Through the mod's own registration event, so call it before the server has started; false without the mod.
+     *
+     * @since 0.1.154
+     */
+    public static boolean registerWaterContainer(net.minecraft.world.item.Item item) {
+        if (item == null || !loaded()) return false;
+        try {
+            bridge().registerWaterContainer(item);
+            return true;
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
+    }
+
+    /**
+     * How many steps cleaner Thirst Was Taken counts running water than still water (its
+     * {@code runningWaterPurificationAmount}; 1, its default, without the mod).
+     *
+     * @since 0.1.154
+     */
+    public static int runningWaterBonus() {
+        if (!loaded()) return 1;
+        try {
+            return bridge().runningWaterBonus();
+        } catch (RuntimeException | LinkageError e) {
+            return 1;
+        }
+    }
+
     /** A cell with its own rain drink takes over from the rain around it from this intensity at the player's head. */
     private static final float DRINK_TAKES_OVER = 0.25F;
 

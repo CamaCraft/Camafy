@@ -458,6 +458,11 @@ public final class CombatBodies {
             level.getServer().getPlayerList().broadcastSystemMessage(message, false);
         }
         Camafy.LOGGER.info("Camafy: {}'s combat body was killed{}", b.name, b.killer.isEmpty() ? "" : " by " + b.killer);
+        try {
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new CombatBodyKilledEvent(b.owner, b.name, killer));
+        } catch (RuntimeException e) {
+            Camafy.LOGGER.warn("Camafy: a listener of a combat body's death failed", e);
+        }
     }
 
     /** Every second: bodies whose time ran out go away. */

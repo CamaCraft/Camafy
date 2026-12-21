@@ -117,12 +117,13 @@ public final class Combat {
 
     /**
      * Why {@code player} may not travel (a portal, {@code /hub}, a server transfer, a teleport) right now, or null when
-     * they may: shown to the player as it is.
+     * they may: shown to the player as it is. A staff member with {@code /adminbypass} on may always (0.1.161).
      */
     @Nullable
     public static Component refusal(ServerPlayer player) {
         int s = secondsLeft(player);
         if (s <= 0) return null;
+        if (net.camacraft.camafy.minigame.AdminBypass.active(player)) return null; // 0.1.161: staff with /adminbypass on are not held by the timer
         return Component.translatableWithFallback("camafy.combat.refused", "You can't do that while in combat (%s s left)", s)
                 .withStyle(ChatFormatting.RED);
     }

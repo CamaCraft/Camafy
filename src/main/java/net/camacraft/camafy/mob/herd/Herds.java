@@ -69,12 +69,14 @@ public final class Herds {
     public static final ResourceLocation OWNER = Camafy.id("herds");
     public static final String PANIC = "herd_panic";
     public static final String FIGHT = "herd_fight_back";
+    /** 0.1.152: a baby picked up with Carry On counts as an attack on it ({@link #babyTaken}). */
+    public static final String BABY_TAKEN = "herd_baby_carry";
 
     private static final Map<Mob, HerdState> STATES = new WeakHashMap<>();
     private static final PriorityQueue<Pending> QUEUE = new PriorityQueue<>((a, b) -> Long.compare(a.due, b.due));
     private static final Map<Long, Wave> WAVES = new java.util.HashMap<>();
     private static long nextWave = 1;
-    private static int alarms, charges, hits;
+    private static int alarms, charges, hits, babiesTaken;
     /** How long the game remembers a hurt mob's attacker ({@code LivingEntity}'s 100 ticks), and a little more. */
     static final int VANILLA_PANIC_TICKS = 105;
 
@@ -110,10 +112,11 @@ public final class Herds {
         forge.addListener(EventPriority.LOWEST, Herds::onHurt);
         forge.addListener(Herds::onTick);
         forge.addListener((net.minecraftforge.event.RegisterCommandsEvent e) -> HerdCommand.register(e.getDispatcher()));
+        net.camacraft.camafy.compat.carryon.CarryOnHerds.init(forge);
     }
 
     private static boolean anyOn() {
-        return Patches.isOn(PANIC) || Patches.isOn(FIGHT);
+        return Patches.isOn(PANIC) || Patches.isOn(FIGHT) || Patches.isOn(BABY_TAKEN);
     }
 
     private static synchronized void clear() {
@@ -273,6 +276,65 @@ public final class Herds {
         HerdState vs = state(victim);
         if (vs != null && !vs.charging) panic(victim, vs, cause, threatPos, wave, now);
         schedule(victim, wave, 1, now);
+    }
+
+    /**
+     * A baby of a herd was picked up by {@code taker} (0.1.152, patch {@code herd_baby_carry}; Carry On through
+     * {@code compat.carryon.CarryOnHerds}): its herd takes it as an attack on the baby. The adults of the herd within
+     * its fight-back reach ({@code defendRadius}) turn on the taker, each with the herd's {@code babyTaken} chance, at
+     * most {@code maxChargers}, nearest first, in a herd that fights back at all; the rest of the herd runs from the
+     * taker as from any attack ({@code herd_panic}). Nothing happens for a creative or spectator player, with no adult of
+     * the baby's herd within reach, or where the herd may not harm the taker (the Peaceful Zone, a match's rules:
+     * {@link #fairTarget}). The baby itself is in the taker's arms by now: it neither runs nor spreads the alarm.
+     *
+     * @return how many adults turned on the taker (-1 when the herd didn't hear of it at all)
+     */
+    public static synchronized int babyTaken(PathfinderMob baby, Player taker) {
+        if (!Patches.isOn(BABY_TAKEN) || !baby.isBaby() || taker.isCreative() || taker.isSpectator()) return -1;
+        if (!(baby.level() instanceof ServerLevel level) || taker.level() != level) return -1;
+        HerdRules.Group g = groupOf(baby);
+        if (g == null) return -1;
+        HerdRules.FightBack f = g.fightBack();
+        double reach = Math.max(f.defendRadius(), 1);
+        List<PathfinderMob> adults = new ArrayList<>();
+        for (PathfinderMob m : members(baby, reach)) if (!m.isBaby()) adults.add(m);
+        if (adults.isEmpty()) return -1;
+        adults.sort((a, b) -> Double.compare(a.distanceToSqr(baby), b.distanceToSqr(baby)));
+        long now = level.getGameTime();
+        Wave wave = new Wave(nextWave++, baby.position(), g, now, baby.getId());
+        WAVES.put(wave.id, wave);
+        wave.members.add(baby.getId());
+        int chargers = 0;
+        if (f.chance() > 0 && f.babyTaken() > 0) {
+            for (PathfinderMob adult : adults) {
+                if (chargers >= f.maxChargers()) break;
+                if (!mayMove(adult) || !fairTarget(adult, taker) || !mayTurnOn(adult, taker, g, now)) continue;
+                if (f.babyTaken() < 1 && level.random.nextDouble() >= f.babyTaken()) continue;
+                startCharge(adult, taker, f, now);
+                wave.members.add(adult.getId());
+                chargers++;
+            }
+        }
+        if (Patches.isOn(PANIC)) {
+            // the others hear of it as of a blow: the ones beside the baby run at once, and the alarm spreads from them
+            Vec3 threatPos = taker.position();
+            PathfinderMob lead = g.flight().leader() ? pickLeader(adults.get(0), g, false) : null;
+            if (lead != null) {
+                wave.leader = new WeakReference<>(lead);
+                wave.heading = fleeHeading(lead, threatPos, null);
+            }
+            for (PathfinderMob other : members(baby, g.spreadRadius())) {
+                if (wave.members.contains(other.getId())) continue;
+                wave.members.add(other.getId());
+                HerdState os = state(other);
+                if (os == null || os.charging) continue;
+                if (wave.heading == null) wave.heading = fleeHeading(other, threatPos, null);
+                panic(other, os, taker, threatPos, wave, now);
+                schedule(other, wave, 2, now);
+            }
+        }
+        babiesTaken++;
+        return chargers;
     }
 
     private static void panic(PathfinderMob mob, HerdState s, @Nullable Entity cause, Vec3 threatPos, Wave wave, long now) {
@@ -622,6 +684,17 @@ public final class Herds {
     public static boolean charging(Mob mob) {
         HerdState s = state(mob);
         return s != null && s.charging;
+    }
+
+    /** Whom {@code mob} is charging now, or null (0.1.152, the tests). */
+    public static @Nullable LivingEntity chargeTargetOf(Mob mob) {
+        HerdState s = state(mob);
+        return s == null || !s.charging ? null : s.chargeTarget();
+    }
+
+    /** How many babies picked up a herd has heard of since the server started (0.1.152, the tests). */
+    public static int babiesTaken() {
+        return babiesTaken;
     }
 
     /** The blows {@code mob} has landed. */

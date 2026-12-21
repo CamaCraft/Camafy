@@ -189,6 +189,24 @@ public final class MatchPolicies {
     }
 
     /**
+     * {@link #mayUse(ServerPlayer, ResourceLocation)} for any body: a player is asked about as a player, any other
+     * body through {@link MatchPolicy#mayUseBody} (a bot's body in a match, by its game's rules). With no host: allowed.
+     * @since 0.1.161
+     */
+    public static boolean mayUse(Entity body, ResourceLocation mechanic) {
+        if (body instanceof ServerPlayer player) return mayUse(player, mechanic);
+        if (body == null || mechanic == null || POLICIES.isEmpty() || body.level().isClientSide) return true;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                if (!e.getValue().mayUseBody(body, mechanic)) return false;
+            } catch (Throwable t) {
+                fail(e.getKey(), "mayUseBody", t);
+            }
+        }
+        return true;
+    }
+
+    /**
      * The first host's number for {@code setting} for this player ({@link MatchPolicy#tuning}), or NaN when no host
      * sets one (then the mod's own value holds). A host's answer that is not finite counts as none.
      * @since 0.1.95
@@ -296,6 +314,68 @@ public final class MatchPolicies {
             }
         }
         return left;
+    }
+
+    /**
+     * The match {@code player} is in, as a place others could be brought into ({@link MatchPolicy#room}): the first
+     * host that names one, or null (in no match, or in one that never takes another this way). Server thread.
+     * @since 0.1.161
+     */
+    @Nullable
+    public static MatchRoom roomOf(ServerPlayer player) {
+        if (player == null || POLICIES.isEmpty()) return null;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                MatchRoom room = e.getValue().room(player);
+                if (room != null) return room;
+            } catch (Throwable t) {
+                fail(e.getKey(), "room", t);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Brings {@code guest} into the match {@code host} is in, through the host mod that holds {@code host} there
+     * ({@link MatchPolicy#bring}): null when the guest is in it, else why not ("Spleef is full"). A guest who is in
+     * another match is not moved: take them out first ({@link #leaveMatch}, at their own choice). Server thread.
+     * <pre>{@code
+     * MatchRoom room = MatchPolicies.roomOf(leader);
+     * if (room != null && room.takesOne()) {
+     *     String why = MatchPolicies.bring(member, leader);   // null: the member is in the leader's game
+     * }
+     * }</pre>
+     * @since 0.1.161
+     */
+    @Nullable
+    public static String bring(ServerPlayer guest, ServerPlayer host) {
+        if (guest == null || host == null) return "nobody to bring";
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                if (e.getValue().room(host) == null) continue;
+                return e.getValue().bring(guest, host);
+            } catch (Throwable t) {
+                fail(e.getKey(), "bring", t);
+                return "that game couldn't take them";
+            }
+        }
+        return "there is no game to join";
+    }
+
+    /**
+     * Whether a host holds {@code a} and {@code b} in one match ({@link MatchPolicy#sameMatch}).
+     * @since 0.1.161
+     */
+    public static boolean sameMatch(ServerPlayer a, ServerPlayer b) {
+        if (a == null || b == null || POLICIES.isEmpty()) return false;
+        for (Map.Entry<ResourceLocation, MatchPolicy> e : POLICIES.entrySet()) {
+            try {
+                if (e.getValue().sameMatch(a, b)) return true;
+            } catch (Throwable t) {
+                fail(e.getKey(), "sameMatch", t);
+            }
+        }
+        return false;
     }
 
     private static void fail(ResourceLocation id, String what, Throwable t) {

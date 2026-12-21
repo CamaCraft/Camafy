@@ -43,6 +43,7 @@ public final class Camafy {
         net.camacraft.camafy.compat.genesis.GenesisLocalTime.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         net.camacraft.camafy.compat.genesis.Celestials.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         net.camacraft.camafy.compat.genesis.StarHeat.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+        net.camacraft.camafy.compat.space.SuitBreathing.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch space_suit_air: a whole suit that gives air does not drown (0.1.158)
         net.camacraft.camafy.compat.genesis.PlanetCommand.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         net.camacraft.camafy.world.ClosedDimensions.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         net.camacraft.camafy.world.DimensionRedirects.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
@@ -59,6 +60,7 @@ public final class Camafy {
         net.camacraft.camafy.compat.genesis.BodyLanding.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         net.camacraft.camafy.compat.genesis.RocketDestinations.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // Ad Astra's rockets to Genesis' bodies (0.1.106)
         net.camacraft.camafy.season.impl.SeasonClock.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // one season clock, Serene Seasons driven (0.1.59)
+        net.camacraft.camafy.compat.sereneseasons.OutOfSeasonBoneMeal.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch out_of_season_bone_meal: why bone meal failed (0.1.162)
         net.camacraft.camafy.chat.LocalChat.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // local text chat, /ch (0.1.65)
         net.camacraft.camafy.chat.ClientTextFilters.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:textfilter: the word lists and each player's mode to clients (0.1.143; nothing until a mod registers the lists)
         net.camacraft.camafy.chat.ChatControl.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // /chat clear|off|on|slow and camafy:chatcontrol (0.1.143, patch chat_control)
@@ -94,14 +96,18 @@ public final class Camafy {
         net.camacraft.camafy.mob.herd.Herds.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // herds panic together and sometimes fight back, camafy-herds.json, /herds (0.1.112)
         net.camacraft.camafy.interact.RefusedUses.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // a refused use puts the item back in the hand (0.1.138, refused_use_resync)
         net.camacraft.camafy.compat.thesift.SiftTimeNames.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // The Sift's tides out of /time set (0.1.138, sift_time_names)
+        net.camacraft.camafy.enchant.command.EnchantSetCommand.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // /enchant sets, replaces and removes (0.1.152, enchant_command)
         net.camacraft.camafy.minigame.AdminBypass.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // /adminbypass: top staff pass every match refusal (0.1.137)
         net.camacraft.camafy.combat.blame.KillCredit.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // kills by hazards players made credited to them, camafy-killcredit.json, /killcredit (0.1.112)
         net.camacraft.camafy.tooltip.TooltipCommands.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // /camafy tooltip: plain or per-item hidden lines on a held item (0.1.132)
+        net.camacraft.camafy.compat.thirst.purity.WaterPurityByPlace.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch water_purity_by_place: Thirst Was Taken's water purity by dimension and biome, camafy-waterpurity.json, /waterpurity (0.1.154)
+        net.camacraft.camafy.portal.ticket.DimensionTickets.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch dimension_tickets: one item opens the portals to other dimensions, camafy-portals.json, /portalticket (0.1.154)
         net.camacraft.camafy.portal.DyedPortals.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch dyed_portals: nether portals dyed by creative players and staff, camafy:portals (0.1.128)
         net.camacraft.camafy.social.DisplayNames.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // a shown name a mod gives a player, camafy:names (0.1.134; nothing until a mod sets one)
         net.camacraft.camafy.skin.PlayerSkins.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // another signed skin on a player, camafy:skin (0.1.134; nothing until a mod sets one)
         net.camacraft.camafy.protection.LoginProtection.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch login_protection: protected until in control after a login, a hop or a dimension change, camafy:protection (0.1.129)
         net.camacraft.camafy.compat.digging.DigSync.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch multimine_digging: digs of blocks that stay (TreeChop) kept in step with Multimine (0.1.138)
+        net.camacraft.camafy.restraint.BoundPlayers.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // bound players: their pose, hands and chain on every client, camafy:bound (0.1.158; nothing until a mod binds one)
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();
     }

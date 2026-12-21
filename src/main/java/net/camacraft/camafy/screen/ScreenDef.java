@@ -505,6 +505,17 @@ public final class ScreenDef {
                     components(o, "lines", where);
                     clampInt(o, "size", 16, 64);
                     if (o.has("card")) o.addProperty("card", bool(o, "card", false));
+                    // 0.1.152: a card's fixed rows per line (0 to 4 each), a faded item, a stripe in a colour
+                    if (o.has("line_rows")) {
+                        JsonArray rows = new JsonArray();
+                        for (JsonElement r : array(o, "line_rows")) {
+                            if (rows.size() >= MAX_LINES) break;
+                            rows.add(r.isJsonPrimitive() && r.getAsJsonPrimitive().isNumber() ? (int) clamp(r.getAsDouble(), 0, 4) : 1);
+                        }
+                        o.add("line_rows", rows);
+                    }
+                    if (o.has("dim")) o.addProperty("dim", bool(o, "dim", false));
+                    if (o.has("accent")) o.addProperty("accent", colour(o.get("accent"), 0xFF7FA2FF));
                 }
                 case "image" -> {
                     if (o.has("url")) {
@@ -528,6 +539,15 @@ public final class ScreenDef {
                     if (player.isEmpty() || player.length() > 36) problem(where + " names no player (a name or a UUID)");
                     clampInt(o, "size", 8, 64);
                     component(o, "label", where, false);
+                    // 0.1.152: the account's UUID and the skin the server knows them in (Mojang's signed textures property)
+                    if (o.has("uuid")) {
+                        try {
+                            java.util.UUID.fromString(str(o, "uuid", ""));
+                        } catch (IllegalArgumentException ex) {
+                            problem(where + "'s uuid is no UUID");
+                        }
+                    }
+                    if (str(o, "textures", "").length() > 16_384 || str(o, "signature", "").length() > 2048) problem(where + "'s textures are too long");
                 }
                 case "bar" -> {
                     finite(o, "value", 0, where);

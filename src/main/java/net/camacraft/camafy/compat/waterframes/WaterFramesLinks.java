@@ -18,6 +18,9 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.network.NetworkEvent;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.URI;
@@ -223,21 +226,37 @@ public final class WaterFramesLinks {
 
     // ---- the display's own data, read by name (WaterFrames 3: DisplayTile.data, DisplayData.url and .playlist) -----
 
-    private static volatile Field dataField;
+    private static final String TILE = "me.srrapero720.waterframes.common.block.entity.DisplayTile";
+    private static final String DATA = "me.srrapero720.waterframes.common.block.data.DisplayData";
+    /**
+     * {@code DisplayTile.data} and {@code DisplayTile.setDirty()}, one member each through a method handle:
+     * {@code getField}/{@code getMethod} load the types of every public member of the class, and {@code DisplayTile.display}
+     * is WaterFrames' client {@code Display} (a texture), so on a dedicated server they threw {@code NoClassDefFoundError},
+     * which no catch here took: a refused link stopped the server.
+     */
+    private static volatile MethodHandle dataGetter;
+    private static volatile MethodHandle setDirtyHandle;
     private static volatile Field urlField;
     private static volatile Field playlistField;
     private static volatile Method entryUrlMethod;
-    private static volatile Method setDirtyMethod;
+
+    private static Class<?> tileClass(Object tile) throws ClassNotFoundException {
+        for (Class<?> c = tile.getClass(); c != null; c = c.getSuperclass()) {
+            if (TILE.equals(c.getName())) return c;
+        }
+        throw new ClassNotFoundException(TILE + " (the display is a " + tile.getClass().getName() + ")");
+    }
 
     /** The links the display holds now: its link and every playlist entry's (empty when they can't be read). */
     static Set<String> linksOn(Object tile) {
         Set<String> out = new HashSet<>();
         try {
-            Field df = dataField;
-            if (df == null || !df.getDeclaringClass().isInstance(tile)) {
-                dataField = df = tile.getClass().getField("data");
+            MethodHandle dg = dataGetter;
+            if (dg == null) {
+                Class<?> tc = tileClass(tile);
+                dataGetter = dg = MethodHandles.publicLookup().findGetter(tc, "data", Class.forName(DATA, false, tc.getClassLoader()));
             }
-            Object data = df.get(tile);
+            Object data = dg.invoke(tile);
             if (data == null) return out;
             Field uf = urlField;
             Field pf = playlistField;
@@ -255,7 +274,9 @@ public final class WaterFramesLinks {
                     if (m.invoke(entry) instanceof String s && !s.isEmpty()) out.add(s);
                 }
             }
-        } catch (ReflectiveOperationException | RuntimeException e) {
+        } catch (VirtualMachineError e) {
+            throw e;
+        } catch (Throwable e) { // a LinkageError too: an unreadable display must never stop the server
             if (WARNED.add("links")) Camafy.LOGGER.warn("[Camafy] [waterframes] can't read a display's links ({}): every link counts as new", e.toString());
         }
         return out;
@@ -264,10 +285,12 @@ public final class WaterFramesLinks {
     /** Sends the display's data (unchanged) to the clients again, as WaterFrames does after its own refusals. */
     private static void resend(Object tile) {
         try {
-            Method m = setDirtyMethod;
-            if (m == null || !m.getDeclaringClass().isInstance(tile)) setDirtyMethod = m = tile.getClass().getMethod("setDirty");
+            MethodHandle m = setDirtyHandle;
+            if (m == null) setDirtyHandle = m = MethodHandles.publicLookup().findVirtual(tileClass(tile), "setDirty", MethodType.methodType(void.class));
             m.invoke(tile);
-        } catch (ReflectiveOperationException | RuntimeException e) {
+        } catch (VirtualMachineError e) {
+            throw e;
+        } catch (Throwable e) {
             if (WARNED.add("resend")) Camafy.LOGGER.warn("[Camafy] [waterframes] can't send a display's data again ({})", e.toString());
         }
     }

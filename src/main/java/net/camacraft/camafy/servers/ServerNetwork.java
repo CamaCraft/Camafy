@@ -78,6 +78,26 @@ public final class ServerNetwork {
         /** Sends a notice through the hub to every other linked server; nothing when not linked. (0.1.98) */
         default void notice(String topic, JsonObject body) {
         }
+
+        /**
+         * The players who left this server by a transfer a moment ago, with the server each went to (0.1.158): they are
+         * between servers, logging in to the next one, and in no server's player list until they arrive. A provider
+         * keeps each for about a minute, or until the player logs in here again. Server thread.
+         */
+        default List<Departure> departures() {
+            return List.of();
+        }
+    }
+
+    /**
+     * A player who left this server by a transfer (0.1.158): their id and name, the server they went to and when they
+     * left (milliseconds, this server's clock).
+     */
+    public record Departure(UUID player, String name, String server, long at) {
+        public Departure {
+            if (name == null) name = "";
+            if (server == null) server = "";
+        }
     }
 
     /** A server's place in the network (0.1.98). */
@@ -309,6 +329,31 @@ public final class ServerNetwork {
         } catch (RuntimeException | AbstractMethodError e) {
             Camafy.LOGGER.debug("Camafy: a {} notice could not be sent: {}", topic, e.toString());
         }
+    }
+
+    /**
+     * The players who left this server by a transfer moments ago and are on their way to another server of the network
+     * (0.1.158; empty without a networking mod or with one older than CamaCraft Networking 0.1.16). Such a player is in
+     * no server's player list until they arrive: a mod that tells the network who is online (CamaCraft Social) lists
+     * them as on their way, so a whisper to them waits for them instead of finding them offline.
+     */
+    public static List<Departure> departures() {
+        Provider p = provider;
+        if (p == null) return List.of();
+        try {
+            List<Departure> d = p.departures();
+            return d == null ? List.of() : d;
+        } catch (RuntimeException | AbstractMethodError e) {
+            return List.of();
+        }
+    }
+
+    /** Where {@code player} went when they left this server by a transfer moments ago, or null (0.1.158). */
+    @Nullable
+    public static Departure departure(UUID player) {
+        if (player == null) return null;
+        for (Departure d : departures()) if (player.equals(d.player())) return d;
+        return null;
     }
 
     /** Registers what answers requests under {@code topic} when this server is the hub. */

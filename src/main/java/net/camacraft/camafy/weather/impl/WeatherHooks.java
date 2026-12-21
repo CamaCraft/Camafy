@@ -154,6 +154,13 @@ public final class WeatherHooks {
     /** {@code Level.getRainLevel}: {@code background} is vanilla's own value. */
     public static float rainLevel(Level level, float partialTick, float background) {
         if (foreign(level)) return foreignLevel(level, partialTick, background, WeatherMath.RAIN);
+        float rain = rainLevelHere(level, partialTick, background);
+        // the sky being drawn under a fog that covers it (the bedrock fog, 0.1.159): its sun, moon and stars dim as in rain
+        LevelWeatherSlot s = slot(level);
+        return s.skyDepth > 0 && s.skyCover > rain ? s.skyCover : rain;
+    }
+
+    private static float rainLevelHere(Level level, float partialTick, float background) {
         LevelWeatherSlot s = slot(level);
         if (s.suppressRainOnce) {
             s.suppressRainOnce = false;
@@ -346,5 +353,21 @@ public final class WeatherHooks {
     public static void endDarkening(Level level) {
         LevelWeatherSlot s = slot(level);
         if (s.darkDepth > 0) s.darkDepth--;
+    }
+
+    /**
+     * The client draws the sky, {@code cover} (0..1) of it hidden behind a fog (0.1.159): until {@link #endSky} the rain
+     * level answers at least that, so the sun, the moon and the stars, which the game draws without fog, fade with it.
+     */
+    public static void beginSky(Level level, float cover) {
+        LevelWeatherSlot s = slot(level);
+        s.skyDepth++;
+        s.skyCover = Math.max(0.0F, Math.min(1.0F, cover));
+    }
+
+    public static void endSky(Level level) {
+        LevelWeatherSlot s = slot(level);
+        if (s.skyDepth > 0) s.skyDepth--;
+        if (s.skyDepth == 0) s.skyCover = 0.0F;
     }
 }

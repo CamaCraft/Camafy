@@ -85,12 +85,16 @@ final class LocalPrecipitation {
 
     void render(ClientWeatherState state, LightTexture light, float partialTick, double camX, double camY, double camZ, int ticks) {
         ClientLevel level = state.level;
+        // Particle Rain draws the rain or snow it has the game's own sheet off for (0.1.158, patch particle_rain_local_rain):
+        // its drops round a cell are that rain, and the sheet of that kind beside them was a second rain
+        boolean rain = !ParticleRainLocalRain.drawsRain(), snow = !ParticleRainLocalRain.drawsSnow();
+        if (!rain && !snow) return;
         float background = Weathers.withoutContext(level, () -> level.getRainLevel(partialTick));
         SheetRenderer.draw(level, light, partialTick, camX, camY, camZ, ticks, RAIN, SNOW, 1.0F, (x, z, at, style) -> {
             float v = level(state, x + 0.5, at.getY(), z + 0.5, partialTick, background);
             if (v <= 0.0F) return 0.0F;
             Precipitation kind = kind(state, level, at, partialTick);
-            style[0] = kind == Precipitation.RAIN ? SheetRenderer.RAIN : kind == Precipitation.SNOW ? SheetRenderer.SNOW : SheetRenderer.NONE;
+            style[0] = kind == Precipitation.RAIN && rain ? SheetRenderer.RAIN : kind == Precipitation.SNOW && snow ? SheetRenderer.SNOW : SheetRenderer.NONE;
             return v;
         });
     }
@@ -110,7 +114,9 @@ final class LocalPrecipitation {
         float f = peak / (Minecraft.useFancyGraphics() ? 1.0F : 2.0F);
         if (f <= 0.0F) return;
         RandomSource random = RandomSource.create((long) ticks * 312987231L);
-        ParticleStatus particles = mc.options.particles().get();
+        // Particle Rain's own choices, as it makes them in the game's tickRain (0.1.158): no splashes of the game's with its
+        // doDefaultSplashing off (its splatters and ripples are the splashes), the rain sound at its rainVolume
+        ParticleStatus particles = ParticleRainLocalRain.gameSplashes() ? mc.options.particles().get() : ParticleStatus.MINIMAL;
         BlockPos soundAt = null;
         int drops = (int) (100.0F * f * f) / (particles == ParticleStatus.DECREASED ? 2 : 1);
         for (int j = 0; j < drops; ++j) {
@@ -134,9 +140,9 @@ final class LocalPrecipitation {
         if (soundAt != null && random.nextInt(3) < rainSoundTime++) {
             rainSoundTime = 0;
             if (soundAt.getY() > cam.getY() + 1 && level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, cam).getY() > Mth.floor((float) cam.getY())) {
-                level.playLocalSound(soundAt, SoundEvents.WEATHER_RAIN_ABOVE, SoundSource.WEATHER, 0.1F, 0.5F, false);
+                level.playLocalSound(soundAt, SoundEvents.WEATHER_RAIN_ABOVE, SoundSource.WEATHER, ParticleRainLocalRain.rainVolume(0.1F), 0.5F, false);
             } else {
-                level.playLocalSound(soundAt, SoundEvents.WEATHER_RAIN, SoundSource.WEATHER, 0.2F, 1.0F, false);
+                level.playLocalSound(soundAt, SoundEvents.WEATHER_RAIN, SoundSource.WEATHER, ParticleRainLocalRain.rainVolume(0.2F), 1.0F, false);
             }
         }
     }

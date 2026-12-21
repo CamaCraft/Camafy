@@ -26,8 +26,13 @@ import java.util.Locale;
  * blocks above the bottom (its clear-colour scale), so the distance fades into the dark.
  *
  * <p>It comes in over the first fifth of {@code d} below 1 (no fog snapping in at a hundred blocks) and, in log space,
- * toward its view, so it closes as smoothly as it deepens. The sky light term is eased over about half a second (a step
- * of one level moved the view by up to six blocks at once). It goes through {@link WeatherFog} like a weather's pull, so
+ * toward its view, so it closes as smoothly as it deepens. Since 0.1.159 {@code d} itself follows its target through two
+ * smoothing stages in time ({@value #EASE_PER_SECOND} per second each: about seven tenths of the way in half a second,
+ * all of it in a second, starting and stopping softly), from the eye as it is drawn this frame: a jump or a slow flight
+ * across the line moves the fog by small steps both ways, and the fog's strength, its view, the sky's fog, the clouds'
+ * cover and whether the sky is drawn all come from that one eased value. A step of the sky light (one level moved the
+ * view by up to six blocks at once) is smoothed with it. {@code -Dcamafy.bedrockFogEase=false} gives 0.1.158's way back
+ * (the height at once, only the sky light eased). It goes through {@link WeatherFog} like a weather's pull, so
  * with Distant Horizons the chunks within the render distance and the LODs beyond close in together (DH pushes vanilla's
  * fog away otherwise), and it leaves the fog alone wherever vanilla's own fog takes over (water, lava, powder snow,
  * blindness, darkness: {@link ClientWeatherHooks#vanillaFogTakesOver}). A weather fog in the same place is drawn with it,
@@ -66,11 +71,19 @@ public final class BedrockFog {
      * frame's terrain event sets it again, so this only ends it when no world is drawn; a slow frame keeps it.
      */
     private static final long SKY_WEIGHT_NANOS = 2_000_000_000L;
-    /** How fast the sky light term follows, per second. */
-    private static final double EASE_PER_SECOND = 4.0;
+    /** How fast the depth term follows its target, per second, in each of its two stages (0.1.159). */
+    private static final double EASE_PER_SECOND = 5.0;
+    /** The longest step of time one fog event eases over, seconds (a stall doesn't jump the fog). */
+    private static final double MAX_STEP_SECONDS = 0.1;
+    /** The depth term the target is held under: above 1 there is no fog, so easing out never waits on height. */
+    private static final float D_CAP = 1.25F;
+    /** 0.1.158's way: only the sky light term eased, the height at once ({@code -Dcamafy.bedrockFogEase=false}). */
+    private static final boolean EASED = !"false".equalsIgnoreCase(System.getProperty("camafy.bedrockFogEase"));
+    /** How fast 0.1.158's sky light term followed, per second. */
+    private static final double OLD_SKY_EASE_PER_SECOND = 4.0;
 
     private static ClientLevel easedLevel;
-    private static float easedSky = Float.NaN;
+    private static float easedSky = Float.NaN, easedD1 = Float.NaN, easedD2 = Float.NaN, targetD = D_CAP;
     private static long easedAt;
     // this event's fog
     private static float d = 2.0F, weight, view;
@@ -87,30 +100,60 @@ public final class BedrockFog {
         d = 2.0F;
         skyWeight = 0.0F;
         skyWeightAt = System.nanoTime();
-        if (!CamafyClientConfig.bedrockFog()) return false;
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         Camera camera = event.getCamera();
-        if (level == null || camera == null) return false;
-        if (camera.getEntity() instanceof Player p && (p.isCreative() || p.isSpectator())) return false;
-        if (!applies(level)) return false;
+        if (level == null || camera == null || !applies(level)) {
+            easedD1 = easedD2 = easedSky = Float.NaN;
+            return false;
+        }
+        boolean on = CamafyClientConfig.bedrockFog() && !(camera.getEntity() instanceof Player p && (p.isCreative() || p.isSpectator()));
+        if (!EASED && !on) return false;
+        // the eye as it is drawn this frame (the camera's position is interpolated between ticks)
         Vec3 cam = camera.getPosition();
         float sky = level.getBrightness(LightLayer.SKY, BlockPos.containing(cam)) / 16.0F;
-        long now = System.nanoTime();
-        if (level != easedLevel || Float.isNaN(easedSky) || now - easedAt > 2_000_000_000L) {
-            easedSky = sky;
-        } else {
-            easedSky += (float) ((sky - easedSky) * (1.0 - Math.exp(-EASE_PER_SECOND * (now - easedAt) / 1.0E9)));
-        }
-        easedLevel = level;
-        easedAt = now;
-        d = (float) (easedSky + (cam.y - level.getMinBuildHeight() + 4.0) / 32.0);
+        float height = (float) ((cam.y - level.getMinBuildHeight() + 4.0) / 32.0);
+        d = EASED ? eased(level, on ? Mth.clamp(sky + height, 0.0F, D_CAP) : D_CAP) : oldWay(level, sky, height);
         if (d >= 1.0F) return false;
         view = Math.max(MIN_VIEW, FULL_VIEW * Math.max(0.0F, d) * Math.max(0.0F, d));
         float t = Mth.clamp((1.0F - d) / COME_IN, 0.0F, 1.0F);
         weight = t * t * (3.0F - 2.0F * t);
         skyWeight = weight;
         return weight > 0.0F;
+    }
+
+    /**
+     * The depth term following {@code target} through two smoothing stages in time (0.1.159): a step of the target comes
+     * through with no jump, softly at both ends. A new level, or no fog event for two seconds, starts at the target.
+     */
+    private static float eased(ClientLevel level, float target) {
+        targetD = target;
+        long now = System.nanoTime();
+        if (level != easedLevel || Float.isNaN(easedD2) || now - easedAt > 2_000_000_000L) {
+            easedD1 = easedD2 = target;
+        } else {
+            double dt = Math.min(MAX_STEP_SECONDS, Math.max(0L, now - easedAt) / 1.0E9);
+            float a = (float) (1.0 - Math.exp(-EASE_PER_SECOND * dt));
+            easedD1 += (target - easedD1) * a;
+            easedD2 += (easedD1 - easedD2) * a;
+        }
+        easedLevel = level;
+        easedAt = now;
+        return easedD2;
+    }
+
+    /** 0.1.158's depth term: the sky light eased, the height as it is. */
+    private static float oldWay(ClientLevel level, float sky, float height) {
+        long now = System.nanoTime();
+        if (level != easedLevel || Float.isNaN(easedSky) || now - easedAt > 2_000_000_000L) {
+            easedSky = sky;
+        } else {
+            easedSky += (float) ((sky - easedSky) * (1.0 - Math.exp(-OLD_SKY_EASE_PER_SECOND * (now - easedAt) / 1.0E9)));
+        }
+        easedLevel = level;
+        easedAt = now;
+        targetD = easedSky + height;
+        return targetD;
     }
 
     /** Vanilla's own fog took over (a fluid, blindness, darkness): no bedrock fog this frame, and none for the sky. */
@@ -140,7 +183,9 @@ public final class BedrockFog {
         float far = logLerp(w, baseFar, Math.min(baseFar, SKY_VIEW));
         if (!(far < baseFar)) return;
         event.setFarPlaneDistance(Math.max(1.0F, far));
-        event.setNearPlaneDistance(Mth.lerp(w, event.getNearPlaneDistance(), 0.0F));
+        // from the fog's end where a mod has put the start past it (the fog switched off): see apply
+        float nearFrom = EASED ? Math.min(event.getNearPlaneDistance(), far) : event.getNearPlaneDistance();
+        event.setNearPlaneDistance(Mth.lerp(w, nearFrom, 0.0F));
     }
 
     /**
@@ -149,6 +194,15 @@ public final class BedrockFog {
      */
     public static boolean hidesSky() {
         return skyWeight() >= SKY_HIDDEN && CamafyClientConfig.bedrockFog();
+    }
+
+    /**
+     * How much of the sky's sun, moon and stars the bedrock fog covers (0..1): its eased weight, read while the sky is drawn
+     * as a floor of the rain level ({@code WeatherHooks.beginSky}), so they are faded out before the sky stops being drawn
+     * at all ({@link #hidesSky}) and nothing pops (0.1.159). 0 with {@code -Dcamafy.bedrockFogEase=false}. Render thread.
+     */
+    public static float skyBodiesCover() {
+        return EASED ? skyWeight() : 0.0F;
     }
 
     /** How much of the sky the bedrock fog covers for the clouds (0..1): its weight. */
@@ -162,7 +216,11 @@ public final class BedrockFog {
         float baseFar = event.getFarPlaneDistance(), baseNear = event.getNearPlaneDistance();
         float far = logLerp(weight, baseFar, Math.min(baseFar, view));
         if (!(far < baseFar)) return;
-        float near = Math.min(Mth.lerp(weight, baseNear, far * START), far * 0.9F);
+        // A pack mod can switch the game's fog off by putting its start past its end (Float.MAX_VALUE in the main pack):
+        // blended from there the start stayed out at nine tenths of the end until the weight was whole, then jumped to a
+        // third of the view in one frame (0.1.159). It is blended from the fog's end instead.
+        float nearFrom = EASED ? Math.min(baseNear, far) : baseNear;
+        float near = Math.min(Mth.lerp(weight, nearFrom, far * START), far * 0.9F);
         event.setFarPlaneDistance(Math.max(2.0F, far));
         event.setNearPlaneDistance(Math.max(0.0F, near));
         WeatherFog.pull(weight, view * START, view);
@@ -181,8 +239,9 @@ public final class BedrockFog {
         return (float) Math.exp(Mth.lerp(t, Math.log(Math.max(0.5, from)), Math.log(Math.max(0.5, to))));
     }
 
-    /** For the harness: "d x weight w view v sky s hidesSky b". */
+    /** For the harness: "d x weight w view v sky s hidesSky b target t eased e". */
     public static String describe() {
-        return String.format(Locale.ROOT, "d %.3f weight %.3f view %.1f sky %.3f hidesSky %b", d, weight, view, easedSky, hidesSky());
+        return String.format(Locale.ROOT, "d %.3f weight %.3f view %.1f sky %.3f hidesSky %b target %.3f eased %b",
+                d, weight, view, EASED ? easedD2 : easedSky, hidesSky(), targetD, EASED);
     }
 }

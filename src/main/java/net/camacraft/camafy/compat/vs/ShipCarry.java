@@ -76,6 +76,8 @@ public final class ShipCarry {
     private static volatile boolean stepTurnForcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.carriedStepsTurn"));
     /** -Dcamafy.spectatorsIgnoreShips=false: ships carry spectators again for a run. */
     private static final boolean SPECTATORS_FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.spectatorsIgnoreShips"));
+    /** -Dcamafy.shipCarryGroundOfOthers=false: every body's own ground flag decides again, for a run (the harness's A/B). */
+    private static volatile boolean othersGroundForcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.shipCarryGroundOfOthers"));
 
     /** A body VS let go of because it left the deck: its ship and the motion it was handed (world, blocks a tick). */
     public record Released(Entity entity, long shipId, Vec3 momentum) {}
@@ -341,6 +343,56 @@ public final class ShipCarry {
         if (standsOn(entity, now)) return true;
         Matrix4d before = ship.worldToShip(ShipRef.Pose.PREV_TICK);
         return before != null && standsOn(entity, before);
+    }
+
+    /**
+     * Whether {@code entity} is on the ground as these rules judge it (a body whose stand on a ship was refused is put on no
+     * ship when it is on the ground, and keeps its carry when it is in the air: a jump on the deck). A body this side moves
+     * itself says so itself. One whose moves come from elsewhere (on a client every body it doesn't control: other players,
+     * mobs; on a server the players) has no ground flag of this side's: Valkyrien Skies' packets for a body a ship carries
+     * hold none, so a watching client keeps the flag of the last ordinary move packet, from before the body boarded (on the
+     * ground), and VS's client tells its server that a player it carries is on the ground in every packet. Such a body is on
+     * the ground where a world block holds it up. (Judged by the flag, a player or a mob jumping on a deck was taken off its
+     * ship on every watching client for most of the jump, so the others saw it stay on the deck; the server took a player
+     * off for the ticks it rose past a hull.)
+     *
+     * @since 0.1.158
+     */
+    public static boolean onGround(Entity entity) {
+        if (othersGroundForcedOff || simulatedHere(entity)) return entity.onGround();
+        return onWorldGround(entity);
+    }
+
+    /** For tests: every body's own flag (true) or the rule (false), for the rest of the session. @since 0.1.158 */
+    public static void forceOthersGroundOff(boolean off) {
+        othersGroundForcedOff = off;
+    }
+
+    /**
+     * Whether this side moves {@code entity} itself: on a client the local player and what it controls, on a server every
+     * body but the players, whose moves come from their clients.
+     *
+     * @since 0.1.158
+     */
+    public static boolean simulatedHere(Entity entity) {
+        if (entity.level().isClientSide) return entity.isControlledByLocalInstance() || entity instanceof Player p && p.isLocalPlayer();
+        return !(entity instanceof Player) || entity instanceof net.minecraftforge.common.util.FakePlayer;
+    }
+
+    /** Whether a world block (not a ship's) holds {@code entity} up: a point a little under its feet lies in its shape. */
+    private static boolean onWorldGround(Entity entity) {
+        Level level = entity.level();
+        LoadedBlocks reader = new LoadedBlocks(level);
+        AABB bb = entity.getBoundingBox();
+        double[] xs = probeXs(bb), zs = probeZs(bb);
+        Vector3d down = new Vector3d(0.0, -1.0, 0.0);
+        Vector3d p = new Vector3d();
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < xs.length; i++) {
+            p.set(xs[i], bb.minY - SUPPORT_DEPTH, zs[i]);
+            if (holds(level, reader, cell, p, down, 0) || holds(level, reader, cell, p, down, 1)) return true;
+        }
+        return false;
     }
 
     private static boolean standsOn(Entity entity, Matrix4d worldToShip) {

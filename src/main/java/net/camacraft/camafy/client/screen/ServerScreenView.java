@@ -386,6 +386,17 @@ public final class ServerScreenView extends Screen {
         return out;
     }
 
+    /** An item card's {@code line_rows} (0.1.152): the rows each line takes, or null for as many as it needs. */
+    @Nullable
+    private static int[] rows(JsonObject o) {
+        JsonElement e = o.get("line_rows");
+        if (e == null || !e.isJsonArray() || e.getAsJsonArray().isEmpty()) return null;
+        JsonArray a = e.getAsJsonArray();
+        int[] out = new int[Math.min(a.size(), ScreenDef.MAX_LINES)];
+        for (int i = 0; i < out.length; i++) out[i] = a.get(i).isJsonPrimitive() ? Mth.clamp(a.get(i).getAsInt(), 0, 4) : 1;
+        return out;
+    }
+
     private static int num(JsonObject o, String key, int fallback) {
         JsonElement e = o.get(key);
         return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber() ? e.getAsInt() : fallback;
@@ -798,10 +809,18 @@ public final class ServerScreenView extends Screen {
                 boolean card = bool(o, "card", false);
                 boolean wide = card || label != null || !ls.isEmpty();
                 int cellW = wide ? w : Math.min(w, size + 4);
-                int h = wide ? ScreenWidgets.ItemSlot.heightFor(font, w, size, ls) : size + 4;
+                // 0.1.152: line_rows (the rows each line takes, cut or padded: cards of a set alike), dim, accent
+                int[] rows = rows(o);
+                int h = wide ? ScreenWidgets.ItemSlot.heightFor(font, w, size, ls, rows) : size + 4;
                 if (place && stack != null) {
-                    ScreenWidgets.ItemSlot slot = (ScreenWidgets.ItemSlot) widget(key(e), () -> new ScreenWidgets.ItemSlot(0, 0, 10, 10, stack, label, ls, card, size,
-                            !e.actions().isEmpty(), press -> act(e, e.actions(), press)));
+                    ScreenWidgets.ItemSlot slot = (ScreenWidgets.ItemSlot) widget(key(e), () -> {
+                        ScreenWidgets.ItemSlot ns = new ScreenWidgets.ItemSlot(0, 0, 10, 10, stack, label, ls, card, size,
+                                !e.actions().isEmpty(), press -> act(e, e.actions(), press));
+                        ns.rows = rows;
+                        ns.dim = bool(o, "dim", false);
+                        ns.accent = o.has("accent") ? ScreenDef.colour(o.get("accent"), 0) & 0xFFFFFF : 0;
+                        return ns;
+                    });
                     place(slot, e, x + (wide ? 0 : Math.max(0, (w - cellW) / 2)), y, cellW, h, clip);
                 }
                 return h;
@@ -818,7 +837,8 @@ public final class ServerScreenView extends Screen {
             }
             case "head" -> {
                 int size = num(o, "size", 16);
-                if (place) nodes.add(new Node(e, "head", x, y, w, size, clip, null));
+                // 0.1.152: who the face is, worked out at layout, not each frame
+                if (place) nodes.add(new Node(e, "head", x, y, w, size, clip, who(o)));
                 return size;
             }
             case "bar" -> {
@@ -1364,7 +1384,7 @@ public final class ServerScreenView extends Screen {
             }
             case "head" -> {
                 int size = n.h;
-                drawHead(g, str(o, "player", ""), n.x, n.y, size);
+                PlayerFaceRenderer.draw(g, ScreenHeads.skin(n.data instanceof ScreenHeads.Who face ? face : who(o)), n.x, n.y, size);
                 if (o.has("label")) g.drawString(font, text(o, "label"), n.x + size + 6, n.y + (size - 8) / 2, DashboardTheme.TEXT, false);
             }
             case "bar" -> {
@@ -1400,37 +1420,25 @@ public final class ServerScreenView extends Screen {
         }
     }
 
-    private void drawHead(GuiGraphics g, String player, int x, int y, int size) {
-        PlayerInfo info = null;
-        if (minecraft != null && minecraft.getConnection() != null) {
-            try {
-                info = player.length() == 36 ? minecraft.getConnection().getPlayerInfo(java.util.UUID.fromString(player)) : minecraft.getConnection().getPlayerInfo(player);
-            } catch (IllegalArgumentException ignored) {
-                info = null;
-            }
-        }
-        if (info != null) {
-            PlayerFaceRenderer.draw(g, info.getSkinLocation(), x, y, size);
-            return;
-        }
-        // not in the tab list: the head item, which asks for the skin by name
-        ItemStack head = new ItemStack(Items.PLAYER_HEAD);
-        if (player.length() <= 16) head.getOrCreateTag().putString("SkullOwner", player);
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0);
-        g.pose().scale(size / 16f, size / 16f, 1);
-        g.renderItem(head, 0, 0);
-        g.pose().popPose();
+    /**
+     * Who a face is: the player list's skin, else the skin the server sent, else the account's own (0.1.152,
+     * {@link ScreenHeads}; before, anyone not in the player list was a head item made every frame, which never kept the
+     * skin its lookup found: a default face).
+     */
+    private static ScreenHeads.Who who(JsonObject o) {
+        return ScreenHeads.Who.of(str(o, "player", ""), str(o, "uuid", ""), str(o, "textures", ""), str(o, "signature", ""));
     }
 
     private void tooltips(GuiGraphics g, int mouseX, int mouseY) {
         // an item's own tooltip, unless the element gave one of its own
         for (Map.Entry<AbstractWidget, String> e : elementOf.entrySet()) {
             if (!(e.getKey() instanceof ScreenWidgets.ItemSlot slot) || !slot.visible || !slot.isMouseOver(mouseX, mouseY)) continue;
-            if (slot.wide() && !slot.overItem(mouseX, mouseY)) return;
+            ScreenDef.Element el = screen.element(e.getValue());
+            // 0.1.152: a card of fixed rows shows its own tooltip (its whole text) anywhere over it
+            boolean wholeCard = slot.rows != null && el != null && el.json().has("tooltip");
+            if (slot.wide() && !slot.overItem(mouseX, mouseY) && !wholeCard) return;
             Rect c = clipOf.get(slot);
             if (c != null && !c.contains(mouseX, mouseY)) continue;
-            ScreenDef.Element el = screen.element(e.getValue());
             if (el != null && el.json().has("tooltip")) g.renderTooltip(font, tooltipLines(text(el.json(), "tooltip")), mouseX, mouseY);
             else g.renderTooltip(font, slot.stack, mouseX, mouseY);
             return;
@@ -1677,6 +1685,8 @@ public final class ServerScreenView extends Screen {
             if (item != null) out.put(k + ".item", ForgeRegistries.ITEMS.getKey(item.getItem()) + " " + item.getCount());
             out.put(k + ".visible", String.valueOf(e.visible()));
             out.put(k + ".enabled", String.valueOf(e.enabled()));
+            // 0.1.152: where a face comes from and whether it is there ("list", "textures ready", "account loading")
+            if (e.type.equals("head")) out.put("head." + e.id, ScreenHeads.describe(who(o)));
         }
         for (Map.Entry<String, Object> v : values.getOrDefault(screen.id, Map.of()).entrySet()) out.put("element." + v.getKey() + ".value", String.valueOf(v.getValue()));
         StringBuilder cut = new StringBuilder();

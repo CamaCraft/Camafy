@@ -153,6 +153,8 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
      */
     private static final String PARTICLE_RAIN_CLIENT_MIXINS = "net.camacraft.camafy.mixin.client.particlerain.";
     private static final String PRETTY_RAIN_MIXIN = "net.camacraft.camafy.mixin.client.weather.PrettyRainPrecipitationMixin";
+    /** Particle Rain 4's drops round a weather cell follow the local rain (0.1.158, client.weather.ParticleRainLocalRain). */
+    private static final String PARTICLE_RAIN_LOCAL_RAIN_MIXIN = "net.camacraft.camafy.mixin.client.weather.ParticleRainLocalRainMixin";
     /**
      * Team voice's hooks into Simple Voice Chat's client (client.voicechat.TeamVoiceClient, 0.1.65): only with Simple Voice
      * Chat 2.6.x (its versions read "1.20.1-2.6.22"), and not with {@code -Dcamafy.teamVoice=false}.
@@ -216,6 +218,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             // 0.1.106: a player lying on land looks and aims along their view (client.render.PronePose)
             return !"false".equals(System.getProperty("camafy.proneLooksAlongTheView"));
         }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.restraint.") || mixinClassName.startsWith("net.camacraft.camafy.mixin.client.restraint.")) {
+            // 0.1.158: bound players' pose and limits (restraint.BoundPlayers); -Dcamafy.boundPlayers=false keeps them out
+            return !"false".equals(System.getProperty("camafy.boundPlayers"));
+        }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.enchant.")) {
             // 0.1.109: enchantment control (enchant.EnchantControl); -Dcamafy.enchantControl=false keeps every one of its mixins out
             return !"false".equals(System.getProperty("camafy.enchantControl"));
@@ -238,6 +244,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             String vs = vsVersion();
             return vs != null && vs.startsWith("2.4.11") && modVersionStartsWith("antixray", "1.4.")
                     && !"false".equals(System.getProperty("camafy.antiXrayShipMoves"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.worldedit.")) {
+            // 0.1.160: WorldEdit 7.2.15's block states made as one grid per block (compat.worldedit.BlockStateGrid)
+            return modVersionStartsWith("worldedit", "7.2.15") && !"false".equals(System.getProperty("camafy.worldEditBlockStates"));
         }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.throwingdisc.")) {
             // 0.1.139: Lloyd's Throwing Disc 1.0's discs in the pack's other materials (compat.throwingdisc.ThrowingDiscs)
@@ -319,6 +329,17 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             return hasMod("chunksfadein") && hasMod("distanthorizons")
                     && !"false".equals(System.getProperty("camafy.chunksFadeInLodUniformsOnDhProgramOnly"));
         }
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.client.distanthorizons.DhTintWithoutLevelBlocksMixin")
+                || mixinClassName.equals("net.camacraft.camafy.mixin.client.distanthorizons.DhTintLevelBlocksMixin")) {
+            // 0.1.161: a block colour's questions about blocks answered from DH's LOD data (client.season.dh.DhTintBlocks):
+            // written against DH 3.4's two tint stand-ins; its own gate, before the package's
+            return modVersionInLine("distanthorizons", "3.4") && !"false".equals(System.getProperty("camafy.dhTintBlocks"));
+        }
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.client.distanthorizons.DhReducingListColumnsMixin")) {
+            // 0.1.161: a LOD column cut down without joining what floats to the ground (client.season.dh.DhLodColumns):
+            // written against DH 3.4's reducer; its own gate, before the package's
+            return modVersionInLine("distanthorizons", "3.4") && !"false".equals(System.getProperty("camafy.dhLodColumns"));
+        }
         if (mixinClassName.equals(DH_LOD_NEAR_CLIP_MIXIN)) {
             // 0.1.64: the same hook hides the LODs while the camera is in a fluid (its own -D switch)
             return (modVersionInLine("distanthorizons", "3.3") || modVersionInLine("distanthorizons", "3.4"))
@@ -335,11 +356,25 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith(VOICECHAT_CLIENT_MIXINS)) {
             return modVersionStartsWith("voicechat", "1.20.1-2.6.") && !"false".equals(System.getProperty("camafy.teamVoice"));
         }
+        if (mixinClassName.equals(PARTICLE_RAIN_LOCAL_RAIN_MIXIN)) {
+            return modVersionStartsWith("particlerain", "4.") && hasClassFile("pigcart/particlerain/particle/CustomParticle.class")
+                    && !"false".equals(System.getProperty("camafy.particleRainLocalRain"));
+        }
         if (mixinClassName.equals(PRETTY_RAIN_MIXIN)) {
             return hasClassFile("com/leclowndu93150/particlerain/WeatherParticleSpawner.class") && !"false".equals(System.getProperty("camafy.particleRainFollowsLocalWeather"));
         }
         if (mixinClassName.startsWith(TWILIGHT_CLIENT_MIXINS)) {
             return modVersionStartsWith("twilightforest", "4.3.") && !"false".equals(System.getProperty("camafy.twilightIndicatorBlend"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.twilightforest.")) {
+            // 0.1.152: Twilight Forest 4.3.2508's maze laid one chunk at a time, its stone picker per thread (compat.twilightforest.TwilightWorldgenThreads)
+            if (!hasMod("twilightforest") || "false".equals(System.getProperty("camafy.twilightWorldgenThreads"))) return false;
+            if (modVersionInLine("twilightforest", "4.3.2508")) return true;
+            if (mixinClassName.endsWith(".MinotaurMazeComponentThreadsMixin")) {
+                LoggerFactory.getLogger("Camafy").warn("Camafy: Twilight Forest {} isn't the 4.3.2508 its worldgen thread fix was written for; it is left out",
+                        LoadingModList.get().getModFileById("twilightforest").getMods().get(0).getVersion());
+            }
+            return false;
         }
         if (mixinClassName.startsWith(SPIFFYXGNETUM_CLIENT_MIXINS)) {
             return modVersionStartsWith("spiffyxgnetum", "1.") && !"false".equals(System.getProperty("camafy.spiffyHudOrder"));
@@ -352,6 +387,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             // 0.1.147: FancyMenu 3's own link opening offered to the in-game browser (patch browser_links)
             return hasMod("fancymenu");
         }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.chatshare.") || mixinClassName.equals("net.camacraft.camafy.mixin.client.chattabs.QuarkShareItemTabsMixin")) {
+            // 0.1.152: Quark's item sharing through the sharer's chat channel (patch chat_shares_local) and its tab (chat_tabs)
+            return hasMod("quark") && hasMod("zeta") && !"false".equals(System.getProperty("camafy.chatSharesLocal"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.emojipresentation.")) {
+            // 0.1.152: emoji shown as emoji by default drawn from Modern UI's emoji font (patch emoji_presentation)
+            return hasMod("modernui") && !"false".equals(System.getProperty("camafy.emojiPresentation"));
+        }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.fancymenu.")) {
             // 0.1.130: FancyMenu 3.9's panorama keeps its 16:9 width on a wider screen (patch panorama_wide_fov);
             // 0.1.145: also 3.10 and 3.11, whose LocalTexturePanoramaRenderer is the same class (byte for byte in 3.11.1)
@@ -360,6 +403,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.equals("net.camacraft.camafy.mixin.client.jei.ForgePluginFinderPetrolparkMixin")) {
             // 0.1.145: Petrolpark's JEI plugin handed to JEI 15.75 in place of its mixin (patch petrolpark_jei_plugin)
             return net.camacraft.camafy.compat.petrolpark.PetrolparkJei.repairs();
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.vbbundle.")) {
+            // 0.1.158: Vanilla Backport 1.2's bundle "nothing selected" only when something was (patch vanilla_backport_bundle_packets)
+            return modVersionStartsWith("vanillabackport", "1.2.");
+        }
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.client.jei.ServerConfigPathNetworkMixin")) {
+            // 0.1.158: JEI 15's server folder is that of the entry the player joined by (patch jei_network_folder)
+            return modVersionStartsWith("jei", "15.") && hasClassFile("mezz/jei/common/util/ServerConfigPathUtil.class");
         }
         if (mixinClassName.startsWith(JEI_CLIENT_MIXINS)) {
             return modVersionStartsWith("jei", "15.") && hasClassFile("mezz/jei/gui/input/handlers/CheatInputHandler.class")
@@ -376,6 +427,8 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             return modVersionStartsWith("distanthorizons", "3.") && !"false".equals(System.getProperty("camafy.dhLodsTakeBlockColors"));
         }
         if (mixinClassName.startsWith(C2ME_MIXINS)) return isC2meAlpha13();
+        // Zero Point Systems' flame and room checks (compat.zps.ZpsChunks): written against 2.7.1, kept for 2.7.x
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.zps.")) return modVersionStartsWith("zps", "1.20.1-2.7.");
         if (mixinClassName.startsWith(VMOD_MIXINS)) return modVersionStartsWith("the_vmod", "1.9.");
         if (VS_ANY.contains(mixinClassName)) return vsVersion() != null;
         if (mixinClassName.startsWith(EMBEDDIUM_MIXINS)) return hasMod("embeddium");

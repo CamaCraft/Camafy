@@ -282,6 +282,19 @@ final class ScreenWidgets {
         final boolean card;
         final int size;
         final boolean clickable;
+        /**
+         * 0.1.152 ({@code line_rows}): the rows each of {@code lines} takes, cut with "…" when longer and padded when
+         * shorter, so every card of a set is as tall as the others; null: each line as many rows as it needs.
+         */
+        @Nullable
+        int[] rows;
+        /** 0.1.152 ({@code dim}): the item drawn faded (a badge not held, a locked thing). */
+        boolean dim;
+        /** 0.1.152 ({@code accent}): a stripe down the card's left edge in this colour (0: none). */
+        int accent;
+        private int fittedFor = -1;
+        private List<FormattedCharSequence> fitted = List.of();
+        private FormattedCharSequence fittedTitle;
         private final Consumer<Press> action;
         private boolean right;
 
@@ -323,10 +336,24 @@ final class ScreenWidgets {
             g.renderItemDecorations(font, stack, 0, 0);
             g.pose().popPose();
             if (!active && clickable) g.fill(bx + 1, by + 1, bx + box - 1, by + box - 1, 0x80101014);
+            // over the item, which is drawn in front of the box (a plain fill lies behind it): the overlay type has no depth test
+            if (dim) g.fill(net.minecraft.client.renderer.RenderType.guiOverlay(), bx + 1, by + 1, bx + box - 1, by + box - 1, 0xA0181A20);
+            if (accent != 0 && wide()) g.fill(x, y, x + 2, y + h, accent | 0xFF000000);
             if (!wide()) return;
             int tx = bx + box + 6, tw = Math.max(10, x + w - 4 - tx);
             int ty = lines.isEmpty() ? y + (h - 8) / 2 : y + 5;
             Component title = label != null ? label : stack.getHoverName();
+            if (rows != null) {
+                // 0.1.152: fixed rows, the title and each line cut with "…" where they don't fit (the full text is the tooltip)
+                fit(font, title, tw);
+                g.drawString(font, fittedTitle, tx, ty, active ? DashboardTheme.TEXT : 0xFF8A8C98, false);
+                int ly = ty + 11;
+                for (FormattedCharSequence part : fitted) {
+                    if (part != null && ly + 9 <= y + h) g.drawString(font, part, tx, ly, DashboardTheme.MUTED, false);
+                    ly += 10;
+                }
+                return;
+            }
             left(g, font, title, tx, ty, tw, active ? DashboardTheme.TEXT : 0xFF8A8C98);
             int ly = ty + 11;
             for (Component line : lines) {
@@ -347,12 +374,41 @@ final class ScreenWidgets {
         }
 
         static int heightFor(Font font, int width, int size, List<Component> lines) {
+            return heightFor(font, width, size, lines, null);
+        }
+
+        /** As tall as its lines need, or with {@code rows} (0.1.152) as tall as those rows whatever the lines hold. */
+        static int heightFor(Font font, int width, int size, List<Component> lines, @Nullable int[] rows) {
             int box = size + 4;
-            if (lines.isEmpty()) return box + 6;
+            if (lines.isEmpty() && rows == null) return box + 6;
             int tw = Math.max(10, width - box - 13);
             int n = 0;
-            for (Component l : lines) n += Math.max(1, font.split(l, tw).size());
+            for (int i = 0; i < lines.size(); i++) n += rows != null && i < rows.length ? rows[i] : Math.max(1, font.split(lines.get(i), tw).size());
+            if (rows != null) for (int i = lines.size(); i < rows.length; i++) n += rows[i];
             return Math.max(box + 6, 18 + 10 * n);
+        }
+
+        /** The title and the rows of the lines cut to fit {@code tw} (worked out again only when the width changes). */
+        private void fit(Font font, Component title, int tw) {
+            if (fittedFor == tw && fittedTitle != null) return;
+            fittedFor = tw;
+            fittedTitle = cut(font, title, tw);
+            List<FormattedCharSequence> out = new java.util.ArrayList<>();
+            for (int i = 0; i < Math.max(lines.size(), rows.length); i++) {
+                List<net.minecraft.network.chat.FormattedText> parts = i < lines.size()
+                        ? font.getSplitter().splitLines(lines.get(i), tw, net.minecraft.network.chat.Style.EMPTY) : List.of();
+                int r = i < rows.length ? rows[i] : Math.max(1, parts.size());
+                for (int k = 0; k < r; k++) {
+                    if (k >= parts.size()) {
+                        out.add(null);   // a blank row: every card of the set the same
+                    } else if (k == r - 1 && parts.size() > r) {
+                        out.add(ellipsis(font, parts.get(k), tw));
+                    } else {
+                        out.add(net.minecraft.locale.Language.getInstance().getVisualOrder(parts.get(k)));
+                    }
+                }
+            }
+            fitted = out;
         }
 
         @Override
@@ -393,6 +449,20 @@ final class ScreenWidgets {
         protected void updateWidgetNarration(NarrationElementOutput output) {
             defaultButtonNarrationText(output);
         }
+    }
+
+    /** A text on one line, cut with "…" where it is wider than {@code width} (0.1.152). */
+    static FormattedCharSequence cut(Font font, net.minecraft.network.chat.FormattedText text, int width) {
+        if (font.width(text) <= width) return net.minecraft.locale.Language.getInstance().getVisualOrder(text);
+        return ellipsis(font, text, width);
+    }
+
+    /** {@code text} with "…" after it, cut so the two fit {@code width} (0.1.152). */
+    static FormattedCharSequence ellipsis(Font font, net.minecraft.network.chat.FormattedText text, int width) {
+        int dots = font.width("…");
+        net.minecraft.network.chat.FormattedText kept = font.width(text) + dots <= width ? text : font.substrByWidth(text, Math.max(0, width - dots));
+        return net.minecraft.locale.Language.getInstance().getVisualOrder(net.minecraft.network.chat.FormattedText.composite(kept,
+                net.minecraft.network.chat.FormattedText.of("…")));
     }
 
     // ------------------------------------------------------------------ several lines of text

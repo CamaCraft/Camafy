@@ -63,7 +63,7 @@ public final class EnchantSanitizer {
         if (book && kept.isEmpty()) {
             Enchantment pick = random == null ? null : pick(source, random);
             if (pick == null) return plainBook(stack);
-            kept.put(pick, 1 + random.nextInt(EnchantControl.cap(pick)));
+            kept.put(pick, 1 + random.nextInt(Math.max(1, EnchantControl.cap(pick)))); // a mod's enchantment may claim max level 0
         }
         ItemStack out = stack.copy();
         write(kept, out);
@@ -81,9 +81,10 @@ public final class EnchantSanitizer {
     }
 
     /**
-     * A stack a player holds: a disabled enchantment taken off and a level above its cap lowered (nothing else: an
-     * enchantment its own mod's gear carries keeps it even when no source gives it). A book left with nothing becomes a
-     * plain book.
+     * A stack a player holds: a disabled enchantment taken off and a level above a {@code max_level} rule that lowers
+     * its maximum lowered to the rule's (nothing else: an enchantment its own mod's gear carries keeps it even when no
+     * source gives it, and since 0.1.158 a level above the enchantment's own maximum that no rule lowers stays, as
+     * {@code /enchant} sets up to 255). A book left with nothing becomes a plain book.
      */
     public static ItemStack existing(ItemStack stack) {
         if (!EnchantControl.active() || !EnchantControl.rules().removeFromExisting || !carries(stack)) return stack;
@@ -96,9 +97,13 @@ public final class EnchantSanitizer {
                 changed = true;
                 continue;
             }
-            int cap = EnchantControl.cap(e.getKey());
-            if (e.getValue() > cap) changed = true;
-            kept.put(e.getKey(), Math.min(e.getValue(), cap));
+            int cap = EnchantControl.ruleCap(e.getKey());
+            if (cap > 0 && e.getValue() > cap) {
+                changed = true;
+                kept.put(e.getKey(), cap);
+            } else {
+                kept.put(e.getKey(), e.getValue());
+            }
         }
         if (!changed) return stack;
         if (stack.is(Items.ENCHANTED_BOOK) && kept.isEmpty()) return plainBook(stack);

@@ -3,6 +3,9 @@ package net.camacraft.camafy.compat.vs.impl;
 import net.minecraft.server.MinecraftServer;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 
 /**
@@ -24,8 +27,13 @@ final class PhysicsBackendProbe {
     private static final String PIPELINE = "org.valkyrienskies.core.internal.world.VsiPipeline";
     private static final String CORE_CONFIG = "org.valkyrienskies.core.impl.config.VSCoreConfig";
 
+    /**
+     * One member each through a method handle: {@code getMethod} on {@code VSGameUtilsKt} loads the types of all its
+     * public methods, {@code ClientLevel} and {@code Minecraft} among them, and threw {@code NoClassDefFoundError} on every
+     * dedicated server, which left only the configured value to read.
+     */
     @Nullable
-    private static Method getPipeline, getBackendType;
+    private static MethodHandle getPipeline, getBackendType;
     private static boolean pipelineLinked, pipelineBroken;
 
     private PhysicsBackendProbe() {}
@@ -41,13 +49,18 @@ final class PhysicsBackendProbe {
         if (pipelineBroken) return null;
         try {
             if (!pipelineLinked) {
-                getPipeline = Class.forName(UTILS).getMethod("getVsPipeline", MinecraftServer.class);
-                getBackendType = Class.forName(PIPELINE).getMethod("getPhysicsBackendType");
+                Class<?> pipelineClass = Class.forName(PIPELINE);
+                MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+                getPipeline = lookup.findStatic(Class.forName(UTILS), "getVsPipeline", MethodType.methodType(pipelineClass, MinecraftServer.class));
+                Method backendType = pipelineClass.getMethod("getPhysicsBackendType");
+                getBackendType = lookup.unreflect(backendType);
                 pipelineLinked = true;
             }
-            Object pipeline = getPipeline.invoke(null, server);
+            Object pipeline = getPipeline.invoke(server);
             return pipeline == null ? null : enumName(getBackendType.invoke(pipeline));
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+        } catch (VirtualMachineError e) {
+            throw e;
+        } catch (Throwable e) {
             pipelineBroken = true;
             return null;
         }

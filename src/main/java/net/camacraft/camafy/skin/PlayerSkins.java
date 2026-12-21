@@ -147,6 +147,49 @@ public final class PlayerSkins {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) if (SkinNet.NET.hasChannel(p)) SkinNet.NET.toPlayer(p, message);
     }
 
+    // ------------------------------------------------------------------ the skin a player is seen in, anywhere (0.1.152)
+
+    /**
+     * What keeps the skins players wear on the network (a mod that gives skins and saves them, as CamaCraft Social's
+     * {@code /skin}): the skin {@code player} wears, or null when they wear their own. Any thread; never throws.
+     */
+    @FunctionalInterface
+    public interface Keeper {
+        java.util.concurrent.CompletableFuture<Skin> worn(UUID player);
+    }
+
+    private static volatile Keeper keeper;
+
+    /** Registers the keeper of the skins worn on the network (one per server; a later one replaces it). At mod construction. */
+    public static void setKeeper(@Nullable Keeper k) {
+        keeper = k;
+    }
+
+    /**
+     * The skin {@code id} is seen in, for a picture of them (a profile's face): online here, the one on their profile
+     * (a given skin included, their account's otherwise); elsewhere (offline, on another server of the network), the
+     * one the {@link Keeper} says they wear. Null when neither knows: their account's own skin then, which a client
+     * asks Mojang for by the UUID (Camafy's screens' {@code head} with its {@code uuid}). Server thread; the answer may
+     * come on another thread and never fails.
+     */
+    public static java.util.concurrent.CompletableFuture<Skin> seenIn(MinecraftServer server, UUID id) {
+        if (server == null || id == null) return java.util.concurrent.CompletableFuture.completedFuture(null);
+        ServerPlayer here = server.getPlayerList().getPlayer(id);
+        if (here != null) {
+            Skin s = of(here.getGameProfile());
+            return java.util.concurrent.CompletableFuture.completedFuture(s.signed() ? s : null);
+        }
+        Keeper k = keeper;
+        if (k == null) return java.util.concurrent.CompletableFuture.completedFuture(null);
+        try {
+            java.util.concurrent.CompletableFuture<Skin> f = k.worn(id);
+            return f == null ? java.util.concurrent.CompletableFuture.completedFuture(null)
+                    : f.thenApply(s -> s != null && s.signed() ? s : null).exceptionally(t -> null);
+        } catch (RuntimeException e) {
+            return java.util.concurrent.CompletableFuture.completedFuture(null);
+        }
+    }
+
     // ------------------------------------------------------------------ looking a skin up
 
     /**

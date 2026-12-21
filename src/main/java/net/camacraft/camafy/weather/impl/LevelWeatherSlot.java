@@ -24,6 +24,13 @@ public final class LevelWeatherSlot {
     /** While positive, the weather getters answer with sky darkening instead of rain (client sky, fog, light, sun). */
     public int darkDepth;
 
+    /**
+     * While positive, the client is drawing the sky ({@code LevelRenderer.renderSky}), and the rain level answers at least
+     * {@link #skyCover}: a fog that covers the sky dims the sun, the moon and the stars as rain does (0.1.159).
+     */
+    public int skyDepth;
+    public float skyCover;
+
     /** While positive, the weather getters ignore cells (the background weather). */
     public int bypassDepth;
 

@@ -51,7 +51,9 @@ import java.util.function.Supplier;
  * <li>trades (offers drawn again when theirs is shut out) and loot (every roll as Forge hands it back, after every mod's loot modifiers);</li>
  * <li>{@code /enchant}; enchanted books in JEI and the creative tabs (through the item bans' hiding);</li>
  * <li>items players already hold, when {@code "existing": "remove"} (the default): a disabled enchantment is taken
- * off and a level above a cap lowered, at login and every five seconds; a book left with nothing becomes a book.</li>
+ * off and a level above a {@code max_level} rule that lowers its maximum is lowered to the rule's (since 0.1.158 a level
+ * above the enchantment's own maximum that no rule lowers is kept: {@code /enchant} sets up to 255), at login and
+ * every five seconds; a book left with nothing becomes a book.</li>
  * </ul>
  * Synced to clients ({@code camafy:enchantments}) so an anvil's preview and JEI agree with the server. Switch: {@code
  * [enchantments] enabled} in camafy-common.toml, or {@code -Dcamafy.enchantControl=false} for a run.
@@ -63,7 +65,7 @@ public final class EnchantControl {
     private static final int SWEEP_TICKS = 100;
     private static final String DEFAULT_FILE = """
             {
-              "_help": "Camafy's enchantment control. rules: {enchantment: id | mod:* | #tag | pattern, disabled, max_level (lowers only), table, trades, loot, anvil (false shuts a source), weight, reason}; exclusive: [{name, enchantments: [...]}] (an item carries one of a group); existing: remove (disabled ones taken off held items, levels above a cap lowered) or keep. /enchantments info|list|reload|sweep.",
+              "_help": "Camafy's enchantment control. rules: {enchantment: id | mod:* | #tag | pattern, disabled, max_level (lowers only), table, trades, loot, anvil (false shuts a source), weight, reason}; exclusive: [{name, enchantments: [...]}] (an item carries one of a group); existing: remove (disabled ones taken off held items, levels above a max_level rule lowered to it) or keep. /enchantments info|list|reload|sweep.",
               "existing": "remove",
               "rules": [],
               "exclusive": []
@@ -156,6 +158,18 @@ public final class EnchantControl {
         int own = enchantment.getMaxLevel();
         Integer max = setting(enchantment).maxLevel();
         return max == null ? own : Math.max(1, Math.min(own, max));
+    }
+
+    /**
+     * The level a {@code max_level} rule holds this enchantment to where it lowers the enchantment's own maximum; 0 when
+     * no rule does (0.1.158). What players already hold is lowered to this, never to the enchantment's own maximum: a
+     * level above that is staff's ({@code /enchant} sets up to 255) or another mod's, and no rule of the file says it.
+     */
+    public static int ruleCap(Enchantment enchantment) {
+        Integer max = setting(enchantment).maxLevel();
+        if (max == null) return 0;
+        int capped = Math.max(1, max);
+        return capped < enchantment.getMaxLevel() ? capped : 0;
     }
 
     /** Whether two different enchantments share an exclusive group. */

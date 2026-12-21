@@ -69,4 +69,29 @@ public final class ThirstImpl implements ThirstBridge {
             return false;
         }
     }
+
+    @Override
+    public int blockPurity(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+        return dev.ghen.thirst.content.purity.WaterPurity.getBlockPurity(level, pos);
+    }
+
+    @Override
+    public boolean waterContainer(net.minecraft.world.item.ItemStack stack) {
+        return dev.ghen.thirst.content.purity.WaterPurity.isWaterFilledContainer(stack);
+    }
+
+    @Override
+    public void registerWaterContainer(net.minecraft.world.item.Item item) {
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                (dev.ghen.thirst.foundation.common.event.RegisterThirstValueEvent e) -> e.addContainer(item));
+    }
+
+    @Override
+    public int runningWaterBonus() {
+        try {
+            return CommonConfig.RUNNING_WATER_PURIFICATION_AMOUNT.get().intValue();
+        } catch (IllegalStateException | NullPointerException e) {
+            return 1; // its default, before its config is loaded
+        }
+    }
 }

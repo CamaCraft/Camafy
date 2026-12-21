@@ -307,6 +307,9 @@ A right click and a shift click on a button are reported too (`ScreenEvent.right
 | `lines` | list of text, at most 8 | | |
 | `card` | bool | `false` | A card even without a label. |
 | `actions` | list of actions | | Makes the item clickable (shops). |
+| `line_rows` | list of int, 0 to 4 each, at most 8 | | The rows each of `lines` takes (0.1.152): a longer line is cut with …, a shorter one padded, so every card of a set is as tall as the others. The title is cut the same way, and the card's own `tooltip` shows anywhere over it: put the whole text there. |
+| `dim` | bool | `false` | The item drawn faded (0.1.152): something not held or locked. |
+| `accent` | colour | | A stripe down the card's left edge in this colour (0.1.152). |
 
 #### `image`
 
@@ -343,6 +346,10 @@ player's IP address, as opening the link in a browser would; host your pictures 
 | `player` | string | | Required. A player name or UUID (at most 36 characters). |
 | `size` | int, 8 to 64 | 16 | |
 | `label` | text | | Shown beside the face. |
+| `uuid` | UUID | | The account (0.1.152). With an online-mode UUID the client asks Mojang for the account's own skin when the player isn't in its player list. |
+| `textures`, `signature` | strings | | The skin the server knows the player in (0.1.152): Mojang's signed `textures` property, as on a profile (`skin.PlayerSkins.seenIn` gives it, a `/skin` included). The client checks the signature; no request. |
+
+A face is the player list's skin when the player is listed, else `textures`, else the account's own skin by `uuid`, else by name; each is asked for once and kept for the session, the default skin standing in while it loads (0.1.152; before, a player not in the list always had a default face).
 
 #### `bar`
 

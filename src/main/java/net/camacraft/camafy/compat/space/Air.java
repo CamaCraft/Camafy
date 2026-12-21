@@ -92,6 +92,19 @@ public final class Air {
         return ambient(level, pos);
     }
 
+    /**
+     * Whether {@code level} has breathable air of its own, wherever in it: false where it has no atmosphere
+     * ({@link #ambient}) and where Ad Astra says the dimension has no oxygen (Mars, Venus: an atmosphere nobody can
+     * breathe). An oxygen distributor's bubble is not looked at, so this is safe on any thread (a mob spawned while the
+     * land generates); {@link #breathable} is the answer at a position, on the server thread.
+     * @since 0.1.161
+     */
+    public static boolean breathableWorld(@Nullable Level level) {
+        if (level == null || !enabled()) return true;
+        if (AdAstra.ready() && Boolean.FALSE.equals(AdAstra.oxygenIn(level))) return false;
+        return ambient(level, null);
+    }
+
     private static boolean judgeAirless(Level level, List<? extends String> list) {
         if (listed(list).contains(level.dimension().location())) return true;
         if (GravitySources.isGenesisSpace(level)) return true;

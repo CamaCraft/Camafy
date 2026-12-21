@@ -42,6 +42,9 @@ import java.lang.invoke.MethodType;
  * Genesis' behaviour. A body whose
  * sun never turns round its sky (none in Genesis' data) is left to Genesis. Only with Genesis 0.7.x;
  * {@code -Dcamafy.genesisLocalTime=false} forces it off for a run. Since 0.1.47.
+ *
+ * <p>Since 0.1.152 (patch {@link #SLEEP_PATCH}) a night slept through in the overworld ends at the overworld's own
+ * sunrise too: the answer to the sleep event, which vanilla then sets as the day time and Genesis takes as its clock.</p>
  */
 public final class GenesisLocalTime {
     private static final double TAU = Math.PI * 2D;
@@ -84,19 +87,72 @@ public final class GenesisLocalTime {
         moveClockTo(level.getServer(), found.clock);
     }
 
-    /** A night slept through on such a planet: its next morning. */
+    /**
+     * Patch {@code genesis_sleep_morning} (0.1.152): a night slept through in the overworld under Genesis wakes everyone at
+     * the overworld's own sunrise. Vanilla wakes at the next whole 24000 of the day time, which is Genesis' clock; Genesis
+     * works Earth's hour out from its orbit and turn, and that hour drifts from the clock's 24000s, unevenly (the hour at
+     * a whole day of the clock: 23890 on day 1, 16023 on day 123, 15656 on day 124): on the live server a night slept
+     * through ended at hour 12125, with night coming again. Other planets go the same way, by this patch or by {@code genesis.localTimeOnPlanets} (0.1.47).
+     * {@code -Dcamafy.genesisSleepMorning=false} turns it off for a run.
+     */
+    public static final String SLEEP_PATCH = "genesis_sleep_morning";
+
+    private static final class SleepOn {
+        static final boolean ON = net.camacraft.camafy.patch.Patches.isOn(SLEEP_PATCH)
+                && !"false".equalsIgnoreCase(System.getProperty("camafy.genesisSleepMorning"));
+    }
+
+    /** The last night slept through: the level, the clock before and after, its hour then, and vanilla's wake (the tests). */
+    private static volatile String lastWake = "";
+
+    public static String lastWake() {
+        return lastWake;
+    }
+
+    /** A night slept through on a planet: its next morning. */
     private static void sleptThrough(SleepFinishedTimeEvent event) {
-        if (!(event.getLevel() instanceof ServerLevel level) || !applies(level)) return;
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        boolean overworld = level.dimension().equals(Level.OVERWORLD);
+        if (overworld ? !SleepOn.ON : !(SleepOn.ON || applies(level))) return;
+        if (!handles()) return;
         long now = clock(level);
+        if (sun(level, now) == null) return; // not on a planet: vanilla's wake
+        Solution found = nextMorning(level, now);
+        if (found == null) return;
+        long vanilla = event.getNewTime();
+        if (overworld) {
+            // vanilla sets the day time to the event's answer right after, and Genesis moves its clock with it
+            if (!event.setTimeAddition(found.clock)) return;
+        } else {
+            moveClockTo(level.getServer(), found.clock);
+        }
+        long hour = timeOfDayAt(level, found.clock);
+        long vanillaHour = overworld ? timeOfDayAt(level, vanilla) : -1L;
+        lastWake = level.dimension().location() + " clock " + now + " -> " + found.clock + " hour " + hour + " vanilla " + vanilla + " (hour " + vanillaHour + ")";
+        Camafy.LOGGER.info("[Camafy] a night slept through in {}: its sunrise at Genesis' clock {} (hour {}){}", level.dimension().location(),
+                found.clock, hour, overworld ? "; the next whole day of the clock, " + vanilla + ", would have been hour " + vanillaHour : "");
+    }
+
+    /**
+     * The first clock after {@code now} at which the level's sun has just risen, or null when Genesis' sky can't say. The
+     * sun is kept over the horizon at the clock found (Newton's method stops within half a tick of it, and a sun a hair
+     * under it would let the sleepers lie down again at once).
+     */
+    private static @Nullable Solution nextMorning(Level level, long now) {
         double morning = angleOf(0L);
         Solution found = solve(level, now, morning);
         // the first morning after now: a day further on while the nearest one is behind
         for (int i = 0; found != null && found.clock <= now && i < 3; i++) {
             found = solve(level, found.clock + Math.max(1L, Math.round(TAU / Math.abs(found.slope))), morning);
         }
-        if (found == null || found.clock <= now) return;
-        moveClockTo(level.getServer(), found.clock);
-        Camafy.LOGGER.info("[Camafy] a night slept through on {}: its morning (genesis.localTimeOnPlanets)", level.dimension().location());
+        if (found == null || found.clock <= now) return null;
+        long clock = found.clock;
+        for (int i = 0; i < 40; i++) {
+            Vector3d toStar = sun(level, clock);
+            if (toStar == null || toStar.y >= 0D) break;
+            clock++;
+        }
+        return new Solution(clock, found.slope);
     }
 
     /** Genesis' clock for the level (the game time plus its offset). */

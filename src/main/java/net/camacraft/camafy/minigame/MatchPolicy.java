@@ -99,6 +99,17 @@ public interface MatchPolicy {
     }
 
     /**
+     * {@link #mayUse} for a body that is no player: a bot's body in a match, a mob a game spawned. Asked through
+     * {@link MatchPolicies#mayUse(Entity, net.minecraft.resources.ResourceLocation)} by mods whose mechanic acts on any
+     * body (Full Stop's {@code fullstop:phasing} and {@code fullstop:block_breaking}). A host that knows nothing of the
+     * body or the mechanic allows it.
+     * @since 0.1.161
+     */
+    default boolean mayUseBody(Entity body, net.minecraft.resources.ResourceLocation mechanic) {
+        return true;
+    }
+
+    /**
      * Whether two bodies are on one side right now, as this host sees them: team mates of a match, a player and what
      * they summoned, a bot's body and its team. Null when the host has no say about either of them (neither takes part
      * in anything of its). Asked through {@link MatchPolicies#allied} by mods whose own idea of allies knows only the
@@ -199,6 +210,40 @@ public interface MatchPolicy {
      * @since 0.1.134
      */
     default boolean holdsInventory(ServerPlayer player) {
+        return false;
+    }
+
+    /**
+     * The match this host holds {@code player} in as a participant, as a place others could be brought into
+     * ({@link MatchRoom}: its name, whether it takes players now, how many more), or null when it holds them in none
+     * that could ever take another (no match, a hub, an open-world event, a jail). Asked by a mod with parties before a
+     * leader's party is brought into the leader's game. Server thread; must answer at once. Default: none.
+     * @since 0.1.161
+     */
+    @Nullable
+    default MatchRoom room(ServerPlayer player) {
+        return null;
+    }
+
+    /**
+     * Puts {@code guest} into the match this host holds {@code host} in, the way the host's own join does (Game Start:
+     * the game's join, with its room limit, its rules' say and the guest's own things kept for later). Null when the
+     * guest is in it now (or was already); else why not, in words that can follow the guest's name or stand alone
+     * ("Spleef is full"). Only called for a host whose {@link #room} answered for {@code host}; a guest in another
+     * match is taken out of it first by the caller ({@link #leaveMatch}), never here. Server thread.
+     * @since 0.1.161
+     */
+    @Nullable
+    default String bring(ServerPlayer guest, ServerPlayer host) {
+        return "that game takes nobody this way";
+    }
+
+    /**
+     * Whether this host holds {@code a} and {@code b} in one match (both playing it or waiting in its lobby), so that
+     * bringing one to the other has nothing to do. Default: no.
+     * @since 0.1.161
+     */
+    default boolean sameMatch(ServerPlayer a, ServerPlayer b) {
         return false;
     }
 }

@@ -64,6 +64,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.vs.ShipSkyLight.bootstrap(forgeBus); // ships lit by the sky round them, not the shipyard's (0.1.134, patch ship_sky_light)
         net.camacraft.camafy.client.vs.ShipPathRidersClient.bootstrap(forgeBus); // a restart path's jump leaves its riders where they are (0.1.138)
         net.camacraft.camafy.client.compat.smoothmovement.SmoothMovementSprints.init(forgeBus); // Smooth Movement's client takes the server for normal again right after a /tick sprint (0.1.134, patch smooth_movement_tick_rate)
+        net.camacraft.camafy.client.compat.smoothmovement.SmoothMovementFastTicks.init(forgeBus); // Smooth Movement's client draws mobs and players in step while the server ticks faster than 20 a second (0.1.161, patch smooth_movement_fast_ticks)
         net.camacraft.camafy.client.genesis.PlanetTextures.init(forgeBus);
         net.camacraft.camafy.client.genesis.RuntimePlanetsClient.init();
         net.camacraft.camafy.client.genesis.WillowPlanksPack.init(modBus); // Genesis' Withering Willow planks get a texture, so Every Compat's and Supplementaries' blocks of that wood do (0.1.106)
@@ -73,7 +74,9 @@ public final class CamafyClient {
         net.camacraft.camafy.client.liquid.CoatDrips.init(forgeBus);
         net.camacraft.camafy.client.voicechat.TeamVoiceClient.init(forgeBus, modBus); // the team voice key and its HUD mark (0.1.65; nothing without SVC)
         net.camacraft.camafy.client.chat.ChatChannelKey.init(forgeBus, modBus); // local chat's channel key, sends /ch cycle (0.1.65)
+        net.camacraft.camafy.client.chattabs.ChatTabsClient.init(forgeBus); // a chat history per channel, tabs on the chat screen (0.1.152, patch chat_tabs)
         net.camacraft.camafy.client.skin.SkinLookupRetries.init(forgeBus); // a skin lookup that failed is asked for again (0.1.68)
+        if (net.camacraft.camafy.compat.ModPresence.isLoaded("jei")) net.camacraft.camafy.client.compat.jei.JeiNetworkFolder.init(forgeBus); // JEI's folder: the entry the player joined by, on every server of a network (0.1.158, patch jei_network_folder)
         net.camacraft.camafy.client.bans.BansClient.init(forgeBus, modBus); // item bans: the synced list, the creative tabs, JEI (0.1.70)
         net.camacraft.camafy.client.leak.LeftWorlds.init(forgeBus); // worlds left on the client let go by the mods that held them (0.1.121, patch client_worlds_released)
         net.camacraft.camafy.client.enchant.EnchantClient.init(forgeBus); // enchantment control: the synced rules, books left out of JEI and the tabs (0.1.109)
@@ -86,6 +89,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.field.FieldsClient.init(forgeBus, modBus); // fields the server shows: the energy wall and the screen tint (0.1.100; nothing until a server sends one)
         net.camacraft.camafy.client.portal.DyedPortalsClient.init(forgeBus, modBus); // dyed nether portals: the dyes the server sends, the portal's model and textures (0.1.128, patch dyed_portals)
         net.camacraft.camafy.client.social.DisplayNamesClient.init(forgeBus); // shown names the server sends, on name tags (0.1.134; nothing until a server sends one)
+        net.camacraft.camafy.client.restraint.ClientBoundPlayers.init(forgeBus); // bound players: the pose, no hands, the chain's pull and its drawing (0.1.158; nothing until a server binds one)
         net.camacraft.camafy.client.textfilter.ClientTextFilter.init(forgeBus); // the server's word lists applied where text is drawn, in the player's own mode (0.1.143; nothing until a server sends lists)
         net.camacraft.camafy.client.cursor.CursorShapes.init(forgeBus); // the cursor's shape over boxes, buttons and links (0.1.143, patch cursor_shapes)
         net.camacraft.camafy.client.text.TextSelection.init(forgeBus); // text boxes select by dragging and double clicks (0.1.146, patch text_selection)
@@ -96,6 +100,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.compat.invmove.InvMoveScreens.init(modBus); // server screens and dashboards hold the player still under InvMove (0.1.137; nothing without InvMove)
         net.camacraft.camafy.client.minigame.MatchUiClient.init(forgeBus, modBus); // a match's ability keys, HUD widgets and waypoints (0.1.94; nothing until a server sends them)
         net.camacraft.camafy.client.compat.ironsspellbooks.ManaHud.init(forgeBus, modBus); // Iron's Spells' mana as orbs, a ring or a bar (0.1.139, patch irons_mana_hud; nothing without Iron's)
+        net.camacraft.camafy.client.compat.pointblank.PointBlankFrameGuns.init(forgeBus); // a right click puts a Point Blank gun in an empty item frame (0.1.152, patch pointblank_frame_guns; nothing without Point Blank 2.2)
         forgeBus.addListener((TickEvent.RenderTickEvent event) -> {
             if (event.phase == TickEvent.Phase.START) GuiEntityRender.resetFrame();
         });

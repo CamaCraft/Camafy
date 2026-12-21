@@ -301,6 +301,22 @@ dependencies {
 }
 // ---- end SIMPLE VOICE CHAT ----------------------------------------------------------------------
 
+// ---- WORLDEDIT (compat.worldedit, mixin.worldedit) ----------------------------------------------
+// Compile-only, never bundled, never on the dev runtime: WorldEdit 7.2.15's platform-independent core, whose block
+// states the patch worldedit_block_states makes as one grid per block. Applied only beside WorldEdit 7.2.15
+// (CamafyMixinPlugin).
+repositories {
+    maven {
+        name = 'EngineHub'
+        url = 'https://maven.enginehub.org/repo/'
+        content { includeGroup 'com.sk89q.worldedit' }
+    }
+}
+dependencies {
+    compileOnly('com.sk89q.worldedit:worldedit-core:7.2.15') { transitive = false }
+}
+// ---- end WORLDEDIT ------------------------------------------------------------------------------
+
 // ---- VMOD SHIP SCHEMATICS (compat.vs.ShipSchematics, client.vs.ShipSchematicPreview) -----------------
 // Compile-only, never bundled, never on the dev runtime: VMod 1.9, whose ship schematic library copies ships out of the
 // world and pastes them back (Valkyrien Garages' garage) and whose renderer draws the paste's ghost. VMod nests that
@@ -542,6 +558,9 @@ tasks.register('checkIsolation') {
             }
             if (rel.startsWith('compat/create/') && text =~ /net\.minecraft\.client|com\.mojang\.blaze3d|net\.camacraft\.camafy\.client/) {
                 problems << "${rel}: compat/create/ must stay dist-neutral (client code belongs in client/create)"
+            }
+            if (!rel.startsWith('compat/worldedit/') && !rel.startsWith('mixin/worldedit/') && text =~ /com\.sk89q/) {
+                problems << "${rel}: references WorldEdit outside compat/worldedit and mixin/worldedit"
             }
             if (!rel.equals('storage/DatabaseBackend.java') && text =~ /org\.mariadb/) {
                 problems << "${rel}: references the MariaDB driver outside storage/DatabaseBackend"

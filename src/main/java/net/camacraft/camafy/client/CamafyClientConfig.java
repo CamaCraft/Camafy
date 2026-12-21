@@ -359,6 +359,7 @@ public final class CamafyClientConfig {
         net.camacraft.camafy.client.screen.ScreenClientConfig.define(b); // [screens] pictures from links in server screens (0.1.139)
         net.camacraft.camafy.client.chat.ChatView.define(b); // [chat] the chat's history and smooth scrolling (0.1.143, patches chat_history, chat_smooth_scroll)
         net.camacraft.camafy.client.browser.BrowserSettings.define(b); // [browser] the in-game browser and the links it opens (0.1.147, patch browser_links)
+        net.camacraft.camafy.client.updatenotice.UpdateNotices.define(b); // [updateNotices] other mods' update lines kept out of the chat (0.1.152, patch update_notices_hidden)
         SPEC = b.build();
     }
 

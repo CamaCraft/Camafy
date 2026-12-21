@@ -1,6 +1,7 @@
 package net.camacraft.camafy.mixin.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.camacraft.camafy.client.weather.BedrockFog;
 import net.camacraft.camafy.client.weather.ClientWeatherHooks;
 import net.camacraft.camafy.weather.impl.WeatherHooks;
 import net.minecraft.client.Camera;
@@ -43,11 +44,18 @@ public abstract class LevelRendererWeatherMixin {
 
     @Inject(method = "renderSky", at = @At("HEAD"))
     private void camafy$skyStart(PoseStack poseStack, Matrix4f projection, float partialTick, Camera camera, boolean foggy, Runnable fogSetup, CallbackInfo ci) {
-        if (level != null) WeatherHooks.beginDarkening(level);
+        if (level != null) {
+            WeatherHooks.beginDarkening(level);
+            // the bedrock fog's cover of the sky dims its sun, moon and stars with it (0.1.159; 0 without the fog)
+            WeatherHooks.beginSky(level, BedrockFog.skyBodiesCover());
+        }
     }
 
     @Inject(method = "renderSky", at = @At("RETURN"))
     private void camafy$skyEnd(PoseStack poseStack, Matrix4f projection, float partialTick, Camera camera, boolean foggy, Runnable fogSetup, CallbackInfo ci) {
-        if (level != null) WeatherHooks.endDarkening(level);
+        if (level != null) {
+            WeatherHooks.endDarkening(level);
+            WeatherHooks.endSky(level);
+        }
     }
 }

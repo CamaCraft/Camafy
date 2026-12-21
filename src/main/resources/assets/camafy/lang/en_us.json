@@ -5,6 +5,11 @@
   "death.attack.camafy.starHeat.player": "%1$s burned up near a star fleeing %2$s",
   "camafy.dimension.closed": "%s is closed",
   "camafy.dimension.closedSentOut": "%s is closed: you were sent to spawn",
+  "camafy.portalticket.needs.nether": "The portal needs %s: use it on the fire",
+  "camafy.portalticket.needs.aether": "The portal needs %s: use it on the frame beside the water",
+  "camafy.portalticket.needs.undergarden": "The portal needs %s: use it on the frame",
+  "camafy.portalticket.prepare.nether": "Light a fire in the frame first, then use %s on it",
+  "camafy.portalticket.prepare.aether": "Put water in the frame first, then use %s on the frame beside it",
   "death.attack.camafy.combatLogout": "%1$s was killed while logged out",
   "death.camafy.blame.lava": "%1$s was burned to a crisp by lava placed by %2$s",
   "death.camafy.blame.fire": "%1$s was burned to death by a fire lit by %2$s",
@@ -153,5 +158,14 @@
   "camafy.browser.opened_outside": "Opened in your browser: %s",
   "camafy.browser.download_blocked": "Downloads are blocked in the game: %s",
   "camafy.browser.blocked.title": "Link not opened",
-  "camafy.browser.blocked.text": "This pack does not open that address."
+  "camafy.browser.blocked.text": "This pack does not open that address.",
+  "camafy.season.bone_meal": "Out of season: this grows in %s, or under glass.",
+  "camafy.season.bone_meal.infertile": "Crops grow poorly in this biome, except under glass.",
+  "camafy.season.bone_meal.tropical": "This grows poorly in a tropical biome, except under glass.",
+  "camafy.season.bone_meal.another": "another season",
+  "camafy.season.bone_meal.and": " and ",
+  "camafy.season.name.spring": "spring",
+  "camafy.season.name.summer": "summer",
+  "camafy.season.name.autumn": "autumn",
+  "camafy.season.name.winter": "winter"
 }

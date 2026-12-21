@@ -37,10 +37,14 @@ import java.util.Set;
 public final class HerdRules {
     public static final String FILE = "camafy-herds.json";
 
-    /** How a herd member fights back. A chance of 0 never does. */
+    /**
+     * How a herd member fights back. A chance of 0 never does. {@code babyTaken} (0.1.152, patch {@code herd_baby_carry}):
+     * the chance each adult within {@code defendRadius} turns on a player who picks up a baby of its herd with Carry On (at
+     * most {@code maxChargers}; only in a herd that fights back at all).
+     */
     public record FightBack(double chance, double helperShare, double defendRadius, int maxChargers, double corneredBonus,
                             double defendBabyBonus, float damage, float knockback, int hits, double chargeSpeed,
-                            int chargeTicks, double giveUpDistance) {
+                            int chargeTicks, double giveUpDistance, double babyTaken) {
     }
 
     /**
@@ -70,7 +74,7 @@ public final class HerdRules {
     /** The group of each entity type, worked out on first ask (null: none). */
     private static final Map<EntityType<?>, Group> BY_TYPE = Collections.synchronizedMap(new IdentityHashMap<>());
     private static final Group NONE = new Group("", List.of(), 0, 0, 0, 0, false, 0, 0, 0,
-            new FightBack(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), new Flight(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+            new FightBack(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), new Flight(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
     private static String testJson;
 
     private HerdRules() {}
@@ -213,7 +217,8 @@ public final class HerdRules {
                 (int) clamp(num(fg, fd, "hits", 1), 1, 8),
                 clamp(num(fg, fd, "chargeSpeed", 1.6), 0.5, 4),
                 (int) clamp(num(fg, fd, "chargeTicks", 120), 20, 1200),
-                clamp(num(fg, fd, "giveUpDistance", 16.0), 4, 64));
+                clamp(num(fg, fd, "giveUpDistance", 16.0), 4, 64),
+                clamp(num(fg, fd, "babyTaken", 1.0), 0, 1));
         int reactMin = (int) clamp(num(g, d, "reactMinTicks", 0), 0, 200);
         Flight flight = new Flight(
                 bool(g, d, "leader", true),
@@ -271,7 +276,7 @@ public final class HerdRules {
 
     static final String DEFAULT_FILE = """
             {
-              "_help": "Camafy's herds (patches herd_panic and herd_fight_back). A hurt herd animal alarms its herd: they flee away from the attacker, the alarm spreading member to member (spreadRadius, spreadDelayTicks, spreadSteps) up to radius blocks from where it began; needSight asks each one to see the one that alarms it. Babies run after the adults. Leashed, ridden, sitting and named tame animals stay put. With leader on, the herd runs behind a leader (the same adult each time while it lives: the lowest id among the adults in reach) who picks the way away from the attacker where the ground goes on (no cliff, water or wall ahead); the others head roughly where the leader goes, each bent off by up to scatterDegrees and heeding the leader followWeight against its own flight, at the herd's speed give or take speedJitter. Each member waits reactMinTicks to reactMaxTicks plus reactPerBlockTicks per block from the alarm before it bolts (the hurt one at once; a freezeChance of them freezeTicks longer) and runs panicTicks give or take panicJitter; a later alarm makes a running member run on longer, never stop and start over. A member keeps its choice to run or to fight back for at least commitTicks. fightBack: the chance a hurt adult turns on its attacker instead (helperShare of it for adults within defendRadius, at most maxChargers), more when cornered or with a baby near; it charges at chargeSpeed, lands hits blows of damage and knockback, and gives up after chargeTicks or past giveUpDistance. Groups list entity ids and #tags; ids of mods that aren't installed are skipped. Settings a group leaves out come from defaults. autoPassive: other mods' animals with a panic goal of their own and no attack or target goals of their own are herds of their own kind, with the auto settings. Mobs that already fight back on their own are never touched. /herds reload re-reads this file.",
+              "_help": "Camafy's herds (patches herd_panic and herd_fight_back). A hurt herd animal alarms its herd: they flee away from the attacker, the alarm spreading member to member (spreadRadius, spreadDelayTicks, spreadSteps) up to radius blocks from where it began; needSight asks each one to see the one that alarms it. Babies run after the adults. Leashed, ridden, sitting and named tame animals stay put. With leader on, the herd runs behind a leader (the same adult each time while it lives: the lowest id among the adults in reach) who picks the way away from the attacker where the ground goes on (no cliff, water or wall ahead); the others head roughly where the leader goes, each bent off by up to scatterDegrees and heeding the leader followWeight against its own flight, at the herd's speed give or take speedJitter. Each member waits reactMinTicks to reactMaxTicks plus reactPerBlockTicks per block from the alarm before it bolts (the hurt one at once; a freezeChance of them freezeTicks longer) and runs panicTicks give or take panicJitter; a later alarm makes a running member run on longer, never stop and start over. A member keeps its choice to run or to fight back for at least commitTicks. fightBack: the chance a hurt adult turns on its attacker instead (helperShare of it for adults within defendRadius, at most maxChargers), more when cornered or with a baby near; it charges at chargeSpeed, lands hits blows of damage and knockback, and gives up after chargeTicks or past giveUpDistance. babyTaken (patch herd_baby_carry): the chance each adult within defendRadius turns on a player who picks up a baby of its herd with Carry On (at most maxChargers, in herds whose chance is above 0); the rest of the herd runs. Groups list entity ids and #tags; ids of mods that aren't installed are skipped. Settings a group leaves out come from defaults. autoPassive: other mods' animals with a panic goal of their own and no attack or target goals of their own are herds of their own kind, with the auto settings. Mobs that already fight back on their own are never touched. /herds reload re-reads this file.",
               "defaults": {
                 "radius": 16, "spreadRadius": 8, "spreadDelayTicks": 6, "spreadSteps": 4, "needSight": false,
                 "panicTicks": 120, "speed": 1.5, "propagateCooldownTicks": 40,
@@ -280,7 +285,8 @@ public final class HerdRules {
                 "fightBack": {
                   "chance": 0.0, "helperShare": 0.5, "defendRadius": 6, "maxChargers": 2,
                   "corneredBonus": 0.2, "defendBabyBonus": 0.25,
-                  "damage": 2.0, "knockback": 0.5, "hits": 1, "chargeSpeed": 1.6, "chargeTicks": 120, "giveUpDistance": 16
+                  "damage": 2.0, "knockback": 0.5, "hits": 1, "chargeSpeed": 1.6, "chargeTicks": 120, "giveUpDistance": 16,
+                  "babyTaken": 1.0
                 }
               },
               "groups": {

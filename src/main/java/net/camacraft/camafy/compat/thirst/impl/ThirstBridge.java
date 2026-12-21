@@ -30,6 +30,25 @@ public interface ThirstBridge {
     /** Thirst Was Taken's own {@code canDrinkByHand} (water), for logs and diagnostics. */
     boolean waterByHand();
 
+    /** The mod's purity for the liquid at a block ({@code WaterPurity.getBlockPurity}, 0.1.154). */
+    default int blockPurity(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+        return -1;
+    }
+
+    /** The mod's {@code WaterPurity.isWaterFilledContainer} (0.1.154). */
+    default boolean waterContainer(net.minecraft.world.item.ItemStack stack) {
+        return false;
+    }
+
+    /** Adds a filled water container at the mod's next {@code RegisterThirstValueEvent} (each server start; 0.1.154). */
+    default void registerWaterContainer(net.minecraft.world.item.Item item) {
+    }
+
+    /** The mod's {@code runningWaterPurificationAmount} (0.1.154). */
+    default int runningWaterBonus() {
+        return 1;
+    }
+
     ThirstBridge NONE = new ThirstBridge() {
         @Override
         public void drink(Player player, int thirst, int quenched) {

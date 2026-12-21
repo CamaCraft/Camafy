@@ -54,8 +54,9 @@ import java.util.regex.Pattern;
  *   nothing);</li>
  *   <li>{@link Handler#delivered} after it did (a reply target, a staff member's social spy);</li>
  *   <li>{@link Handler#elsewhere} when the target is a plain name that is no player here (not a selector, not a
- *   UUID): the first handler that takes it delivers it its own way and tells the sender; when none does, the
- *   sender gets vanilla's "No player was found";</li>
+ *   UUID), or (0.1.158) the name of a player here whose transfer to another server is under way
+ *   ({@code ServerNetwork.departures}: their switch sent, the logout not here yet): the first handler that takes it
+ *   delivers it its own way and tells the sender; when none does, the sender gets vanilla's "No player was found";</li>
  *   <li>{@link Handler#names} for the target's completion: the names a handler adds to this server's players. The
  *   target argument asks the server for its suggestions (a vanilla client does that for any argument with server-side
  *   suggestions), so nothing is needed on the client.</li>
@@ -88,6 +89,17 @@ public final class PrivateMessages {
         /** Names to suggest for the target beside this server's players (players online elsewhere). */
         default Collection<String> names(CommandSourceStack source) {
             return List.of();
+        }
+
+        /**
+         * How a whisper delivered on this server is laid out (0.1.161): the chat type and names of the sender's own line
+         * ({@code sent} true: vanilla's "You whisper to Name: ...") or of the recipient's (false: "Name whispers to you:
+         * ..."). {@code vanilla} is the game's own; null (the default) keeps it. The message itself stays the sender's
+         * signed message either way: only what stands round it changes. The first handler that answers decides.
+         */
+        @Nullable
+        default ChatType.Bound layout(CommandSourceStack source, ServerPlayer recipient, boolean sent, ChatType.Bound vanilla) {
+            return null;
         }
     }
 
@@ -175,9 +187,17 @@ public final class PrivateMessages {
         CommandSourceStack source = ctx.getSource();
         EntitySelector selector = ctx.getArgument("targets", EntitySelector.class);
         List<ServerPlayer> found = selector.findPlayers(source);
+        // 0.1.158: a player named whose hop to another server is under way (its switch sent, their logout not here yet)
+        // is reached as one elsewhere: a line sent to them here now is lost with the connection they are leaving
+        List<ServerPlayer> leavingHere = List.of();
+        if (found.size() == 1 && !HANDLERS.isEmpty() && leaving(found.get(0)) && typedName(ctx) != null) {
+            leavingHere = found;
+            found = List.of();
+        }
         if (found.isEmpty()) {
             String name = typedName(ctx);
             if (name == null || HANDLERS.isEmpty()) throw EntityArgument.NO_PLAYERS_FOUND.create();
+            List<ServerPlayer> stillHere = leavingHere;
             MessageArgument.resolveChatMessage(ctx, "message", message -> {
                 for (Entry e : HANDLERS) {
                     try {
@@ -185,6 +205,13 @@ public final class PrivateMessages {
                     } catch (RuntimeException ex) {
                         Camafy.LOGGER.warn("[Camafy] private message handler {} failed: {}", e.id, ex.toString());
                     }
+                }
+                // nobody took the player who is leaving: here, as before (0.1.158)
+                if (!stillHere.isEmpty()) {
+                    Component why = refusal(source, stillHere.get(0));
+                    if (why != null) source.sendFailure(why);
+                    else deliverHere(source, stillHere, message);
+                    return;
                 }
                 source.sendFailure(Component.translatable("argument.entity.notfound.player"));
             });
@@ -232,11 +259,13 @@ public final class PrivateMessages {
     private static void deliverHere(CommandSourceStack source, Collection<ServerPlayer> targets, PlayerChatMessage typed) {
         // 0.1.134: the chat formatter's content (colour codes the sender may use); the handlers hear the same message
         PlayerChatMessage message = LocalChat.shownContent(source.getPlayer(), typed);
-        ChatType.Bound incoming = ChatType.bind(ChatType.MSG_COMMAND_INCOMING, source);
+        ChatType.Bound vanillaIncoming = ChatType.bind(ChatType.MSG_COMMAND_INCOMING, source);
         OutgoingChatMessage outgoing = OutgoingChatMessage.create(message);
         boolean filtered = false;
         for (ServerPlayer target : targets) {
-            ChatType.Bound out = ChatType.bind(ChatType.MSG_COMMAND_OUTGOING, source).withTargetName(target.getDisplayName());
+            // 0.1.161: a handler may lay the two lines out its own way
+            ChatType.Bound out = layout(source, target, true, ChatType.bind(ChatType.MSG_COMMAND_OUTGOING, source).withTargetName(target.getDisplayName()));
+            ChatType.Bound incoming = layout(source, target, false, vanillaIncoming);
             source.sendChatMessage(outgoing, false, out);
             boolean filter = source.shouldFilterMessageTo(target);
             target.sendChatMessage(outgoing, filter, incoming);
@@ -250,6 +279,24 @@ public final class PrivateMessages {
             }
         }
         if (filtered) source.sendSystemMessage(PlayerList.CHAT_FILTERED_FULL);
+    }
+
+    /** The first handler's layout for one side of a whisper, else the game's own (0.1.161). */
+    private static ChatType.Bound layout(CommandSourceStack source, ServerPlayer target, boolean sent, ChatType.Bound vanilla) {
+        for (Entry e : HANDLERS) {
+            try {
+                ChatType.Bound b = e.handler.layout(source, target, sent, vanilla);
+                if (b != null) return b;
+            } catch (RuntimeException ex) {
+                Camafy.LOGGER.warn("[Camafy] private message handler {} failed: {}", e.id, ex.toString());
+            }
+        }
+        return vanilla;
+    }
+
+    /** Whether {@code player} is leaving this server by a transfer whose switch was sent (0.1.158, {@code ServerNetwork.departures}). */
+    private static boolean leaving(ServerPlayer player) {
+        return net.camacraft.camafy.servers.ServerNetwork.departure(player.getUUID()) != null;
     }
 
     /** The target as typed when it is a plain player name, else null. */

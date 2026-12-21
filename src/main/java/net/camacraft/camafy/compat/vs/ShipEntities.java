@@ -140,6 +140,61 @@ public final class ShipEntities {
     }
 
     /**
+     * Whether the entity is aboard {@code ship}: it (or what it rides) lives on the ship's blocks (a seat, a frame), is
+     * seated on it, has stood on it within {@code coyoteTicks} ticks (VS's own record), has a block of it right under its
+     * feet ({@link ShipRef#isUnderfoot}), or is within it ({@link ShipRef#isInside}: a cabin, a hold, a ladder, a jump on
+     * the deck). Never by the ship's world box: a box of a turned or L-shaped hull holds much that is not on it, and
+     * someone standing beside a ship is not aboard it. Only the ship itself, not the ships joined to it; ask each.
+     *
+     * @since 0.1.158
+     */
+    public static boolean isAboard(Entity entity, ShipRef ship, int coyoteTicks) {
+        Objects.requireNonNull(entity, "entity");
+        if (ship == null) return false;
+        long id = ship.id();
+        Entity body = body(entity);
+        if (livesOn(entity, id) || body != entity && livesOn(body, id)) return true;
+        ShipRef seat = mountedTo(entity);
+        if (seat != null && seat.id() == id) return true;
+        ShipRef stood = standingOn(entity, coyoteTicks);
+        if (stood != null && stood.id() == id) return true;
+        return ship.isUnderfoot(body) || ship.isInside(entity);
+    }
+
+    /**
+     * The loaded ship the entity is aboard in the sense of {@link #isAboard}, or null: the one whose blocks it lives on,
+     * else the one it is seated on, has stood on within {@code coyoteTicks} ticks, has under its feet, or is within.
+     *
+     * @since 0.1.158
+     */
+    @Nullable
+    public static ShipRef aboard(Entity entity, int coyoteTicks) {
+        Objects.requireNonNull(entity, "entity");
+        Entity body = body(entity);
+        ShipRef ship = livingOn(entity);
+        if (ship == null && body != entity) ship = livingOn(body);
+        if (ship == null) ship = mountedTo(entity);
+        if (ship == null) ship = standingOn(entity, coyoteTicks);
+        if (ship == null) ship = shipUnderfoot(body);
+        if (ship != null) return ship;
+        for (ShipRef near : Ships.intersecting(entity.level(), body.getBoundingBox().inflate(1.0))) {
+            if (near.isInside(entity)) return near;
+        }
+        return null;
+    }
+
+    /** The ship whose shipyard the entity is in (on its blocks), or null. */
+    @Nullable
+    private static ShipRef livingOn(Entity entity) {
+        return Ships.inShipyard(entity.level(), entity.blockPosition()) ? Ships.managing(entity.level(), entity.blockPosition()) : null;
+    }
+
+    private static boolean livesOn(Entity entity, long id) {
+        ShipRef ship = livingOn(entity);
+        return ship != null && ship.id() == id;
+    }
+
+    /**
      * The body VS carries for this entity: the entity itself, or the vehicle it ultimately rides.
      * VS never drags a passenger (its vehicle seats it), so a player in a car on a ship's deck has
      * no carry of its own though the deck carries it all the same; asked about the passenger,
