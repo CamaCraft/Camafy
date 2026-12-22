@@ -64,6 +64,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.vs.ShipSkyLight.bootstrap(forgeBus); // ships lit by the sky round them, not the shipyard's (0.1.134, patch ship_sky_light)
         net.camacraft.camafy.client.vs.ShipPathRidersClient.bootstrap(forgeBus); // a restart path's jump leaves its riders where they are (0.1.138)
         net.camacraft.camafy.client.compat.smoothmovement.SmoothMovementSprints.init(forgeBus); // Smooth Movement's client takes the server for normal again right after a /tick sprint (0.1.134, patch smooth_movement_tick_rate)
+        net.camacraft.camafy.client.compat.pingwheel.PingWaypoints.init(forgeBus); // Ping Wheel's pings on Xaero's maps (0.1.164, patch ping_wheel_waypoints)
         net.camacraft.camafy.client.compat.smoothmovement.SmoothMovementFastTicks.init(forgeBus); // Smooth Movement's client draws mobs and players in step while the server ticks faster than 20 a second (0.1.161, patch smooth_movement_fast_ticks)
         net.camacraft.camafy.client.genesis.PlanetTextures.init(forgeBus);
         net.camacraft.camafy.client.genesis.RuntimePlanetsClient.init();
@@ -77,6 +78,8 @@ public final class CamafyClient {
         net.camacraft.camafy.client.chattabs.ChatTabsClient.init(forgeBus); // a chat history per channel, tabs on the chat screen (0.1.152, patch chat_tabs)
         net.camacraft.camafy.client.skin.SkinLookupRetries.init(forgeBus); // a skin lookup that failed is asked for again (0.1.68)
         if (net.camacraft.camafy.compat.ModPresence.isLoaded("jei")) net.camacraft.camafy.client.compat.jei.JeiNetworkFolder.init(forgeBus); // JEI's folder: the entry the player joined by, on every server of a network (0.1.158, patch jei_network_folder)
+        net.camacraft.camafy.client.compat.jei.start.JeiBeside.init(forgeBus); // JEI starts beside the game (0.1.165, patch jei_background_start)
+        net.camacraft.camafy.client.compat.jer.JerLootAhead.init(forgeBus); // Just Enough Resources' loot tables, loaded while the client connects (0.1.165, patch jer_loot_ahead)
         net.camacraft.camafy.client.bans.BansClient.init(forgeBus, modBus); // item bans: the synced list, the creative tabs, JEI (0.1.70)
         net.camacraft.camafy.client.leak.LeftWorlds.init(forgeBus); // worlds left on the client let go by the mods that held them (0.1.121, patch client_worlds_released)
         net.camacraft.camafy.client.enchant.EnchantClient.init(forgeBus); // enchantment control: the synced rules, books left out of JEI and the tabs (0.1.109)

@@ -37,6 +37,7 @@ public final class EnchantClient {
         }
         Minecraft mc = Minecraft.getInstance();
         if (!mc.hasSingleplayerServer()) EnchantControl.setFromServer(rules);
+        net.camacraft.camafy.client.compat.jei.start.ServerRules.enchantmentsArrived(); // JEI's start waits for them (0.1.165)
         BansClient.rebuildTabs(mc);
         if (BansClient.hasJei()) net.camacraft.camafy.client.compat.jei.JeiBans.apply(ItemBans.current());
     }

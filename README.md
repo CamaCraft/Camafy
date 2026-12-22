@@ -157,7 +157,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `genesis_willow_planks` | VS Genesis' Withering Willow planks get a texture, so other mods' blocks of that wood (Every Compat, Supplementaries) have one. | `genesis` | `camafy.genesisWillowPlanks` |  |
 | `genesis_sleep_morning` | VS Genesis: a night slept through ends at the sunrise of the world slept in, the overworld too (vanilla wakes at the next whole day of the clock, which Genesis' Earth drifts from: on a server some months old that fell at dusk, and night came again soon after). | `genesis` | `camafy.genesisSleepMorning` |  |
 
-### Seasons and Distant Horizons (17)
+### Seasons and Distant Horizons (18)
 
 | Patch | What it does | Acts on | Older switch | Needed by |
 |---|---|---|---|---|
@@ -176,6 +176,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `effect_sky_hidden` | Under darkness and blindness no sky is drawn, a dimension's own sky renderer included, as the game draws none of its own: VS Genesis' planets drew their day sky, the ground below the horizon and its clouds behind a darkness fog that had turned everything else black and showed in front of near blocks: near walls went see-through to a sunlit plain and clouds while a warden's darkness came on, and the foot of a room's walls stayed green. | `minecraft` |  |  |
 | `chunksfadein_dh` | Chunks Fade In 3.0.25's Distant Horizons support repaired for DH 3.3 and 3.4 (as shipped it crashes either at startup); on DH 3.4 Camafy does its LOD renderer, LOD section and SSAO parts itself. Chunks Fade In 3.0.30 supports DH 3.4 on its own, and the patch stands aside for it. | `chunksfadein` | `camafy.chunksFadeInDhStandDown` `camafy.chunksFadeInDhRepair` |  |
 | `chunksfadein_lod_uniform` | Chunks Fade In's per-LOD fade value goes only to Distant Horizons' own LOD program: where another program draws the LODs (Colorful Lighting's colored LODs, a shader pack's) every LOD buffer raised an OpenGL error that DH parsed, half the frame rate with DH's LODs in view. | `chunksfadein` | `camafy.chunksFadeInLodUniformsOnDhProgramOnly` |  |
+| `renderscale_gui_scale` | RenderScale keeps the fraction of the GUI scale: it cast the GUI scale to a whole number even while not scaling, so with a fractional GUI scale (Modern UI's) every menu and the HUD were drawn smaller and toward the top left of where they were laid out, and the mouse met buttons below and to the right of where they were drawn. | `renderscale` | `camafy.renderScaleGuiScale` |  |
 | `zpl_server_ponder` | Zero Point Labs 1.5.0's Ponder mixin is left out on a dedicated server, where it names a client-only class and stopped every Clockwork heat node's tick (gas thrusters, ducts). | `zpl` |  |  |
 | `zps_flames_wait_for_no_chunk` | Zero Point Systems 2.7.1 looks at its tracked flames and rooms only in chunks that are there: once a second it read the block of every flame it tracks, and a flame in a chunk still loading or being generated (beside a player exploring new land) made the server wait for that chunk, up to a fifth of the server's time and ticks of several seconds. | `zps` |  |  |
 
@@ -196,7 +197,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `thirst_untagged_water` | Thirst Was Taken: a water bucket or water bowl without any tag (from creative mode, a kit, a shop, another mod's recipe) in a furnace, smoker or campfire is read as the mod's default purity; the mod's own check threw a NullPointerException in the furnace's tick, which stops the server at every start while the item lies there. | `thirst` |  |  |
 | `thirst_skyroot_bucket` | Thirst Was Taken with the Aether: a Skyroot bucket keeps the purity of the water it scoops, as a vanilla bucket does (it carried none, so dirty water poured from it into a cauldron came out clean), and the Skyroot water bucket counts as one of the mod's water containers (tooltip, cauldrons; this half only with thirst_untagged_water on). | `thirst` `aether` |  |  |
 
-### Other mods (46)
+### Other mods (50)
 
 | Patch | What it does | Acts on | Older switch | Needed by |
 |---|---|---|---|---|
@@ -211,6 +212,9 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `jei_delete_click` | JEI 15: a click with an item on the cursor deletes it in cheat mode instead of giving another. | `jei` | `camafy.jeiDeleteClick` |  |
 | `petrolpark_jei_plugin` | Petrolpark's Library 1.4 with JEI 15.75: its JEI mixin, which no longer fits JEI and stopped it from starting (and the game with it), is left out, and its JEI plugin (Petrol's Parts' categories) is handed to JEI with the others. | `petrolpark` `jei` | `camafy.petrolparkJeiPlugin` |  |
 | `jei_network_folder` | JEI keeps bookmarks and lookup history in the folder of the server list's entry the player joined by, for every server of a network the player moves between without leaving (CamaCraft Networking), so bookmarks made on any of them are still there after a relog; once, the bookmarks JEI wrote into the network's other folders are added to it. Singleplayer, Realms and plain servers are as before. | `jei` |  |  |
+| `jei_faster_start` | JEI 15.75 starts sooner after a join and keeps far less in memory, with the same items and recipes: equal tags of its ingredients are one object (Iron's Spells' arcane anvil alone made 2.7 million, about 700 MB), its brewing recipes find each other by their id instead of by reading all of them, its grindstone works a recipe out once instead of five times, and Iron's writes each spell's tag once instead of once per item. | `jei` | `camafy.jeiFasterStart` |  |
+| `jei_background_start` | The player is in the world while JEI 15.75 still starts, instead of in front of a loading screen that stands still for it: JEI's start gets a turn at the end of each frame and does its work in the same order as always, never at the same time as the game. Its list and recipes are there some seconds later (inventories say so meanwhile). | `jei` | `camafy.jeiBackgroundStart` |  |
+| `jer_loot_ahead` | Just Enough Resources reads every mod's loot tables while the client connects to a server, on the worker threads, instead of stopping the game for it in the middle of JEI's start. | `jeresources` | `camafy.jerLootAhead` |  |
 | `twilight_indicator_blend` | Twilight Forest's quest ram indicator puts the HUD's blend function back. | `twilightforest` | `camafy.twilightIndicatorBlend` |  |
 | `spiffy_hud_order` | Spiffy x Gnetum draws Spiffy HUD's elements over the vignette while Gnetum isn't caching the HUD. | `spiffyxgnetum` | `camafy.spiffyHudOrder` |  |
 | `spear_icons` | Backported Spears' spear icons drawn once with Flerovium (not the long spear under the icon). | `flerovium` `spears` | `camafy.spearIconRepair` |  |
@@ -233,6 +237,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `prone_view_pose` | A player lying on land (Go Prone) looks and aims along their view. | `goprone` | `camafy.proneLooksAlongTheView` |  |
 | `match_rule_hooks` | A minigame host can switch other mods' mechanics off per player: Carry On, Vein Mining, Multimine, Waystones, Go Prone, Combat Roll, Ping Wheel, Iron's Spells' allies. | `carryon` `veinmining` `multimine` `waystones` `goprone` `combatroll` `pingwheel` `irons_spellbooks` | `camafy.carryOnRules` `camafy.veinMiningRules` `camafy.multimineRules` `camafy.waystonesRules` `camafy.goProneRules` `camafy.combatRollRules` `camafy.pingWheelRouting` `camafy.ironsSpellsAllies` | `gamestart` |
 | `ping_wheel_circle` | Ping Wheel: a ping in the default channel is shown to the pinger's party, faction and friends (in a match, their team) instead of to everyone on the server; [pingWheel] circle says who counts. | `pingwheel` | `camafy.pingWheelCircle` |  |
+| `ping_wheel_waypoints` | Ping Wheel's pings are waypoints on Xaero's minimap and World Map for as long as their marker shows: named after the player who pinged, in their team's colour, moving with a pinged mob; Xaero draws no second mark in the world and saves nothing. | `pingwheel` `xaerominimap` | `camafy.pingWaypoints` |  |
 | `waystones_prices` | Waystones' list shows the price of each trip, as the server's economy priced it. | `waystones` | `camafy.waystonesPrices` | `camaeconomy` |
 | `champion_stages` | Champions makes champions by the nearest player's Majrusz's Progressive Difficulty stage. | `champions` `majruszsdifficulty` | `camafy.championStages` |  |
 | `warzone_graves` | Enigmatic Graves: a grave in CamaCraft Frontiers' Warzone can be robbed of part of its materials after a day. | `enigmaticgraves` | `camafy.graveRules` |  |
@@ -310,7 +315,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `browser_links` | Web links open in the in-game browser (Rinku's Chromium, which the pack starts with the game for FancyMenu) instead of the system browser: links in the chat, books, signs, server screens, FancyMenu's buttons and other mods' menus. The game's confirm screen still asks first and gets a third button, Open in my browser. Payment and sign-in pages go to the system browser, also when a page leads there (camafy-client.toml [browser] systemBrowserSites); [browser] blockedSites are opened nowhere; mailto:, discord: and file links go where they always went. | `rinku` | `camafy.browserLinks` |  |
 | `rinku_downloads` | Rinku's pages refuse every download, the in-game browser's and FancyMenu's browser elements' alike: Rinku answers a download with Chromium's Save dialog, which a page drawn inside the game can't show, and the game crashed. The in-game browser names the refused file on its bottom line, and refuses downloads with this patch off too. | `rinku` | `camafy.rinkuDownloads` |  |
 
-153 patches.
+158 patches.
 
 <!-- patches:end -->
 

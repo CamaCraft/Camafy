@@ -197,7 +197,9 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             {"net.camacraft.camafy.mixin.client.waystones.", "waystones", "camafy.waystonesPrices"},
             // 0.1.137: the server's map markers (client.compat.xaero.XaeroWaypoints.fixed) are never deleted, disabled or listed
             {"net.camacraft.camafy.mixin.client.xaero.", "xaerominimap", "camafy.xaeroFixedMarkers"},
-            {"net.camacraft.camafy.mixin.client.xaeroworldmap.", "xaeroworldmap", "camafy.xaeroFixedMarkers"}};
+            {"net.camacraft.camafy.mixin.client.xaeroworldmap.", "xaeroworldmap", "camafy.xaeroFixedMarkers"},
+            // 0.1.164: Xaero draws no mark in the world for a ping's waypoint (client.compat.pingwheel.PingWaypoints)
+            {"net.camacraft.camafy.mixin.client.pingwheel.", "xaerominimap", "camafy.pingWaypoints"}};
 
     /** 0.1.96: Multimine's progress packets held to what the server can check (compat.multimine.MultiMineGuard). */
     private static final String MULTIMINE_GUARD_MIXINS = "net.camacraft.camafy.mixin.multimineguard.";
@@ -225,6 +227,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.enchant.")) {
             // 0.1.109: enchantment control (enchant.EnchantControl); -Dcamafy.enchantControl=false keeps every one of its mixins out
             return !"false".equals(System.getProperty("camafy.enchantControl"));
+        }
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.client.renderscale.RenderScaleGuiScaleMixin")) {
+            // 0.1.163: RenderScale 2.0.0-beta.1's GUI scale keeps its fraction (client.compat.renderscale.RenderScaleGuiScale)
+            return modVersionStartsWith("renderscale", "2.0.0-beta.1") && !"false".equals(System.getProperty("camafy.renderScaleGuiScale"));
         }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.flerovium.")) {
             // 0.1.107: a Backported Spears spear's icon drawn once with Flerovium (client.compat.flerovium.SpearIcons)
@@ -411,6 +417,19 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.equals("net.camacraft.camafy.mixin.client.jei.ServerConfigPathNetworkMixin")) {
             // 0.1.158: JEI 15's server folder is that of the entry the player joined by (patch jei_network_folder)
             return modVersionStartsWith("jei", "15.") && hasClassFile("mezz/jei/common/util/ServerConfigPathUtil.class");
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.jei.start.")) {
+            // 0.1.165: JEI 15.75's start (client.compat.jei.start, patch jei_faster_start); its internals, so this line only
+            return modVersionInLine("jei", "15.75") && !"false".equals(System.getProperty("camafy.jeiFasterStart"))
+                    && (!mixinClassName.endsWith("IronsScrollTagsMixin") || modVersionStartsWith("irons_spellbooks", "1.20.1-3."));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.jei.beside.")) {
+            // 0.1.165: JEI 15.75's start in turns with the game (client.compat.jei.start.JeiBeside, patch jei_background_start)
+            return modVersionInLine("jei", "15.75") && !"false".equals(System.getProperty("camafy.jeiBackgroundStart"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.jer.")) {
+            // 0.1.165: Just Enough Resources' loot tables loaded while the client connects (patch jer_loot_ahead)
+            return modVersionStartsWith("jeresources", "1.4.") && !"false".equals(System.getProperty("camafy.jerLootAhead"));
         }
         if (mixinClassName.startsWith(JEI_CLIENT_MIXINS)) {
             return modVersionStartsWith("jei", "15.") && hasClassFile("mezz/jei/gui/input/handlers/CheatInputHandler.class")

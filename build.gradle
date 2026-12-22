@@ -127,6 +127,9 @@ dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
     // Generates camafy.refmap.json for the client mixins.
+    // MixinSquared's processor registers the "@MixinSquared:Handler" selector for a mixin that targets another mod's
+    // handler (mixin/client/renderscale, 0.1.163); it must come before Mixin's own processor. Compile time only.
+    annotationProcessor "com.github.bawnorton.mixinsquared:mixinsquared-common:0.3.3"
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
     // MixinExtras, for the one @WrapOperation (the shadow of an entity on a ship) that must chain with
     // the wraps and redirects other mods put on the same call. Compiled against, and nested in the

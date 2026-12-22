@@ -69,6 +69,11 @@ public final class IdMatcher<T> {
         return ids.isEmpty() && tags.isEmpty() && patterns.isEmpty();
     }
 
+    /** The ids it matches when it matches by id alone (no tag, wildcard or expression in it); null otherwise. */
+    public @javax.annotation.Nullable Set<ResourceLocation> onlyIds() {
+        return tags.isEmpty() && patterns.isEmpty() ? java.util.Collections.unmodifiableSet(ids) : null;
+    }
+
     public boolean matches(T value) {
         if (isEmpty() || value == null) return false;
         ResourceLocation id = registry.getKey(value);

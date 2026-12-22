@@ -93,6 +93,7 @@ public final class BansClient {
         refreshRecipeBook(mc);
         long t2 = System.nanoTime();
         if (jei) net.camacraft.camafy.client.compat.jei.JeiBans.apply(ItemBans.current());
+        net.camacraft.camafy.client.compat.jei.start.ServerRules.bansArrived(); // JEI's start waits for them (0.1.165)
         long t3 = System.nanoTime();
         Camafy.LOGGER.info("[Camafy] item bans: {} from the server{}{}; {} creative tab(s) filtered, {} entries left out ({} ms), recipe book {} ms, JEI {} ms",
                 ItemBans.current(), bypass ? ", bypassed for this player" : "", groups.isEmpty() ? "" : ", groups bypassed " + groups, tabsFiltered, droppedFromTabs, (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000, (t3 - t2) / 1_000_000);

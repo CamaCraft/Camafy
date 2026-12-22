@@ -5,6 +5,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.camacraft.camafy.util.io.JsonStore;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
@@ -44,6 +46,9 @@ public final class BanList {
     public final boolean exemptCreative;
     private final List<BanEntry> plainEntries = new ArrayList<>();
     private final List<BanEntry> nbtEntries = new ArrayList<>();
+    /** The plain entries that name items by id, by those ids, and the rest: a list of hundreds is asked about every item of the game. */
+    private final Map<ResourceLocation, List<BanEntry>> plainById = new HashMap<>();
+    private final List<BanEntry> plainOthers = new ArrayList<>();
     private final int[] counts = new int[BanKind.values().length];
     private final Map<Item, Set<BanKind>> plainKinds = new ConcurrentHashMap<>();
     /** The groups the file describes, by id, in its order (0.1.141). */
@@ -73,6 +78,11 @@ public final class BanList {
         for (BanGroup group : g.values()) index(group.id());
         for (BanEntry e : this.entries) {
             (e.plain() ? plainEntries : nbtEntries).add(e);
+            if (e.plain()) {
+                Set<ResourceLocation> ids = e.onlyIds();
+                if (ids == null) plainOthers.add(e);
+                else for (ResourceLocation id : ids) plainById.computeIfAbsent(id, x -> new ArrayList<>()).add(e);
+            }
             for (BanKind k : e.kinds) counts[k.ordinal()]++;
             String id = resolveGroup(e, byAuthor);
             index(id);
@@ -162,7 +172,7 @@ public final class BanList {
         if (entries.isEmpty() || stack.isEmpty()) return new long[n];
         long[] plain = plainMasks.computeIfAbsent(stack.getItem(), item -> {
             long[] m = new long[n];
-            for (BanEntry e : plainEntries) {
+            for (BanEntry e : plainEntriesOf(item)) {
                 if (!e.matchesItem(item)) continue;
                 long bit = bitOf(e);
                 for (BanKind k : e.kinds) m[k.ordinal()] |= bit;
@@ -257,12 +267,22 @@ public final class BanList {
         return counts[kind.ordinal()];
     }
 
+    /** The plain entries that can cover the item: those with its id and every one with a tag, wildcard or expression. */
+    private Iterable<BanEntry> plainEntriesOf(Item item) {
+        List<BanEntry> named = plainById.get(BuiltInRegistries.ITEM.getKey(item));
+        if (named == null) return plainOthers;
+        List<BanEntry> all = new ArrayList<>(named.size() + plainOthers.size());
+        all.addAll(named);
+        all.addAll(plainOthers);
+        return all;
+    }
+
     /** Every kind some entry puts on this stack. */
     public Set<BanKind> kindsOf(ItemStack stack) {
         if (entries.isEmpty() || stack.isEmpty()) return Collections.emptySet();
         Set<BanKind> plain = plainKinds.computeIfAbsent(stack.getItem(), item -> {
             EnumSet<BanKind> k = EnumSet.noneOf(BanKind.class);
-            for (BanEntry e : plainEntries) if (e.matchesItem(item)) k.addAll(e.kinds);
+            for (BanEntry e : plainEntriesOf(item)) if (e.matchesItem(item)) k.addAll(e.kinds);
             return k;
         });
         if (nbtEntries.isEmpty()) return plain;

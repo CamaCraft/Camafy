@@ -73,6 +73,11 @@ public final class BanEntry {
         return s == null || s.isBlank() ? null : s.trim();
     }
 
+    /** The ids it names when it names items by id alone; null for a tag, a wildcard or an expression. */
+    @Nullable Set<net.minecraft.resources.ResourceLocation> onlyIds() {
+        return matcher.onlyIds();
+    }
+
     /** Whether this entry covers the item itself (the stack's tag not counted). */
     public boolean matchesItem(Item item) {
         return matcher.matches(item) && !exceptMatcher.matches(item);

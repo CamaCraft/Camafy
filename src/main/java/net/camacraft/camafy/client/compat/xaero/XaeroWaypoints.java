@@ -40,7 +40,7 @@ public final class XaeroWaypoints {
     private static Object minimapModule;
     private static Method currentSession, worldManager, dimensionHelper, autoRoot, directoryName, containerPath, pathResolve,
             addSubContainer, thirdPartyManager, listOf, listAdd, listRemove, listGet, clearOrigin, getX, getY, getZ, setX, setY, setZ,
-            colorHex, setEnabledState;
+            colorHex, setEnabledState, thirdPartyOrigin;
     private static Constructor<?> waypointNew;
     /** Xaero's waypoint list screen and World Map's waypoint wrapper's origin, for the fixed origins (0.1.137). */
     @Nullable
@@ -110,6 +110,7 @@ public final class XaeroWaypoints {
             setX = waypoint.getMethod("setX", int.class);
             setY = waypoint.getMethod("setY", int.class);
             setZ = waypoint.getMethod("setZ", int.class);
+            thirdPartyOrigin = waypoint.getMethod("getThirdPartyOrigin");
             works = colors.length > 0;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             works = false;
@@ -276,6 +277,17 @@ public final class XaeroWaypoints {
             if (w == null) return null;
             return getX.invoke(w) + " " + getY.invoke(w) + " " + getZ.invoke(w);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    /** The mod a waypoint object of Xaero's belongs to (its third-party origin), or null for one of the player's own (0.1.164). */
+    @Nullable
+    public static ResourceLocation originOf(@Nullable Object waypoint) {
+        if (waypoint == null || !works || !thirdPartyOrigin.getDeclaringClass().isInstance(waypoint)) return null;
+        try {
+            return (ResourceLocation) thirdPartyOrigin.invoke(waypoint);
+        } catch (ReflectiveOperationException | RuntimeException e) {
             return null;
         }
     }

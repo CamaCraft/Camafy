@@ -4,6 +4,51 @@ Every version of Camafy, newest first: what it added or repaired, the switch of 
 behind it. The same entries, with the causes, are in the workspace's `DOCS\history\CAMAFY_HISTORY.md` from 0.1.78
 on. A new version gets its `## 0.1.x` heading here; the README stays a description of the library as it is.
 
+## 0.1.165
+
+- **JEI starts beside the game** (patch `jei_background_start`, `client.compat.jei.start.JeiBeside` and `LockStep`,
+  `mixin.client.jei.beside`; JEI 15.75, `-Dcamafy.jeiBackgroundStart=false`). On joining, JEI reads every item, recipe and
+  tooltip on the game's thread, and the loading screen stood still for it: some 20 s in the main pack. Now the player is in
+  the world meanwhile. JEI's start runs on a thread of its own that only moves while the game's thread stands still for it
+  (a turn at the end of each frame, and while the graphics card finishes one), in the same order as always: nothing it reads
+  changes under it, and no other mod's JEI plugin sees a difference. Until it is done inventories say "Recipes are still
+  loading..." where the list is going to be. The list appears in one piece, with one pause of about a second. Leaving or a
+  reload ends a start that is under way; one that fails starts again the old way. The start waits up to 1.5 s for the
+  server's item bans and enchantment rules, which JEI used to be ahead of: banned items' recipes no longer show in it.
+- **JEI's start does less and keeps less** (patch `jei_faster_start`, `client.compat.jei.start`, `mixin.client.jei.start`;
+  `-Dcamafy.jeiFasterStart=false`). Equal tags of its ingredients are one object (Iron's Spells' arcane anvil recipes alone
+  held 2.7 million), brewing recipes find each other by their id instead of by reading all of them, a grindstone recipe is
+  worked out once instead of five times, and Iron's Spells writes each spell's tag once instead of once per item. About 550 MB
+  less memory for as long as the game runs, and a third off the start.
+- **Just Enough Resources reads its loot tables while the client connects** (patch `jer_loot_ahead`,
+  `client.compat.jer.JerLootAhead`, `mixin.client.jer.LootTableHelperAheadMixin`; `-Dcamafy.jerLootAhead=false`) on the
+  worker threads, not in the middle of JEI's start (2.7 s).
+- **A long ban list is asked faster**: entries that name items by id are found by the id (`bans.BanList`), not by going
+  through the list for every item of the game.
+
+## 0.1.164
+
+- **Ping Wheel's pings show on Xaero's maps** (patch `ping_wheel_waypoints`,
+  `client.compat.pingwheel.PingWaypoints`, `mixin.client.pingwheel.XaeroWorldPingMixin`;
+  `-Dcamafy.pingWaypoints=false`). Every ping a player receives is a waypoint on Xaero's minimap and World Map for as
+  long as Ping Wheel shows its marker, named after the player who pinged and in the nearest of Xaero's colours to
+  their team's (white without a team). A ping on a mob moves with it; the waypoint goes when the ping runs out or is
+  replaced, on a change of dimension and on leaving. Read from Ping Wheel's own list, so who receives a ping is
+  decided where it was before (`ping_wheel_circle`, channels, a match's rules). Nothing is saved to the player's
+  waypoint files, and Xaero draws no mark of its own in the world, where Ping Wheel's already is.
+
+## 0.1.163
+
+- **Menus and the HUD line up again with RenderScale** (patch `renderscale_gui_scale`,
+  `client.compat.renderscale.RenderScaleGuiScale`, `mixin.client.renderscale.RenderScaleGuiScaleMixin`; RenderScale
+  2.0.0-beta.1 only, `-Dcamafy.renderScaleGuiScale=false`). RenderScale multiplies the window's GUI scale by its render
+  scale and casts the product to a whole number, also while it is not scaling. With a fractional GUI scale (Modern UI
+  gives 5.3 on a 3440 by 1440 screen) the screens were laid out for 5.3 and drawn for 5: the title screen's buttons
+  and the bottom lines sat higher and further left than they were laid out, and the mouse lit a button only below and
+  to the right of where it was drawn. Camafy answers RenderScale's handler before it runs (MixinSquared's handler
+  targeting): the window's own scale while RenderScale isn't scaling, the scale times its factor with the fraction
+  kept while it draws the world.
+
 ## 0.1.162
 
 - **Bone meal on a crop out of season says why it failed** (patch `out_of_season_bone_meal`,

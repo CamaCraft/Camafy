@@ -167,5 +167,6 @@
   "camafy.season.name.spring": "spring",
   "camafy.season.name.summer": "summer",
   "camafy.season.name.autumn": "autumn",
-  "camafy.season.name.winter": "winter"
+  "camafy.season.name.winter": "winter",
+  "camafy.jei.loading": "Recipes are still loading..."
 }
