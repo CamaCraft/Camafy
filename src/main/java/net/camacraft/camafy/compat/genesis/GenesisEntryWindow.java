@@ -21,6 +21,11 @@ import java.lang.reflect.Method;
  * leaving arrives at ({@code size / 2 + 20} over the face), so a ship that has just left isn't taken straight back. Ships through
  * {@code mixin.genesis.GenesisEntryWindowMixin}, what travels alone through {@link BodyLanding}.
  * {@code -Dcamafy.genesisEntryWindow=false} forces it off for a run. Since 0.1.78.
+ *
+ * <p>Since 0.1.166, with Space Events 0.1.11 or newer: that mod draws the planet below as the ground itself, a face as wide
+ * as makes it look, from the height ships leave at, as the body does from where they arrive ({@code size / 2 + 20} over
+ * it). Seen from the entry height that face looks as the body does from {@code (size / 2 + 20) * (entry - sea) / (exit - sea)}
+ * over it, whatever the render distance: 47 blocks over Earth with Genesis' heights.</p>
  */
 public final class GenesisEntryWindow {
     private static final boolean FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.genesisEntryWindow"));
@@ -37,6 +42,27 @@ public final class GenesisEntryWindow {
     private GenesisEntryWindow() {
     }
 
+    private static final double SEA = 63.0;
+    private static volatile Boolean ground;
+
+    /** Whether the clients draw the planet below as the ground: Space Events from 0.1.11 on (it is on both sides). */
+    private static boolean planetIsTheGround() {
+        Boolean known = ground;
+        if (known != null) return known;
+        boolean is = net.minecraftforge.fml.ModList.get().getModContainerById("spaceevents")
+                .map(c -> c.getModInfo().getVersion().compareTo(new org.apache.maven.artifact.versioning.DefaultArtifactVersion("0.1.11")) >= 0).orElse(false);
+        ground = is;
+        return is;
+    }
+
+    private static double exitHeight() {
+        try {
+            return ((Number) Class.forName("shipwrights.genesis.config.GenesisCommonConfig").getMethod("getAtmosphereExitHeight").invoke(null)).doubleValue();
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            return 0.0;
+        }
+    }
+
     public static boolean enabled() {
         return !FORCED_OFF && !broken && CamafyConfig.genesisEntryMatchesTheView();
     }
@@ -48,6 +74,10 @@ public final class GenesisEntryWindow {
         int chunks = server == null ? 8 : Math.max(2, server.getPlayerList().getViewDistance());
         double half = size / 2.0;
         double wanted = half * (BodyLanding.entryHeight() / 16.0 + BELOW_GAP) / (chunks * 16.0);
+        if (planetIsTheGround()) {
+            double exit = exitHeight();
+            if (exit > SEA + 1.0) wanted = (half + EXIT_GAP) * Math.max(0.0, BodyLanding.entryHeight() - SEA) / (exit - SEA);
+        }
         return Math.min(wanted, SHARE_OF_THE_WAY_OUT * (half + EXIT_GAP));
     }
 

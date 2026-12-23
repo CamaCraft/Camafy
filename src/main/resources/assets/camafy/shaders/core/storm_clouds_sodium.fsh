@@ -47,6 +47,10 @@ uniform vec4 CamafyCloudFog;
 uniform float CamafyStormTops;
 // Backported Clouds' planet below (its PlanetBelow.current()): the planet's fade-in.
 uniform float CamafyPlanetBelowAlpha;
+// The planet below drawn as the ground (Space Events 0.1.11, Backported Clouds 1.0.11): its centre from the camera and its
+// half width in the world's axes, and how far its edge ends the clouds (0 near the ground, 1 high up).
+uniform vec4 CamafyPlanetBelow;
+uniform float CamafyPlanetGround;
 // x: the fade the cloud renderer draws with (Backported Clouds' CloudFade.style()): 1 its fade toward the horizon, 0 Embeddium's own fog.
 uniform vec4 CamafyCloudFade;
 
@@ -136,6 +140,20 @@ void main() {
     color.a = mix(color.a, 1.0, storms.a) * (1.0 - weatherFog);
     // the clouds fade into VS Genesis' planet below (Backported Clouds 1.0.7)
     float planetClip = planet_below_fade(length(camafyRel), CamafyPlanetBelowAlpha);
+    // with the planet as the ground the world's clouds are its clouds: they end at its edge, and from above all of them
+    // are seen (they no longer thin with their distance from the camera)
+    float ground = clamp(CamafyPlanetGround, 0.0, 1.0);
+    if (ground > 0.0) {
+        // seen from over the clouds: where the eye meets the ground behind the cloud, so the clouds end on the planet's
+        // outline as it is seen and not 130 blocks over it
+        vec2 at = camafyRel.xz;
+        float groundY = CamafyPlanetBelow.y + CamafyPlanetBelow.w;
+        if (camafyRel.y < -1.0 && groundY < camafyRel.y) {
+            at *= groundY / camafyRel.y;
+        }
+        float m = max(abs(at.x - CamafyPlanetBelow.x), abs(at.y - CamafyPlanetBelow.z)) / max(CamafyPlanetBelow.w, 1.0);
+        planetClip *= mix(1.0, 1.0 - smoothstep(0.96, 1.0, m), ground);
+    }
 
     if (CamafyCloudFade.x > 0.5) {
         // Backported Clouds' fade toward the horizon (1.21.6+'s clouds): the opacity falls in a straight line with the
@@ -143,7 +161,7 @@ void main() {
         // any distance (a storm shows from as far as its clouds are drawn), thinning only over the last quarter of the
         // range, and take the haze of the air between (toward the fog colour, by the distance): a far storm front is
         // dark grey, never black.
-        float fade = 1.0 - clamp(length(camafyRel) / max(FogEnd, 1.0), 0.0, 1.0);
+        float fade = mix(1.0 - clamp(length(camafyRel) / max(FogEnd, 1.0), 0.0, 1.0), 1.0, ground);
         float solid = min(1.0, fade * 4.0) * (1.0 - weatherFog);
         vec3 hazed = mix(color.rgb, FogColor.rgb, (1.0 - fade) * 0.6);
         fragColor = vec4(mix(color.rgb, hazed, storms.a), mix(color.a * fade, solid, storms.a) * planetClip);

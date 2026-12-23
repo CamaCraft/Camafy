@@ -4,6 +4,22 @@ Every version of Camafy, newest first: what it added or repaired, the switch of 
 behind it. The same entries, with the causes, are in the workspace's `DOCS\history\CAMAFY_HISTORY.md` from 0.1.78
 on. A new version gets its `## 0.1.x` heading here; the README stays a description of the library as it is.
 
+## 0.1.166
+
+- **Clouds on VS Genesis' planet drawn as the ground** (`client.weather.CloudShading`, the storm cloud shaders; follows
+  Space Events 0.1.11 and Backported Clouds 1.0.11). Space Events now draws the planet below the camera as the ground
+  itself, and the world's clouds are that planet's clouds at every height. Camafy's storm copies of the cloud shaders
+  take the planet's edge and weight from Backported Clouds (`PlanetBelow.current()`'s sixth value, uniforms
+  `CamafyPlanetBelow` and `CamafyPlanetGround`): by the weight the clouds end at the planet's edge, as it is seen
+  through them, and stop thinning with their distance from the camera. Nothing changes with an older Backported Clouds.
+- **Distant Horizons' fog can be thinned for a moment** (`client.weather.dh.LodFog.thin(amount)`; library code, off until
+  called). A value lasts half a second, so it is set every frame it is meant and nothing has to be undone. Space Events
+  thins the fog with the height over a Genesis planet, where the fog's colour is the black of space and painted the far
+  LODs with it.
+- **Arriving from VS Genesis' space matches the new view** (`compat.genesis.GenesisEntryWindow`, with Space Events
+  0.1.11 or newer on the server): a traveller comes in `(size / 2 + 20) * (entry - sea) / (exit - sea)` over a body,
+  47 blocks over Earth with Genesis' heights, whatever the render distance.
+
 ## 0.1.165
 
 - **JEI starts beside the game** (patch `jei_background_start`, `client.compat.jei.start.JeiBeside` and `LockStep`,

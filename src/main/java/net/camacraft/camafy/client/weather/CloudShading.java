@@ -117,7 +117,7 @@ public final class CloudShading {
      * read by reflection once a pass. The storm shaders carry its fade ({@code CamafyPlanetBelowAlpha}; since 0.1.62 the clouds
      * fade out with the planet's fade-in by distance, as in Backported Clouds 1.0.7's own shaders, where 0.1.61 cut them to its outline).
      */
-    private static final float[] NO_PLANET = new float[5];
+    private static final float[] NO_PLANET = new float[6];
     private static float[] planetBelow = NO_PLANET;
     private static @Nullable MethodHandle planetBelowCurrent;
     private static boolean planetLookedUp;
@@ -174,7 +174,9 @@ public final class CloudShading {
         if (planetBelowCurrent == null) return NO_PLANET;
         try {
             float[] p = (float[]) planetBelowCurrent.invokeExact();
-            return p != null && p.length >= 5 ? p : NO_PLANET;
+            if (p == null || p.length < 5) return NO_PLANET;
+            // Backported Clouds 1.0.11 adds the weight of the planet drawn as the ground
+            return p.length >= 6 ? p : new float[]{p[0], p[1], p[2], p[3], p[4], 0.0F};
         } catch (Throwable t) {
             planetBelowCurrent = null;
             Camafy.LOGGER.warn("Weather: Backported Clouds' planet below failed; storm clouds no longer end at it from now on", t);
@@ -185,7 +187,7 @@ public final class CloudShading {
     /** The planet below the last cloud pass's storm clouds ended at (the harness reads it): centre, half extent, alpha; "none" without one. */
     public static String describePlanetBelow() {
         float[] p = planetBelow;
-        return p[4] <= 0f ? "none" : String.format(java.util.Locale.ROOT, "centre %.1f %.1f %.1f half %.1f alpha %.2f", p[0], p[1], p[2], p[3], p[4]);
+        return p[4] <= 0f && p[5] <= 0f ? "none" : String.format(java.util.Locale.ROOT, "centre %.1f %.1f %.1f half %.1f alpha %.2f ground %.2f", p[0], p[1], p[2], p[3], p[4], p[5]);
     }
 
     static void registerShaders(RegisterShadersEvent event) {
@@ -376,6 +378,7 @@ public final class CloudShading {
         storm.safeGetUniform("CamafyStormTops").set(stormTops);
         storm.safeGetUniform("CamafyPlanetBelow").set(planetBelow[0], planetBelow[1], planetBelow[2], planetBelow[3]);
         storm.safeGetUniform("CamafyPlanetBelowAlpha").set(planetBelow[4]);
+        storm.safeGetUniform("CamafyPlanetGround").set(planetBelow[5]);
         for (int i = 0; i < MAX_CELLS; i++) {
             storm.safeGetUniform("CamafyStormCell" + i).set(CELLS[i * 4], CELLS[i * 4 + 1], CELLS[i * 4 + 2], CELLS[i * 4 + 3]);
             storm.safeGetUniform("CamafyStormShade" + i).set(SHADES[i * 4], SHADES[i * 4 + 1], SHADES[i * 4 + 2], SHADES[i * 4 + 3]);
