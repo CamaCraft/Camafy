@@ -47,6 +47,7 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.vs.ShipCreatePacketReplaceMixin",
             "net.camacraft.camafy.mixin.vs.ShipUnloadKeepChunksMixin",
             "net.camacraft.camafy.mixin.vs.ServerShipWorldDimensionsMixin",
+            "net.camacraft.camafy.mixin.vs.ShipTeleportSpeedMixin",
             "net.camacraft.camafy.mixin.vs.ChunkMapVsTerrainScanMixin",
             "net.camacraft.camafy.mixin.vs.ServerLevelVsTerrainScanArmMixin",
             "net.camacraft.camafy.mixin.vs.ServerLevelVsTerrainScanDisarmMixin",
@@ -199,7 +200,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             {"net.camacraft.camafy.mixin.client.xaero.", "xaerominimap", "camafy.xaeroFixedMarkers"},
             {"net.camacraft.camafy.mixin.client.xaeroworldmap.", "xaeroworldmap", "camafy.xaeroFixedMarkers"},
             // 0.1.164: Xaero draws no mark in the world for a ping's waypoint (client.compat.pingwheel.PingWaypoints)
-            {"net.camacraft.camafy.mixin.client.pingwheel.", "xaerominimap", "camafy.pingWaypoints"}};
+            {"net.camacraft.camafy.mixin.client.pingwheel.", "xaerominimap", "camafy.pingWaypoints"},
+            // 0.1.167: a ping on a ship moves with the ship (compat.pingwheel.ShipPings, client.compat.pingwheel.ShipPingsClient)
+            {"net.camacraft.camafy.mixin.pingships.", "pingwheel", "camafy.pingsOnShips"},
+            {"net.camacraft.camafy.mixin.client.pingships.", "pingwheel", "camafy.pingsOnShips"},
+            // 0.1.167: Living Horizon leaves out vanished players and puts one on a ship's seat at the ship (compat.livinghorizon.FarPlayers)
+            {"net.camacraft.camafy.mixin.livinghorizon.", "livinghorizon", "camafy.livingHorizonPack"},
+            // 0.1.167: Particular's cold breath only where there is air (client.compat.particular.BreathNeedsAir)
+            {"net.camacraft.camafy.mixin.client.particular.", "particular", "camafy.breathNeedsAir"}};
 
     /** 0.1.96: Multimine's progress packets held to what the server can check (compat.multimine.MultiMineGuard). */
     private static final String MULTIMINE_GUARD_MIXINS = "net.camacraft.camafy.mixin.multimineguard.";
@@ -231,6 +239,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.equals("net.camacraft.camafy.mixin.client.renderscale.RenderScaleGuiScaleMixin")) {
             // 0.1.163: RenderScale 2.0.0-beta.1's GUI scale keeps its fraction (client.compat.renderscale.RenderScaleGuiScale)
             return modVersionStartsWith("renderscale", "2.0.0-beta.1") && !"false".equals(System.getProperty("camafy.renderScaleGuiScale"));
+        }
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.client.renderscale.RenderScaleCopyMixin")) {
+            // 0.1.167: RenderScale 2.0.0-beta.1 copies its picture without blending (client.compat.renderscale.RenderScaleCopy)
+            return modVersionStartsWith("renderscale", "2.0.0-beta.1") && !"false".equals(System.getProperty("camafy.renderScaleOpaqueCopy"));
         }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.flerovium.")) {
             // 0.1.107: a Backported Spears spear's icon drawn once with Flerovium (client.compat.flerovium.SpearIcons)

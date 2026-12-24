@@ -64,6 +64,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.vs.ShipSkyLight.bootstrap(forgeBus); // ships lit by the sky round them, not the shipyard's (0.1.134, patch ship_sky_light)
         net.camacraft.camafy.client.vs.ShipPathRidersClient.bootstrap(forgeBus); // a restart path's jump leaves its riders where they are (0.1.138)
         net.camacraft.camafy.client.compat.smoothmovement.SmoothMovementSprints.init(forgeBus); // Smooth Movement's client takes the server for normal again right after a /tick sprint (0.1.134, patch smooth_movement_tick_rate)
+        net.camacraft.camafy.client.compat.pingwheel.ShipPingsClient.init(forgeBus); // a ping on a ship moves with it (0.1.167, patch ping_wheel_ships)
         net.camacraft.camafy.client.compat.pingwheel.PingWaypoints.init(forgeBus); // Ping Wheel's pings on Xaero's maps (0.1.164, patch ping_wheel_waypoints)
         net.camacraft.camafy.client.compat.smoothmovement.SmoothMovementFastTicks.init(forgeBus); // Smooth Movement's client draws mobs and players in step while the server ticks faster than 20 a second (0.1.161, patch smooth_movement_fast_ticks)
         net.camacraft.camafy.client.genesis.PlanetTextures.init(forgeBus);

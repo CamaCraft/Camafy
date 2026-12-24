@@ -142,7 +142,12 @@ public final class VsTickRate {
      * queue's element type); if that can't be set up the physics tick runs as normal, so the server never stalls.
      */
     public static void tickPhysics(PipelineAccess pipeline, double timeStep) {
-        if (physicsRuns || !drainGameFrames(pipeline)) pipeline.camafy$tickPhysics(timeStep);
+        PhysicsWatch.begin();
+        try {
+            if (physicsRuns || !drainGameFrames(pipeline)) pipeline.camafy$tickPhysics(timeStep);
+        } finally {
+            PhysicsWatch.end();
+        }
     }
 
     private static volatile boolean drainBroken;

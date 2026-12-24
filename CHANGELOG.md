@@ -4,6 +4,58 @@ Every version of Camafy, newest first: what it added or repaired, the switch of 
 behind it. The same entries, with the causes, are in the workspace's `DOCS\history\CAMAFY_HISTORY.md` from 0.1.78
 on. A new version gets its `## 0.1.x` heading here; the README stays a description of the library as it is.
 
+## 0.1.168
+
+- **No rain above the clouds** (patch `particle_rain_local_rain`; switch `-Dcamafy.particleRainLocalRain=false`). Particle
+  Rain makes its drops and flakes in a sphere round the camera at any height (its own `doSpawnHeightLimit` is off as it
+  ships), so it rained round a player flying over the storm. A drop born above the cloud base is taken out again, and a
+  sheet of Camafy's own hangs from the clouds.
+- **Lightning lights the world only for those under the clouds** (patch `flash_under_clouds`). The game's sky flash lifts the
+  light map to full daylight, and Distant Horizons draws all its LODs with that light map: seen from above the clouds at
+  night, land kilometres from the storm lit up with every strike. Over the clouds there is no such flash; the bolts and the
+  glow in the clouds round them still show.
+- **The shadow under a rider no longer blinks on a fast ship.** The ship under a shadow was looked for by the bounds it has at
+  the end of the tick, while the rider is drawn on the way there. At sixty blocks a second a rider near the stern was drawn
+  past those bounds in the first frames of each tick. The whole of the tick's way is asked now (`BlobShadow.renderAcross`
+  with the body's step).
+- **A body on a tilted or plated ship keeps its shadow.** Its position is rounded on the way to the client, which can put its
+  feet a hair inside the deck; the shadow was then looked for from inside the block and not drawn. Feet up to a fiftieth of a
+  block inside a face stand on it (`BlobShadow.IN_FACE`).
+- **A log line when ship physics falls behind** (`-Dcamafy.physicsWatch=false`). Valkyrien Skies steps its ships 60 times a
+  second on a thread of its own and says nothing when it can't: rotors and ships then move in jerks while the server's ticks
+  are fine. Under 40 steps a second for three seconds, the log says how many there were, how long the longest took and which
+  code the thread was in (at most once a minute), and says so when it keeps up again.
+
+## 0.1.167
+
+- **Pings on Valkyrien Skies ships** (patch `ping_wheel_ships`, needs Ping Wheel 1.12 and Valkyrien Skies; switch
+  `-Dcamafy.pingsOnShips=false`). A ping on a ship is put on the block that was hit and stays on that block while the
+  ship moves and turns, for everyone who sees the ping, in the world and on Xaero's maps (`ping_waypoints`). On a large
+  ship it is where it was put, not at the ship's middle. The place on the ship travels on a channel of Camafy's own
+  (`camafy:pings`), so the server needs this version too; without it a ping on a ship stays where it was in the world.
+- **RenderScale leaves no trails in the sky** (patch `renderscale_opaque_copy`, RenderScale 2.0.0-beta.1; switch
+  `-Dcamafy.renderScaleOpaqueCopy=false`). RenderScale copies its picture to the screen with whatever blending the last
+  draw left on. With blending on (VMod's physgun beam leaves it so), a sky pixel that is not fully opaque in the picture
+  let the last frame through, and the sky smeared for as long as a ship was held. The copy is made with blending off.
+- **Redstone between ships and the world on a dedicated server with Locks Reforged** (patch `ship_redstone`). Both mods
+  write `Level.hasNeighborSignal`, and on a server Mixin kept Locks' and skipped Camafy's, so a ship's redstone block
+  sharing a cell with a world rail or lamp powered nothing there. Camafy's, which asks Locks' question itself, now has
+  the higher priority.
+- **The storm cloud shaders bend round the planet below** as Backported Clouds 1.0.12's do (`planet_wrap`, `planet_rim`).
+- **A speed given with a teleport is kept beside another ship or the ground** (patch `vs_ship_physics`). `/vs teleport` with a velocity, or a mod's, was read by the contact governor as a contact that had added energy, and cut back to a few metres a second.
+- **A fall that began under the login protection stays harmless until the landing** (patch `login_protection`). A player who logged in in the air (having left the game there, or on something that had gone since) and broke a block on the way down gave the protection up a moment before the ground and died of the fall. Not when an attack or combat ended it.
+- **Living Horizon leaves vanished players out** (patch `living_horizon_pack`, Living Horizon 0.22; does nothing without
+  that mod). Its server sends every client where far players are, and only left out invisible ones: a player vanished by
+  CamaCraft Essentials was drawn far away. A mount is sent as what it looks like, without its chest, owner and other
+  saved data.
+- **No breath where there is no air** (patch `particular_breath_needs_air`, Particular; switch
+  `-Dcamafy.breathNeedsAir=false`). Particular shows a body's breath wherever it is cold, and the game gets colder with
+  height, so a player climbing toward space breathed out clouds while running out of air. There is none in space and on
+  airless worlds, and it fades above the clouds as the air thins. New for other mods: `compat.space.Air.visibleBreath(level,
+  pos)`, and `Air.thinAirRule(rule)` for the mod that thins the air (Full Stop 2.0.22).
+- **`compat.vs.ShipEntities.reportedOnShip(entity)`**: where on its ship the client of a carried player last said it
+  stands, in the ship's own blocks (library code; Full Stop reads it).
+
 ## 0.1.166
 
 - **Clouds on VS Genesis' planet drawn as the ground** (`client.weather.CloudShading`, the storm cloud shaders; follows

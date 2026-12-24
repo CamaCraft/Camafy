@@ -62,6 +62,8 @@ in float vertexDistance;
 in vec4 vertexColor;
 in vec4 normal;
 in vec3 camafyRel;
+in vec3 camafyBent;
+in float camafyTurn;
 
 out vec4 fragColor;
 
@@ -109,6 +111,20 @@ float planet_below_fade(float distance, float alpha) {
     return 1.0 - clamp(alpha, 0.0, 1.0) * smoothstep(32.0, 96.0, distance);
 }
 
+// What is left of a cloud by the planet's rim (planet_wrap in the vertex shader has bent it round): nothing behind the
+// planet, and thinning over the last of the bend.
+float planet_rim(vec3 rel, vec4 planet, float ground, float turn) {
+    float face = planet.y + planet.w;
+    float seen = 1.0;
+    if (face < -1.0 && rel.y < face) {
+        vec2 at = rel.xz * (face / rel.y) - planet.xz;
+        float inside = 1.0 - smoothstep(0.995, 1.0, max(abs(at.x), abs(at.y)) / max(planet.w, 1.0));
+        seen = 1.0 - inside * smoothstep(0.0, 0.3, ground);
+    }
+    return seen * (1.0 - smoothstep(0.7, 1.15, turn));
+}
+
+
 vec4 camafy_storms(vec4 c, vec2 p) {
     c = camafy_storm(c, p, CamafyStormCell0, CamafyStormShade0);
     c = camafy_storm(c, p, CamafyStormCell1, CamafyStormShade1);
@@ -144,19 +160,11 @@ void main() {
     color.a = mix(color.a, 1.0, storms.a) * (1.0 - weatherFog);
     // the clouds fade into VS Genesis' planet below (Backported Clouds 1.0.7)
     float planetClip = planet_below_fade(length(camafyRel), CamafyPlanetBelowAlpha);
-    // with the planet as the ground the world's clouds are its clouds: they end at its edge, and from above all of them
-    // are seen (they no longer thin with their distance from the camera)
+    // with the planet as the ground the world's clouds are its clouds: past its edge they bend down round it, and from
+    // above all of them are seen (they no longer thin with their distance from the camera)
     float ground = clamp(CamafyPlanetGround, 0.0, 1.0);
     if (ground > 0.0) {
-        // seen from over the clouds: where the eye meets the ground behind the cloud, so the clouds end on the planet's
-        // outline as it is seen and not 130 blocks over it
-        vec2 at = camafyRel.xz;
-        float groundY = CamafyPlanetBelow.y + CamafyPlanetBelow.w;
-        if (camafyRel.y < -1.0 && groundY < camafyRel.y) {
-            at *= groundY / camafyRel.y;
-        }
-        float m = max(abs(at.x - CamafyPlanetBelow.x), abs(at.y - CamafyPlanetBelow.z)) / max(CamafyPlanetBelow.w, 1.0);
-        planetClip *= mix(1.0, 1.0 - smoothstep(0.96, 1.0, m), ground);
+        planetClip *= planet_rim(camafyBent, CamafyPlanetBelow, ground, camafyTurn);
     }
     if (CamafyCloudFade.x > 0.5) {
         // Backported Clouds' fade toward the horizon (1.21.6+'s clouds): the opacity falls in a straight line with the

@@ -38,6 +38,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * rains), so the drops thin out towards a cell's edge as the sheet did, and give way where a weather draws a rain of its
  * own ({@code WeatherRenderer.replacesVanillaPrecipitation}: acid rain, hail), across the same soft edge its own sheet
  * fades in over. Where no cell has a say Particle Rain is left as it is. Its fog, mist and dust are never touched.
+ * Nothing falls above the clouds (0.1.168): Particle Rain spawns its drops in a sphere round the camera at any height
+ * unless its own {@code doSpawnHeightLimit} is on (off by default), so it rained round a player flying over a storm.
  * Hook: {@code mixin.client.weather.ParticleRainLocalRainMixin} at the end of {@code CustomParticle}'s constructor, which
  * takes a drop out before it is drawn. {@code -Dcamafy.particleRainLocalRain=false} turns it off.
  *
@@ -169,14 +171,31 @@ public final class ParticleRainLocalRain {
     public static void spawned(Object particle) {
         if (!active() || !(particle instanceof Particle p)) return;
         ClientLevel level = Minecraft.getInstance().level;
-        if (level == null || !(WeatherHooks.source(level) instanceof ClientWeatherState state) || state.isEmpty()) return;
+        if (level == null) return;
         AABB box = p.getBoundingBox();
         double x = (box.minX + box.maxX) * 0.5, y = box.minY, z = (box.minZ + box.maxZ) * 0.5;
+        if (overTheClouds(level, y) && fallsWithTheWeather(particle)) {
+            p.remove();
+            return;
+        }
+        if (!(WeatherHooks.source(level) instanceof ClientWeatherState state) || state.isEmpty()) return;
         WeatherCell[] cells = state.candidates(x, z);
         if (cells.length == 0 || !fallsWithTheWeather(particle)) return;
         float v = LocalPrecipitation.level(state, x, y, z, 1.0F, background);
         if (v >= 1.0F) return;
         if (v <= 0.0F || ThreadLocalRandom.current().nextFloat() >= v) p.remove();
+    }
+
+    /**
+     * Whether a drop born at this height comes from no cloud: over the cloud base, or at it while the camera is over it
+     * (Particle Rain puts a drop that would start higher at the base when its height limit is on: a floor of drops under
+     * a player flying over the clouds). A world without clouds has no such height.
+     */
+    private static boolean overTheClouds(ClientLevel level, double y) {
+        float base = level.effects().getCloudHeight();
+        if (Float.isNaN(base)) return false;
+        if (y > base + 0.5) return true;
+        return y >= base - 0.5 && Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().y > base;
     }
 
     /** Rain, heavy rain, snow, heavy snow, splatters, ripples: a particle that falls while it rains or snows. Its fog, mist and dust are not. */

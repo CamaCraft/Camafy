@@ -101,6 +101,28 @@ public final class ShipEntities {
     }
 
     /**
+     * Server: where on the ship that carries it (ship space) a player's own client last said it is, or null for anything
+     * else. The player's world position on this side is the place its client drew it at, with the ship as that client had
+     * it a few ticks ago, or that spot of the deck at this side's pose, whichever was written last: on a ship at 15 m/s
+     * and a slow connection blocks apart, so a rider of a one-block cabin can stand outside its walls here. Its place on
+     * the ship has no such lag: ask this for what is beside it.
+     *
+     * @since 0.1.167
+     */
+    @Nullable
+    public static Vec3 reportedOnShip(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return null;
+        try {
+            return b.reportedOnShip(entity);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return null;
+        }
+    }
+
+    /**
      * The (loaded) ship the entity is standing on, allowing {@code coyoteTicks} ticks since it
      * last stood on it. A bouncing vehicle isn't "standing" on every tick, so a small window
      * (a few ticks) stops the answer flickering between the ship and nothing. Found through

@@ -65,7 +65,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>Physics thread only, except {@link #mark} (VS's collision listener, the same thread right after a step).
  */
-final class ContactGovernor {
+public final class ContactGovernor {
     /** Changes smaller than this (m/s) aren't worth a correction. */
     private static final double SPEED_SLACK = 1.0e-3;
     /** The smallest hull radius the spin margin assumes (m), so a small or unmeasured hull isn't held too tight. */
@@ -81,7 +81,35 @@ final class ContactGovernor {
     /** Ships VS reported a collision for since their last step. */
     private static final Set<Long> TOUCHED = ConcurrentHashMap.newKeySet();
 
+    /** The motion a teleport gives a ship, until the physics step that carries it out (0.1.167). */
+    private static final java.util.Map<Long, Commanded> COMMANDED = new ConcurrentHashMap<>();
+    /** How long a teleport may wait for its step (ns). */
+    private static final long COMMAND_WAIT_NS = 1_000_000_000L;
+    /** How far (m/s) the step's speed may be from the commanded one: a step of gravity and drag. */
+    private static final double COMMAND_SLACK = 1.0;
+
+    private record Commanded(Vector3d v, long until) {}
+
     private ContactGovernor() {}
+
+    /**
+     * Server thread: VS was told to teleport a ship and give it this velocity ({@code /vs teleport}, a mod): the step that
+     * starts with it isn't judged, or the speed is taken for a contact's work and taken back beside another ship or the ground.
+     */
+    public static void commanded(long ship, Vector3dc v) {
+        if (v == null || !finite(v) || !(v.lengthSquared() > 1.0)) return;
+        COMMANDED.put(ship, new Commanded(new Vector3d(v), System.nanoTime() + COMMAND_WAIT_NS));
+    }
+
+    /** Physics thread: whether the ship has just got the velocity it was told to have. */
+    private static boolean gotCommanded(long ship, Vector3dc v) {
+        if (COMMANDED.isEmpty()) return false;
+        Commanded c = COMMANDED.get(ship);
+        if (c == null) return false;
+        boolean got = c.v.distance(v) <= COMMAND_SLACK;
+        if (got || System.nanoTime() - c.until > 0) COMMANDED.remove(ship, c);
+        return got;
+    }
 
     /** VS's collision listener: these bodies touched something in the step that just ran. */
     static void mark(long idA, long idB) {
@@ -91,6 +119,7 @@ final class ContactGovernor {
 
     static void clear() {
         TOUCHED.clear();
+        COMMANDED.clear();
     }
 
     /** Whether the governor runs at all: switched on, VS 2.4.11 (whose force queues it reads), the ledger working. */
@@ -123,7 +152,8 @@ final class ContactGovernor {
             Vector3d rawV = new Vector3d(ship.getVelocity());
             Vector3d nextV = new Vector3d(rawV);
             Vector3d nextW = new Vector3d(ship.getAngularVelocity());
-            if ((reported || inReach) && !q.jointed && q.governorPrimed && applied != null && active()
+            boolean commanded = gotCommanded(ship.getId(), rawV);
+            if (!commanded && (reported || inReach) && !q.jointed && q.governorPrimed && applied != null && active()
                     && !teleported(q, pos, rawV, dt)) {
                 q.pushLinear.set(applied[0], applied[1], applied[2]).mul(dt);
                 q.pushAngular.set(applied[3], applied[4], applied[5]).mul(dt);

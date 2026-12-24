@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.ToDoubleBiFunction;
 
 /**
  * Whether there is air at a place, for every mod that needs to know (the owner, 2026-10-12: a supersonic ship's shock
@@ -103,6 +104,29 @@ public final class Air {
         if (level == null || !enabled()) return true;
         if (AdAstra.ready() && Boolean.FALSE.equals(AdAstra.oxygenIn(level))) return false;
         return ambient(level, null);
+    }
+
+    /** How much of a breath the thin air of a world that has some hides: the rule of the mod that thins it. */
+    @Nullable private static volatile ToDoubleBiFunction<Level, BlockPos> thinAir;
+
+    /**
+     * The rule for thin air: how little of a body's breath can be seen at a position, 0 (ordinary air) to 1 (none), in a
+     * world that has an atmosphere (high above the overworld with Full Stop). Asked on both sides; one rule, the last given.
+     * @since 0.1.167
+     */
+    public static void thinAirRule(ToDoubleBiFunction<Level, BlockPos> rule) {
+        thinAir = rule;
+    }
+
+    /**
+     * How much of a body's breath can be seen at {@code pos}, 0 to 1: none without breathable air ({@link #breathable}),
+     * less and less as the air thins ({@link #thinAirRule}), else all of it. Whether it is cold enough is the caller's.
+     * @since 0.1.167
+     */
+    public static double visibleBreath(@Nullable Level level, @Nullable BlockPos pos) {
+        if (!breathable(level, pos)) return 0.0;
+        ToDoubleBiFunction<Level, BlockPos> rule = thinAir;
+        return rule == null || level == null || pos == null ? 1.0 : 1.0 - rule.applyAsDouble(level, pos);
     }
 
     private static boolean judgeAirless(Level level, List<? extends String> list) {

@@ -157,7 +157,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `genesis_willow_planks` | VS Genesis' Withering Willow planks get a texture, so other mods' blocks of that wood (Every Compat, Supplementaries) have one. | `genesis` | `camafy.genesisWillowPlanks` |  |
 | `genesis_sleep_morning` | VS Genesis: a night slept through ends at the sunrise of the world slept in, the overworld too (vanilla wakes at the next whole day of the clock, which Genesis' Earth drifts from: on a server some months old that fell at dusk, and night came again soon after). | `genesis` | `camafy.genesisSleepMorning` |  |
 
-### Seasons and Distant Horizons (18)
+### Seasons and Distant Horizons (19)
 
 | Patch | What it does | Acts on | Older switch | Needed by |
 |---|---|---|---|---|
@@ -177,10 +177,11 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `chunksfadein_dh` | Chunks Fade In 3.0.25's Distant Horizons support repaired for DH 3.3 and 3.4 (as shipped it crashes either at startup); on DH 3.4 Camafy does its LOD renderer, LOD section and SSAO parts itself. Chunks Fade In 3.0.30 supports DH 3.4 on its own, and the patch stands aside for it. | `chunksfadein` | `camafy.chunksFadeInDhStandDown` `camafy.chunksFadeInDhRepair` |  |
 | `chunksfadein_lod_uniform` | Chunks Fade In's per-LOD fade value goes only to Distant Horizons' own LOD program: where another program draws the LODs (Colorful Lighting's colored LODs, a shader pack's) every LOD buffer raised an OpenGL error that DH parsed, half the frame rate with DH's LODs in view. | `chunksfadein` | `camafy.chunksFadeInLodUniformsOnDhProgramOnly` |  |
 | `renderscale_gui_scale` | RenderScale keeps the fraction of the GUI scale: it cast the GUI scale to a whole number even while not scaling, so with a fractional GUI scale (Modern UI's) every menu and the HUD were drawn smaller and toward the top left of where they were laid out, and the mouse met buttons below and to the right of where they were drawn. | `renderscale` | `camafy.renderScaleGuiScale` |  |
+| `renderscale_opaque_copy` | RenderScale's finished picture replaces the last one: it was copied to the screen with blending left as it was found, so after something that leaves it on (VMod's physgun beam) every see-through part of the sky showed the frames before: trails in the sky while a ship was held. | `renderscale` | `camafy.renderScaleOpaqueCopy` |  |
 | `zpl_server_ponder` | Zero Point Labs 1.5.0's Ponder mixin is left out on a dedicated server, where it names a client-only class and stopped every Clockwork heat node's tick (gas thrusters, ducts). | `zpl` |  |  |
 | `zps_flames_wait_for_no_chunk` | Zero Point Systems 2.7.1 looks at its tracked flames and rooms only in chunks that are there: once a second it read the block of every flame it tracks, and a flame in a chunk still loading or being generated (beside a player exploring new land) made the server wait for that chunk, up to a fifth of the server's time and ticks of several seconds. | `zps` |  |  |
 
-### Weather compat (12)
+### Weather compat (13)
 
 | Patch | What it does | Acts on | Older switch | Needed by |
 |---|---|---|---|---|
@@ -189,6 +190,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `particle_rain_weather_pass` | Particle Rain 4.0.4's cancel of the whole weather pass is taken out: the local weather's sheets and the dimensions' weather renderers still draw, vanilla's rain and snow stay off. | `particlerain` | `camafy.particleRainWeatherPass` | `moreweathers` |
 | `particle_rain_local_rain` | Particle Rain's drops are the rain round a weather cell: where it has the game's own rain or snow turned off, Camafy no longer draws the game's sheet of that kind round a cell beside them (two rains at once: a straight grey one and Particle Rain's, blown by its wind and tinted by the biome's water), nor the game's splashes where Particle Rain has them off; its drops and flakes thin out with the local rain and give way where a weather draws a rain of its own (acid rain, hail). | `particlerain` | `camafy.particleRainLocalRain` | `moreweathers` |
 | `lightning_blend` | Lightning is drawn additive, as the game means it: after another mod's shader without a blend mode (VS Genesis' planets, Wakes, The Sift, Clockwork) the lightning shader's own blend mode put the plain see-through blend over its render type's, and bolts were drawn dark grey against the sky. | `minecraft` |  |  |
+| `flash_under_clouds` | Lightning lights the world only for those under the clouds: over them the game's sky flash lit every chunk and every Distant Horizons LOD to full daylight at night, far from the storm; the bolts and the glow in the clouds still show. | `minecraft` |  |  |
 | `thirst_local_rain` | Thirst Was Taken's rain drinking follows the local weather. | `thirst` |  | `moreweathers` |
 | `carry_on_third_person` | Carry On 2.1 with Gravity Unbound: a carried mob is drawn in the carrier's arms in third person (Carry On zeroes its copy's old position and Gravity Unbound's ship-ride shift then moved it by minus its own place, far above and behind the camera). | `carryon` `gravityunbound` | `camafy.carryOnThirdPerson` |  |
 | `thirst_carry_on` | Thirst Was Taken: a player carrying a block or a mob with Carry On doesn't drink water by hand (both arms are full). | `thirst` | `camafy.thirstCarryOn` |  |
@@ -197,7 +199,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `thirst_untagged_water` | Thirst Was Taken: a water bucket or water bowl without any tag (from creative mode, a kit, a shop, another mod's recipe) in a furnace, smoker or campfire is read as the mod's default purity; the mod's own check threw a NullPointerException in the furnace's tick, which stops the server at every start while the item lies there. | `thirst` |  |  |
 | `thirst_skyroot_bucket` | Thirst Was Taken with the Aether: a Skyroot bucket keeps the purity of the water it scoops, as a vanilla bucket does (it carried none, so dirty water poured from it into a cauldron came out clean), and the Skyroot water bucket counts as one of the mod's water containers (tooltip, cauldrons; this half only with thirst_untagged_water on). | `thirst` `aether` |  |  |
 
-### Other mods (50)
+### Other mods (53)
 
 | Patch | What it does | Acts on | Older switch | Needed by |
 |---|---|---|---|---|
@@ -238,6 +240,9 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `match_rule_hooks` | A minigame host can switch other mods' mechanics off per player: Carry On, Vein Mining, Multimine, Waystones, Go Prone, Combat Roll, Ping Wheel, Iron's Spells' allies. | `carryon` `veinmining` `multimine` `waystones` `goprone` `combatroll` `pingwheel` `irons_spellbooks` | `camafy.carryOnRules` `camafy.veinMiningRules` `camafy.multimineRules` `camafy.waystonesRules` `camafy.goProneRules` `camafy.combatRollRules` `camafy.pingWheelRouting` `camafy.ironsSpellsAllies` | `gamestart` |
 | `ping_wheel_circle` | Ping Wheel: a ping in the default channel is shown to the pinger's party, faction and friends (in a match, their team) instead of to everyone on the server; [pingWheel] circle says who counts. | `pingwheel` | `camafy.pingWheelCircle` |  |
 | `ping_wheel_waypoints` | Ping Wheel's pings are waypoints on Xaero's minimap and World Map for as long as their marker shows: named after the player who pinged, in their team's colour, moving with a pinged mob; Xaero draws no second mark in the world and saves nothing. | `pingwheel` `xaerominimap` | `camafy.pingWaypoints` |  |
+| `ping_wheel_ships` | Ping Wheel: a ping on a Valkyrien Skies ship stays on the block it was put on and moves and turns with the ship, for everyone who has the ship loaded. | `pingwheel` `valkyrienskies` | `camafy.pingsOnShips` |  |
+| `particular_breath_needs_air` | Particular: cold breath only as far as there is air for it: none in space or on the Moon, less and less above the clouds where Full Stop's air thins. | `particular` | `camafy.breathNeedsAir` |  |
+| `living_horizon_pack` | Living Horizon (players drawn past the entity range): a vanished player is left out, and a mount is sent without its inventory, owner and other saved data. | `livinghorizon` | `camafy.livingHorizonPack` |  |
 | `waystones_prices` | Waystones' list shows the price of each trip, as the server's economy priced it. | `waystones` | `camafy.waystonesPrices` | `camaeconomy` |
 | `champion_stages` | Champions makes champions by the nearest player's Majrusz's Progressive Difficulty stage. | `champions` `majruszsdifficulty` | `camafy.championStages` |  |
 | `warzone_graves` | Enigmatic Graves: a grave in CamaCraft Frontiers' Warzone can be robbed of part of its materials after a day. | `enigmaticgraves` | `camafy.graveRules` |  |
@@ -315,7 +320,7 @@ Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replace
 | `browser_links` | Web links open in the in-game browser (Rinku's Chromium, which the pack starts with the game for FancyMenu) instead of the system browser: links in the chat, books, signs, server screens, FancyMenu's buttons and other mods' menus. The game's confirm screen still asks first and gets a third button, Open in my browser. Payment and sign-in pages go to the system browser, also when a page leads there (camafy-client.toml [browser] systemBrowserSites); [browser] blockedSites are opened nowhere; mailto:, discord: and file links go where they always went. | `rinku` | `camafy.browserLinks` |  |
 | `rinku_downloads` | Rinku's pages refuse every download, the in-game browser's and FancyMenu's browser elements' alike: Rinku answers a download with Chromium's Save dialog, which a page drawn inside the game can't show, and the game crashed. The in-game browser names the refused file on its bottom line, and refuses downloads with this patch off too. | `rinku` | `camafy.rinkuDownloads` |  |
 
-158 patches.
+163 patches.
 
 <!-- patches:end -->
 

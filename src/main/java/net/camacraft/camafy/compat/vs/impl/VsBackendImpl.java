@@ -381,6 +381,14 @@ public final class VsBackendImpl implements VsBackend {
     }
 
     @Override
+    @Nullable
+    public Vec3 reportedOnShip(Entity entity) {
+        EntityDraggingInformation info = VsTyped.dragInfo(entity);
+        Vector3dc at = info == null || !info.isEntityBeingDraggedByAShip() ? null : info.getServerRelativePlayerPosition();
+        return at == null || !at.isFinite() ? null : VsTyped.vec(at);
+    }
+
+    @Override
     public long lastShipId(Entity entity) {
         EntityDraggingInformation info = VsTyped.dragInfo(entity);
         Long id = info == null ? null : info.getLastShipStoodOn();

@@ -160,6 +160,10 @@ public interface VsBackend {
 
     int ticksSinceShip(Entity entity);
 
+    /** Ship space; null when its client said nothing (no player, not carried). */
+    @Nullable
+    Vec3 reportedOnShip(Entity entity);
+
     /** {@link ShipRef#NO_ID} when none. */
     long lastShipId(Entity entity);
 

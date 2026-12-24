@@ -27,8 +27,13 @@ import org.spongepowered.asm.mixin.Mixin;
  * <p>Overrides rather than injectors: Mixin doesn't inject into an interface's default methods, and a call to
  * {@code SignalGetter.super} doesn't survive being merged into {@code Level}. A mod that hooks the defaults
  * themselves should hook these overrides on {@code Level} too.
+ *
+ * <p>Priority above the default (0.1.167): Locks Reforged writes {@code hasNeighborSignal} into {@code Level} as well, and
+ * of two mixins of one priority Mixin keeps the method of the one applied first and skips the other's with a line in the log.
+ * That was Camafy's in a client and Locks' on a dedicated server, where a ship's redstone block sharing a cell with a
+ * rail, a lamp or a door then powered nothing. This one asks Locks' question first, so it is the one to keep.
  */
-@Mixin(Level.class)
+@Mixin(value = Level.class, priority = 1100)
 public abstract class LevelShipRedstoneMixin implements SignalGetter {
     @Override
     public int getSignal(BlockPos pos, Direction direction) {

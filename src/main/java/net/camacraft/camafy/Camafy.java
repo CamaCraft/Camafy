@@ -74,6 +74,7 @@ public final class Camafy {
         net.camacraft.camafy.mobequipment.MobEquipment.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // what mobs spawn with: camafy-mobequipment.json, /mobequipment (0.1.134, patch mob_equipment)
         net.camacraft.camafy.field.Fields.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:field: areas shown as an animated wall, a minigame's zone (0.1.100)
         net.camacraft.camafy.region.RegionSelections.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // the staff's region selection tool (0.1.134): idle until a mod hands the tool out
+        net.camacraft.camafy.compat.pingwheel.ShipPings.init(); // camafy:pings: a ping on a ship moves with it (0.1.167, patch ping_wheel_ships)
         net.camacraft.camafy.map.MapMarkers.init(); // camafy:markers: places a server shows on players' maps as Xaero waypoints (0.1.136; nothing until a mod shows a group)
         net.camacraft.camafy.minigame.ui.MatchUiNet.init(); // camafy:matchui: a match's HUD widgets and waypoints on a client with Camafy (0.1.94; clientbound only since 0.1.95)
         net.camacraft.camafy.minigame.MechanicGates.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // camafy:mechanics: refusals of mechanics clients make (0.1.95)

@@ -64,6 +64,10 @@ public final class BlobShadow {
     private static final double MIN_FACE_UP = 0.1;
     /** How far above the entity's lowest point a face may reach and still be shaded (the far side of a slope). */
     private static final double ABOVE_FEET = 0.3;
+    /** How far inside a face (ship cells) the feet may be and still stand on it: positions reach a client in steps of 1/4096. */
+    private static final double IN_FACE = 0.02;
+    /** The longest step (blocks a tick) that is flown, not a teleport: 640 blocks a second. */
+    private static final double MAX_WAY = 32.0;
     /** The most ship cells one blob looks through on one ship (a body on a Genesis 1/16 ship sees 16x as many). */
     private static final int MAX_CELLS = 8192;
 
@@ -166,7 +170,8 @@ public final class BlobShadow {
             renderAcross(poseStack, buffers, entity.level(), weight, level, blob,
                     Mth.lerp(partialTick, entity.xOld, entity.getX()),
                     Mth.lerp(partialTick, entity.yOld, entity.getY()),
-                    Mth.lerp(partialTick, entity.zOld, entity.getZ()));
+                    Mth.lerp(partialTick, entity.zOld, entity.getZ()),
+                    entity.getX() - entity.xOld, entity.getY() - entity.yOld, entity.getZ() - entity.zOld);
             shadowBounds(entity);
             return;
         }
@@ -225,8 +230,10 @@ public final class BlobShadow {
         int minV = Mth.floor(cv - reach), maxV = Mth.floor(cv + reach);
         // the cells the entity's lowest point may be in, walking down along the shadow's axis: the
         // cell on the entity's side of a face it stands exactly on (vanilla's floor when down is -,
-        // the cell before the boundary when down is +)
-        int firstA = step < 0 ? Mth.floor(ca) : Mth.ceil(ca) - 1;
+        // the cell before the boundary when down is +). Feet a hair inside the face (a mob's position is rounded on its
+        // way to the client, and a tilted deck's face lies on no such step) still stand on it: asked exactly, the walk
+        // began inside the deck, where there is no light, and the body had no shadow
+        int firstA = step < 0 ? Mth.floor(ca + IN_FACE) : Mth.ceil(ca - IN_FACE) - 1;
         int lastA = step < 0 ? Mth.floor(ca - depth) : Mth.ceil(ca + depth) - 1;
         Vector3d downWorld = shipToWorld.transformDirection(new Vector3d(down.getStepX(), down.getStepY(), down.getStepZ())).normalize();
         shadowDrawn(entity, ship == WORLD ? "world-held" : "ship", sideways ? ex : blob.centreX(), sideways ? ey : blob.lowestY(),
@@ -402,13 +409,28 @@ public final class BlobShadow {
      */
     public static void renderAcross(PoseStack poseStack, MultiBufferSource buffers, net.minecraft.world.level.Level world,
                                     float weight, LevelReader level, Blob blob, double ex, double ey, double ez) {
+        renderAcross(poseStack, buffers, world, weight, level, blob, ex, ey, ez, 0.0, 0.0, 0.0);
+    }
+
+    /**
+     * As above for a body that moved by ({@code mx}, {@code my}, {@code mz}) this tick. A ship is looked up by the bounds it
+     * has at the end of the tick, and drawn, as the body is, somewhere on the way there: on a ship doing sixty blocks a
+     * second a rider near its stern was drawn past the end of those bounds in the first frames of every tick, no ship was
+     * found under the disc and the shadow blinked. The bounds are asked along the whole way; the faces are found where the
+     * ship is drawn, as before.
+     *
+     * @since 0.1.168
+     */
+    public static void renderAcross(PoseStack poseStack, MultiBufferSource buffers, net.minecraft.world.level.Level world,
+                                    float weight, LevelReader level, Blob blob, double ex, double ey, double ez,
+                                    double mx, double my, double mz) {
         if (weight <= 0.0F || blob.longRadius() <= 0.0F || blob.shortRadius() <= 0.0F) return;
         renderWorld(poseStack, buffers, weight, level, blob, ex, ey, ez);
         float reach = Math.max(blob.longRadius(), blob.shortRadius());
         float depth = Math.min(weight / 0.5F, reach);
         AABB under = new AABB(blob.centreX() - reach, blob.lowestY() - depth - 0.01, blob.centreZ() - reach,
                 blob.centreX() + reach, blob.lowestY() + ABOVE_FEET, blob.centreZ() + reach);
-        for (ShipShadowContext ship : ShipShadows.shipsIn(world, under)) {
+        for (ShipShadowContext ship : ShipShadows.shipsIn(world, under.inflate(way(mx), way(my), way(mz)))) {
             renderOnFaces(poseStack, buffers, weight, level, blob, ship, under, depth, ex, ey, ez);
         }
     }
@@ -435,7 +457,8 @@ public final class BlobShadow {
         lastDrawnAt = at;
         Blob blob = new Blob(at.x, at.z, at.y, 1.0, 0.0, radius, radius);
         if (net.camacraft.camafy.client.CamafyClientConfig.entityShadowsAcrossShips()) {
-            renderAcross(poseStack, buffers, entity.level(), weight, level, blob, at.x, at.y, at.z);
+            renderAcross(poseStack, buffers, entity.level(), weight, level, blob, at.x, at.y, at.z,
+                    entity.getX() - entity.xOld, entity.getY() - entity.yOld, entity.getZ() - entity.zOld);
         } else {
             renderWorld(poseStack, buffers, weight, level, blob, at.x, at.y, at.z);
         }
@@ -541,6 +564,12 @@ public final class BlobShadow {
                 }
             }
         }
+    }
+
+    /** How far along one axis a body's ship may be from the bounds it is looked up by: this tick's step, a teleport aside. */
+    private static double way(double step) {
+        double d = Math.abs(step);
+        return d <= MAX_WAY ? d : 0.0;
     }
 
     /** The four corners (world, where the ship draws them) of {@code face} of the ship cell (x, y, z), in a loop. */

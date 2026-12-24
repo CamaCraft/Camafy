@@ -77,6 +77,8 @@ import java.util.UUID;
  * ({@link ProtectionNet.Ready}, once a second) for {@code idleGraceSeconds}: a game frozen by a JEI rebuild sends
  * nothing and so is not counted as idle; (d) {@code maxSeconds} after it began, whatever the game says. A client's
  * reports can only end it sooner. Also when the player dies, logs out or is put in combat, and through {@link #end}.
+ * A fall the player is in as it ends (logged out in the air, or on something that is gone) stays harmless until they
+ * land, unless it ended by an attack or in combat (0.1.167).
  *
  * <p><b>Not protected:</b> a player who logs in in combat ({@link Combat#isTagged}, a tag kept while their body
  * waited) or dead (their body was killed while they were away, which {@code CombatBodies} carries out first; saved
@@ -181,6 +183,16 @@ public final class LoginProtection {
     }
 
     private static final Map<UUID, State> STATES = new HashMap<>();
+    /** Players still in a fall that began while they were protected: when it stops counting whatever happens (ns). */
+    private static final Map<UUID, Fall> FALLS = new HashMap<>();
+    private static final long LONGEST_FALL_NS = 20_000_000_000L;
+    /** The landing is judged on the tick of the ground or one or two after it. */
+    private static final int LANDING_TICKS = 3;
+
+    private static final class Fall {
+        final long until = System.nanoTime() + LONGEST_FALL_NS;
+        int landed;
+    }
     private static int nextId = 1;
     private static int ticks;
     private static boolean registered;
@@ -247,7 +259,10 @@ public final class LoginProtection {
         forge.addListener((TickEvent.ServerTickEvent e) -> {
             if (e.phase == TickEvent.Phase.END) tick(e.getServer());
         });
-        forge.addListener((ServerStoppedEvent e) -> STATES.clear());
+        forge.addListener((ServerStoppedEvent e) -> {
+            STATES.clear();
+            FALLS.clear();
+        });
         forge.addListener(LoginProtection::registerCommands);
     }
 
@@ -367,8 +382,14 @@ public final class LoginProtection {
     // ---- what the server sees ---------------------------------------------------------------------------------
 
     private static void onAttack(LivingAttackEvent e) {
-        if (STATES.isEmpty() || e.getEntity().level().isClientSide()) return;
+        if (e.getEntity().level().isClientSide()) return;
         DamageSource source = e.getSource();
+        if (!FALLS.isEmpty() && FALLS.containsKey(e.getEntity().getUUID()) && source.is(DamageTypeTags.IS_FALL)
+                && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            e.setCanceled(true);
+            return;
+        }
+        if (STATES.isEmpty()) return;
         // whoever fights gives their protection up (their own arrow or spell counts; their pet's bite does not)
         if (source.getEntity() instanceof ServerPlayer attacker && attacker != e.getEntity()) attacked(attacker);
         if (e.getEntity() instanceof ServerPlayer victim && STATES.containsKey(victim.getUUID())
@@ -401,7 +422,20 @@ public final class LoginProtection {
         if (s != null && s.cause.endsOn(Ending.CONTROL)) finish(p, Reason.MOVED, what, true);
     }
 
+    /** The falls that began under a protection: over once the player has landed, flies or has something under them. */
+    private static void falls(MinecraftServer server) {
+        if (FALLS.isEmpty()) return;
+        long now = System.nanoTime();
+        FALLS.entrySet().removeIf(e -> {
+            ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
+            Fall f = e.getValue();
+            if (p == null || !p.isAlive() || now - f.until > 0 || p.isFallFlying() || p.getAbilities().flying || p.isPassenger()) return true;
+            return (p.onGround() || p.isInWater() || p.onClimbable()) && ++f.landed > LANDING_TICKS;
+        });
+    }
+
     private static void tick(MinecraftServer server) {
+        falls(server);
         if (STATES.isEmpty()) return;
         ticks++;
         long now = System.nanoTime();
@@ -481,6 +515,10 @@ public final class LoginProtection {
         if (s == null) return;
         endedCount++;
         long now = System.nanoTime();
+        boolean own = reason != Reason.ATTACKED && reason != Reason.IN_COMBAT && reason != Reason.DIED && reason != Reason.LEFT && reason != Reason.REPLACED;
+        if (online && own && s.cause.endsOn(Ending.CONTROL) && !p.onGround() && p.fallDistance > 1.0F && !p.isFallFlying() && !p.getAbilities().flying) {
+            FALLS.put(p.getUUID(), new Fall());
+        }
         if (online && s.cause.endsOn(Ending.CONTROL) && ProtectionNet.NET.hasChannel(p)) ProtectionNet.NET.toPlayer(p, new ProtectionNet.End(s.id));
         // the line says "protected" for three seconds after it was sent: take it away when it would still show
         if (online && s.lineNs >= 0 && now - s.lineNs < 3_500_000_000L) p.displayClientMessage(Component.empty(), true);

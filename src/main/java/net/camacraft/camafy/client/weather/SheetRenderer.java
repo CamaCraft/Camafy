@@ -63,13 +63,16 @@ final class SheetRenderer {
         RenderSystem.setShader(GameRenderer::getParticleShader);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int[] style = new int[1];
+        // a sheet hangs from the clouds: nothing falls above their base (0.1.168)
+        float clouds = level.effects().getCloudHeight();
+        int highest = Float.isNaN(clouds) ? Integer.MAX_VALUE : Mth.floor(clouds);
 
         for (int z = cz - r; z <= cz + r; ++z) {
             for (int x = cx - r; x <= cx + r; ++x) {
                 int height = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
                 int bottom = Math.max(cy - r, height);
-                int top = Math.max(cy + r, height);
-                if (bottom == top) continue;
+                int top = Math.min(Math.max(cy + r, height), highest);
+                if (bottom >= top) continue;
                 pos.set(x, bottom, z);
                 style[0] = NONE;
                 float alpha = columns.sample(x, z, pos, style);
