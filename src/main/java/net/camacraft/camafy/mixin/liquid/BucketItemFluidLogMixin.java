@@ -40,8 +40,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * one redirect per call, Camafy's was applied first, and another mod's redirect of the same call was skipped (The Sift's
  * ichor pickup from waterlogged blocks). The injection answers only where the block holds a logged liquid and leaves
  * the call, and whoever redirects it, alone everywhere else.
+ *
+ * <p>Applied before other mods' mixins (priority 900), and its redirects give way: a mod that replaces
+ * {@code canBlockContainFluid} or redirects the same calls (Fluidlogged) keeps its own rules there.
  */
-@Mixin(BucketItem.class)
+@Mixin(value = BucketItem.class, priority = 900)
 public abstract class BucketItemFluidLogMixin extends Item {
     private BucketItemFluidLogMixin(Properties properties) {
         super(properties);
@@ -51,7 +54,7 @@ public abstract class BucketItemFluidLogMixin extends Item {
             "emptyContents(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/BlockHitResult;Lnet/minecraft/world/item/ItemStack;)Z",
             "canBlockContainFluid"
     }, at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/block/LiquidBlockContainer;canPlaceLiquid(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/Fluid;)Z"))
+            target = "Lnet/minecraft/world/level/block/LiquidBlockContainer;canPlaceLiquid(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/Fluid;)Z"), require = 0)
     private boolean camafy$canFill(LiquidBlockContainer container, BlockGetter level, BlockPos pos, BlockState state, Fluid fluid) {
         Boolean answer = FluidLogging.canPlaceHook(container, level, pos, state, fluid);
         return answer != null ? answer : container.canPlaceLiquid(level, pos, state, fluid);
@@ -59,7 +62,7 @@ public abstract class BucketItemFluidLogMixin extends Item {
 
     @Redirect(method = "emptyContents(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/BlockHitResult;Lnet/minecraft/world/item/ItemStack;)Z",
             at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/block/LiquidBlockContainer;placeLiquid(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)Z"))
+            target = "Lnet/minecraft/world/level/block/LiquidBlockContainer;placeLiquid(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)Z"), require = 0)
     private boolean camafy$fill(LiquidBlockContainer container, LevelAccessor level, BlockPos pos, BlockState state, FluidState fluid) {
         Boolean answer = FluidLogging.placeHook(container, level, pos, state, fluid);
         return answer != null ? answer : container.placeLiquid(level, pos, state, fluid);

@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
  * Which memory the image gets is the allocator's choice, so it happened in some sessions and not in others. The image is
  * asked for cleared here (the constructor's {@code calloc} argument), so what is not copied is transparent, as it is
  * whenever the memory happens to be fresh. Plain Mixin, by name ({@code @Pseudo}), client only, applied only with
- * Particle Rain 4.0 ({@code CamafyMixinPlugin}). Harness {@code snow_atlas}.
+ * Particle Rain 4.0 ({@code CamafyMixinPlugin}).
  */
 @Pseudo
 @Mixin(targets = "pigcart.particlerain.TextureUtil", remap = false)
@@ -25,7 +25,7 @@ public abstract class ParticleRainSpriteMemoryMixin {
 
     @ModifyArg(method = "mergeSpritesFromSheet",
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/NativeImage;<init>(IIZ)V", remap = false),
-            index = 2, remap = false, require = 0)
+            remap = false, require = 0)
     private static boolean camafy$startTransparent(boolean calloc) {
         return true;
     }

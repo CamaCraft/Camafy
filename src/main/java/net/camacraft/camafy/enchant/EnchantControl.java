@@ -341,7 +341,7 @@ public final class EnchantControl {
         });
     }
 
-    /** One enchantment's settings as text (the command and the harness read it). */
+    /** One enchantment's settings as text (the command and tests read it). */
     public static String describe(Enchantment e) {
         ResourceLocation id = BuiltInRegistries.ENCHANTMENT.getKey(e);
         EnchantRules.Setting s = setting(e);

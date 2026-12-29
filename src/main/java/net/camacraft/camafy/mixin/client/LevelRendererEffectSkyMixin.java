@@ -15,8 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * returns before Forge offers the sky to the dimension's own renderer, which is what the game does for its own skies.
  *
  * <p>Priority 500, so this head injection comes before the other mods' (and Camafy's weather) head and return hooks on
- * {@code renderSky}: when it returns, none of them has begun anything that its return hook would have ended. No coremod
- * touches {@code renderSky} in the main pack (2026-12-16).</p>
+ * {@code renderSky}: when it returns, none of them has begun anything that its return hook would have ended.</p>
  */
 @Mixin(value = LevelRenderer.class, priority = 500)
 public abstract class LevelRendererEffectSkyMixin {

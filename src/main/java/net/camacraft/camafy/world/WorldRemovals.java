@@ -32,9 +32,8 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * Worlds taken out of a save for good (Camafy's {@code /planet delete}). A world that Fantasy made this session goes when
- * Multiworld deletes it; one vanilla reopened from {@code level.dat} (made in an earlier session) can't be unloaded while the
- * server runs, and Multiworld's {@code /mw delete} does nothing to it. So the world is noted in
+ * Worlds taken out of a save for good (Camafy's {@code /planet delete}). A world that Fantasy made this session goes at
+ * once. One vanilla reopened from {@code level.dat} (made in an earlier session) is noted in
  * {@code <save>/camafy/removed_worlds.json}, and at the next start, before the worlds load, Camafy takes it out of the save's
  * dimension registry (so it isn't loaded, and {@code level.dat} is saved without it), deletes its folder
  * ({@code dimensions/<namespace>/<path>}), and Multiworld's list entry for it unless another save of the instance has a world

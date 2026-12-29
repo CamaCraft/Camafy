@@ -216,9 +216,9 @@ public final class BedrockFog {
         float baseFar = event.getFarPlaneDistance(), baseNear = event.getNearPlaneDistance();
         float far = logLerp(weight, baseFar, Math.min(baseFar, view));
         if (!(far < baseFar)) return;
-        // A pack mod can switch the game's fog off by putting its start past its end (Float.MAX_VALUE in the main pack):
-        // blended from there the start stayed out at nine tenths of the end until the weight was whole, then jumped to a
-        // third of the view in one frame (0.1.159). It is blended from the fog's end instead.
+        // A mod can switch the game's fog off by putting its start past its end (Float.MAX_VALUE). Blended from there the
+        // start would stay out near the end until the weight is whole and then jump in one frame, so it is blended from
+        // the fog's end instead.
         float nearFrom = EASED ? Math.min(baseNear, far) : baseNear;
         float near = Math.min(Mth.lerp(weight, nearFrom, far * START), far * 0.9F);
         event.setFarPlaneDistance(Math.max(2.0F, far));
@@ -239,7 +239,7 @@ public final class BedrockFog {
         return (float) Math.exp(Mth.lerp(t, Math.log(Math.max(0.5, from)), Math.log(Math.max(0.5, to))));
     }
 
-    /** For the harness: "d x weight w view v sky s hidesSky b target t eased e". */
+    /** For tests: "d x weight w view v sky s hidesSky b target t eased e". */
     public static String describe() {
         return String.format(Locale.ROOT, "d %.3f weight %.3f view %.1f sky %.3f hidesSky %b target %.3f eased %b",
                 d, weight, view, EASED ? easedD2 : easedSky, hidesSky(), targetD, EASED);

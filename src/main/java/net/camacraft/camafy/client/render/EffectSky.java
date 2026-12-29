@@ -19,8 +19,8 @@ import net.minecraft.world.entity.LivingEntity;
  */
 public final class EffectSky {
     public static final String PATCH = "effect_sky_hidden";
-    /** The harness's live override (null: the patch decides). */
-    public static volatile Boolean harness;
+    /** A test's live override (null: the patch decides). */
+    public static volatile Boolean override;
     private static Boolean on;
     private static int hiddenFrames;
 
@@ -37,7 +37,7 @@ public final class EffectSky {
      * pass draws nothing this frame, by the game's own test (the camera's entity has blindness or darkness).
      */
     public static boolean hidesSky(Camera camera) {
-        Boolean h = harness;
+        Boolean h = override;
         if (h != null ? !h : !patchOn()) return false;
         if (camera == null || !(camera.getEntity() instanceof LivingEntity living)) return false;
         if (!living.hasEffect(MobEffects.BLINDNESS) && !living.hasEffect(MobEffects.DARKNESS)) return false;
@@ -45,7 +45,7 @@ public final class EffectSky {
         return true;
     }
 
-    /** For the harness: how many sky passes were left out. */
+    /** For tests: how many sky passes were left out. */
     public static int hiddenFrames() {
         return hiddenFrames;
     }

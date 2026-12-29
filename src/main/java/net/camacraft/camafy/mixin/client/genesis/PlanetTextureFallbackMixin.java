@@ -12,9 +12,9 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
  * with Earth's or the moon's ({@link PlanetTextures}, {@code genesis.planetTextureFallback}). Only the picture
  * {@code renderPlanetAt} builds from the body's id ({@code genesis:planets/<namespace>/<path>}) is swapped, as it is
  * stored: the body keeps its own id for everything else that looks at the call. Until 0.1.49 the id itself was swapped
- * at the head, and Space Events, which takes the bodies Genesis draws for its eclipse moon but never the planet under the
- * watcher, read the ground of a Multiworld planet as Earth: a solar eclipse there laid a 41-degree cube over the sun (the
- * owner in camacraft:test, 2026-10-23). Plain Mixin, by name ({@code @Pseudo}), optional, applied only with Genesis 0.7.x
+ * at the head, and Space Events, which takes the bodies Genesis draws for its eclipse moon but never the planet under
+ * the watcher, read the ground of a Multiworld planet as Earth: a solar eclipse there laid a 41-degree cube over the
+ * sun. Plain Mixin, by name ({@code @Pseudo}), optional, applied only with Genesis 0.7.x
  * ({@code CamafyMixinPlugin}).
  */
 @Pseudo

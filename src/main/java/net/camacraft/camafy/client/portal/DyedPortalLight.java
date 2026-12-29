@@ -147,7 +147,7 @@ public final class DyedPortalLight {
         }
     }
 
-    /** For the harness and {@link DyedPortalsClient#snapshot}: whether the light follows the dye, and how often it was asked. */
+    /** For tests and {@link DyedPortalsClient#snapshot}: whether the light follows the dye, and how often it was asked. */
     static String status() {
         return String.format(Locale.ROOT, "%s; %d blocks relit, %d answers", status, relit, ASKED.sum());
     }

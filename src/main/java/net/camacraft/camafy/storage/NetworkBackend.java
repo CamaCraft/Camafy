@@ -8,8 +8,10 @@ import javax.annotation.Nullable;
 import java.util.Collection;
 import java.util.HexFormat;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * A member's records, kept by the network's hub (0.1.98): every call is a request to the hub over the network's link
@@ -24,6 +26,8 @@ import java.util.concurrent.TimeUnit;
 public final class NetworkBackend implements StorageBackend {
     /** Keys a page of {@code list} carries: well under the link's megabyte a frame. */
     static final int PAGE = 2000;
+    /** Where the hub's answers are worked on: those about one record in the order they came. */
+    private static final Lanes ANSWERS = new Lanes(2, "Camafy storage answers", new AtomicInteger());
 
     @Override
     public String kind() {
@@ -51,23 +55,27 @@ public final class NetworkBackend implements StorageBackend {
         return HexFormat.of().formatHex(b);
     }
 
-    /** Asks the hub; resends a request whose link dropped once the link is back, until the deadline. */
     private CompletableFuture<ServerNetwork.Reply> ask(JsonObject op) {
+        return ask(op, Storage.EXEC);
+    }
+
+    /** Asks the hub, the answer worked on by {@code on}; resends a request whose link dropped once the link is back, until the deadline. */
+    private CompletableFuture<ServerNetwork.Reply> ask(JsonObject op, Executor on) {
         if (!ServerNetwork.connected()) {
             return CompletableFuture.completedFuture(ServerNetwork.Reply.failed(ServerNetwork.Outcome.NOT_LINKED, "the link to the hub is down"));
         }
-        return attempt(op, System.currentTimeMillis() + timeoutMillis());
+        return attempt(op, System.currentTimeMillis() + timeoutMillis(), on);
     }
 
-    private CompletableFuture<ServerNetwork.Reply> attempt(JsonObject op, long deadline) {
+    private CompletableFuture<ServerNetwork.Reply> attempt(JsonObject op, long deadline, Executor on) {
         long left = deadline - System.currentTimeMillis();
         if (left < 200) return CompletableFuture.completedFuture(ServerNetwork.Reply.failed(ServerNetwork.Outcome.TIMED_OUT, "the hub didn't answer in time"));
         return ServerNetwork.request(StorageWire.TOPIC, op, left).thenComposeAsync(r -> {
             if (r.outcome() == ServerNetwork.Outcome.LINK_LOST && deadline - System.currentTimeMillis() > 500) {
-                return linkBack(deadline).thenCompose(up -> up ? attempt(op, deadline) : CompletableFuture.completedFuture(r));
+                return linkBack(deadline).thenCompose(up -> up ? attempt(op, deadline, on) : CompletableFuture.completedFuture(r));
             }
             return CompletableFuture.completedFuture(r);
-        }, Storage.EXEC);
+        }, on);
     }
 
     /** True once the link is up again, false at the deadline. */
@@ -106,8 +114,9 @@ public final class NetworkBackend implements StorageBackend {
 
     private CompletableFuture<StorageResult> record(JsonObject op, String ns, String key, boolean write) {
         if (write) op.addProperty("rid", rid());
-        return ask(op).thenApplyAsync(r -> r.ok() ? StorageWire.result(r.body(), ns, key)
-                : StorageResult.of(failure(r, write), ns, key, failureMessage(r, write)), Storage.EXEC);
+        Executor lane = ANSWERS.of(ns, key);
+        return ask(op, lane).thenApplyAsync(r -> r.ok() ? StorageWire.result(r.body(), ns, key)
+                : StorageResult.of(failure(r, write), ns, key, failureMessage(r, write)), lane);
     }
 
     private static JsonObject op(String name, String ns, String key) {

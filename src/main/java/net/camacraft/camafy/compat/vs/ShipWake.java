@@ -15,13 +15,12 @@ import java.util.WeakHashMap;
 
 /**
  * A ship let go of after being held static wakes in the physics engine ({@code valkyrienSkies.wakeUnfrozenShips}).
- * The owner's report: ships pasted with VMod's toolgun "are set static or frozen until I interact with them via the
- * physgun".
+ * Without it, ships pasted with VMod's toolgun stay frozen until something such as the physgun touches them.
  *
  * <p><b>Cause.</b> Valkyrien Skies 2.4.11's physics puts a body at rest to sleep and leaves a sleeping body alone until
  * something pushes it. A static ship is a body at rest, and turning it back to a moving one doesn't wake it: VMod
  * pastes every ship static, sets it moving ten ticks later, and a pasted ship in the air stayed hanging there asleep
- * until the physgun's grab pushed it (the pack harness saw the same with its own rafts and nudged them by hand). Any
+ * until the physgun's grab pushed it. Any
  * other mod that freezes and unfreezes ships hits it too.
  *
  * <p><b>Fix.</b> Every tick each level's loaded ships are looked at; the tick a ship goes from static to moving it is
@@ -29,13 +28,11 @@ import java.util.WeakHashMap;
  * so it ends where it would have been: awake, and moving only as it should.
  *
  * <p><b>At rest</b> (0.1.63, {@code valkyrienSkies.unfrozenShipsStartAtRest}): VS 2.4.11 keeps a static ship's speed and
- * spin and hands them back the moment it moves again (harness {@code spacespin_tumble}: a raft tumbling at 1.486 rad/s
- * in VS Genesis' space, held static two seconds as VMod's physgun freezes, came back at 1.486). The owner, 2026-10-29:
- * "Even if I grab the ship with a physgun from vmod and freeze it in place, then let it go, it still starts
- * uncontrollably spinning quickly after." A ship that was static for {@value #REST_AFTER_STATIC_TICKS} ticks or more
+ * spin and hands them back the moment it moves again, so a tumbling ship frozen with VMod's physgun resumes
+ * tumbling when let go. A ship that was static for {@value #REST_AFTER_STATIC_TICKS} ticks or more
  * now has all its motion taken out on the physics step it moves again, and the next ({@link ShipForces#stop}); a
  * shorter hold (a mod's own teleport or paste) keeps VS's behaviour. {@code -Dcamafy.unfrozenShipsStartAtRest=false},
- * read live, for the harness's A/B.
+ * read live, for A/B tests.
  *
  * @since 0.1.36
  */
@@ -49,7 +46,7 @@ public final class ShipWake {
     /** Per level: ship id -> game ticks it has been static in a row. */
     private static final Map<Level, Long2IntOpenHashMap> STATIC_TICKS = new WeakHashMap<>();
     private static volatile int stopped;
-    /** -Dcamafy.wakeUnfrozenShips=false turns it off for a run (the harness's before/after). */
+    /** -Dcamafy.wakeUnfrozenShips=false turns it off for a run (before/after tests). */
     private static volatile boolean forcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.wakeUnfrozenShips"));
     private static volatile int woken;
 
@@ -63,12 +60,12 @@ public final class ShipWake {
         forcedOff = off;
     }
 
-    /** Ships woken so far (for the harness). */
+    /** Ships woken so far (for tests). */
     public static int wokenCount() {
         return woken;
     }
 
-    /** Ships let go of at rest so far (for the harness). @since 0.1.63 */
+    /** Ships let go of at rest so far (for tests). @since 0.1.63 */
     public static int stoppedCount() {
         return stopped;
     }

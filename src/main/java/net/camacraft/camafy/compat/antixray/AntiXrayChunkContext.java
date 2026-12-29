@@ -19,8 +19,7 @@ import java.lang.reflect.Field;
  * dimension: VS Genesis carrying it into space or down onto a planet, a portal) emptied the ship's old shipyard chunks
  * with {@code LevelChunk.clearChunk}, which replaces every section by a new one outside any chunk constructor: the first
  * section's constructor read the chunk from the empty thread-local and the server stopped with
- * {@code NullPointerException: Cannot read field "levelHeightAccessor" because "chunkAccess" is null} (the owner's
- * server, 2026-11-23 01:32, a ship flown into space).
+ * {@code NullPointerException: Cannot read field "levelHeightAccessor" because "chunkAccess" is null}.
  *
  * <p>{@link #enter} is called at the head of {@code clearChunk} ({@code mixin.vs.ClearedChunkAntiXrayMixin}) and puts
  * the chunk being emptied and its lowest section's Y where AntiXray's constructor hook reads them, as AntiXray's own
@@ -66,7 +65,7 @@ public final class AntiXrayChunkContext {
         sectionIndex.set(saved[1]);
     }
 
-    /** How many chunk clears were given the context this run (the harness reads it). */
+    /** How many chunk clears were given the context this run (read by tests). */
     public static int supplied() {
         return supplied;
     }

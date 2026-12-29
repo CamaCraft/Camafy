@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * written, and the next load reads what the disk had: air. VS loads a ship that lands in a world made while the server
  * ran (Multiworld) a few ticks late, and its chunks unloaded in that gap: the ship flew on with its physics but no
  * blocks, and Create's seat, finding no seat block, let its rider go at the shipyard's coordinates clamped to the world
- * border (harness {@code mw_genesis}, 2026-10-23). Both now mark the chunk unsaved, so it is written when it unloads (a
+ * border. Both now mark the chunk unsaved, so it is written when it unloads (a
  * cleared one too, so the old dimension's save doesn't keep the ship's blocks). Runs after VS's mixin (priority 1500;
  * the methods are VS's own, not remapped) and only with VS 2.4.11 ({@code CamafyMixinPlugin}); {@code require = 0}.
  */

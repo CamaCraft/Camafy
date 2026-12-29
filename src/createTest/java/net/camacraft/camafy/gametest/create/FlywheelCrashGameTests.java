@@ -29,13 +29,11 @@ import org.slf4j.Logger;
 import java.util.Locale;
 
 /**
- * The owner's crash (2026-10-15): "I put a bunch of create flywheels in series and rotated them all up to 256, then I
- * deleted my creative motor and they started slowing down then one flywheel broke and the game crashed"
- * ({@code StackOverflowError} in {@code RotationPropagator.propagateNewSource}, recursing on one flywheel). Lines of
- * flywheels whose motor is deleted (not stopped) at 256 RPM, all locked or still spinning up, with machines past the
- * last wheel, at the owner's server top speed of 1024, wheels touching without shafts, and a second motor at a driven
- * wheel's far face. Nothing breaks, Create's propagation is never cut off by the guard, and every block a wheel's far
- * face drives turns at what the wheel hands it. Lanes 40 and up; opt-in: {@code gradlew runGameTestServer -Pcreate}.
+ * Lines of Create flywheels whose motor is deleted (not stopped) at 256 RPM, which could recurse in
+ * {@code RotationPropagator.propagateNewSource} until a {@code StackOverflowError}. Covers lines locked or still
+ * spinning up, with machines past the last wheel, at a top speed of 1024, wheels touching without shafts, and a second
+ * motor at a driven wheel's far face. Nothing breaks, the guard never cuts off Create's propagation, and every block a
+ * wheel's far face drives turns at what the wheel hands it. Lanes 40 and up; opt-in: {@code gradlew runGameTestServer -Pcreate}.
  */
 @GameTestHolder(Camafy.MODID)
 @PrefixGameTestTemplate(false)
@@ -137,9 +135,9 @@ public final class FlywheelCrashGameTests {
                 .thenSucceed();
     }
 
-    /** The owner's server has Create's top speed at 1024: the same deletion at 256 there (a batch of its own). */
+    /** The same deletion at 256 RPM with Create's top speed set to 1024 (a batch of its own). */
     @GameTest(template = FLOOR, batch = BATCH_1024, timeoutTicks = 2400)
-    public static void aSeriesAtTheOwnersTopSpeedSurvivesTheMotorBeingDeleted(GameTestHelper helper) {
+    public static void aSeriesAtTopSpeedSurvivesTheMotorBeingDeleted(GameTestHelper helper) {
         helper.assertTrue(AllConfigs.server().kinetics.maxRotationSpeed.get() == 1024, "the top speed isn't 1024");
         deletedWhileLocked(helper, chain(helper, 43, 6, 0, false), 256, 400).thenSucceed();
     }

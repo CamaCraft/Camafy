@@ -117,7 +117,7 @@ public final class JeiNetworkFolder {
 
     /**
      * The folder JEI uses for the entry {@code e} under {@code basePath} (JEI's own naming), its network's other folders'
-     * bookmarks added the first time; null when JEI's path functions are missing. Public for the pack harness.
+     * bookmarks added the first time; null when JEI's path functions are missing. Public for tests.
      */
     @Nullable
     public static Optional<Path> folderFor(Path basePath, ServerData e) {

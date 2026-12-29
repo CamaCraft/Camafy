@@ -24,8 +24,8 @@ import java.util.Locale;
  */
 public final class DhWeatherFogTerrain {
     public static final String PATCH = "dh_weather_fog_terrain";
-    /** The harness's live overrides of the two parts (null: the patch decides). */
-    public static volatile Boolean harnessOcclusion, harnessColour;
+    /** A test's live overrides of the two parts (null: the patch decides). */
+    public static volatile Boolean occlusionOverride, colourOverride;
     private static final boolean DH = ModPresence.isLoaded("distanthorizons");
     private static Boolean on;
     private static final float[] frameColour = new float[4];
@@ -62,7 +62,7 @@ public final class DhWeatherFogTerrain {
      * fog occlusion stands down this frame (a weather's fog is in effect and DH is running).
      */
     public static boolean keepTerrainPastFog() {
-        if (!DH || !part(harnessOcclusion)) return false;
+        if (!DH || !part(occlusionOverride)) return false;
         if (!WeatherFog.active() || DistantHorizonsWeatherFog.ownFog() == null) return false;
         keptFrames++;
         return true;
@@ -70,12 +70,12 @@ public final class DhWeatherFogTerrain {
 
     /** For DH's before-fog event: the frame's fog colour while a weather's fog is in effect, or null (DH's own). */
     static float[] lodFogColour() {
-        if (!haveColour || !part(harnessColour)) return null;
+        if (!haveColour || !part(colourOverride)) return null;
         colouredFrames++;
         return frameColour;
     }
 
-    /** For the harness: "occlusion kept n colour n last r,g,b,a". */
+    /** For tests: "occlusion kept n colour n last r,g,b,a". */
     public static String describe() {
         return String.format(Locale.ROOT, "occlusion %d colour %d last %.3f,%.3f,%.3f,%.3f", keptFrames, colouredFrames,
                 frameColour[0], frameColour[1], frameColour[2], frameColour[3]);

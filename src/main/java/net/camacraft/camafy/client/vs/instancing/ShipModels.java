@@ -69,14 +69,14 @@ import java.util.Map;
  * occlusion from the ship's own blocks, both in the vertex colours; the materials have Flywheel's directional shading
  * off and the light shader adds no ambient occlusion of its own. (0.1.31 to 0.1.35 shaded each face by its direction in
  * the WORLD and darkened corners twice: a turned or tumbling ship's faces came out much darker than Valkyrien Skies
- * draws them, "weird black shading".)
+ * draws them.)
  *
  * <p><b>Translucency</b> (0.1.36). The translucent and tripwire layers (slime, honey, ice, stained and tinted glass,
  * water and every waterlogged block) are drawn with plain alpha blending, as a chunk mesh's translucent layer is, not with
  * Flywheel's order-independent translucency, which Flywheel's own chunk materials ask for: in the pack (both Flywheel
  * backends, Fancy and Fabulous, with or without Colorful Lighting) that pass left every translucent block of an instanced
- * ship invisible (0.1.31 to 0.1.35: "a ship made of slime ... duplicated, they all turned invisible"). The ships of a
- * family aren't sorted back to front among themselves, nor are a model's faces.
+ * ship invisible. The ships in view are drawn from the farthest to the nearest ({@code FlywheelShips}), the faces of one
+ * model from its middle outward ({@link DrawOrder#fromTheMiddle}).
  *
  * <p><b>Biome tints</b> (0.1.36). A quad tinted by the biome's grass, foliage or water colour (vanilla's three
  * resolvers, whatever block asks for them: grass, ferns, leaves, vines, sugar cane, water and waterlogged blocks...) is
@@ -334,8 +334,8 @@ final class ShipModels {
                 BufferBuilder.RenderedBuffer rendered = e.getValue().endOrDiscardIfEmpty();
                 if (rendered == null) continue;
                 try {
-                    Model.ConfiguredMesh mesh = new Model.ConfiguredMesh(e.getKey(), mesh(rendered, "camafy instanced ship, " + e.getKey()));
-                    (e.getKey().transparency() == Transparency.OPAQUE ? opaque : translucent).add(mesh);
+                    boolean solid = e.getKey().transparency() == Transparency.OPAQUE;
+                    (solid ? opaque : translucent).add(new Model.ConfiguredMesh(e.getKey(), mesh(rendered, "camafy instanced ship, " + e.getKey(), !solid)));
                 } finally {
                     rendered.release();
                 }
@@ -400,8 +400,21 @@ final class ShipModels {
         }
     }
 
-    /** A chunk-format vertex buffer as a Flywheel mesh (Flywheel's own {@code MeshHelper.blockVerticesToMesh}). */
-    private static SimpleQuadMesh mesh(BufferBuilder.RenderedBuffer rendered, String descriptor) {
+    /** Where each quad's middle is: the mean of its four corners (a vertex starts with its position). */
+    private static float[] quadCentres(long ptr, long stride, int quads) {
+        float[] out = new float[quads * 3];
+        for (int quad = 0; quad < quads; quad++) {
+            for (int axis = 0; axis < 3; axis++) {
+                float sum = 0;
+                for (int corner = 0; corner < 4; corner++) sum += MemoryUtil.memGetFloat(ptr + stride * (quad * 4L + corner) + axis * 4L);
+                out[quad * 3 + axis] = sum / 4;
+            }
+        }
+        return out;
+    }
+
+    /** A chunk-format vertex buffer as a Flywheel mesh (Flywheel's own {@code MeshHelper.blockVerticesToMesh}), its quads sorted if asked. */
+    private static SimpleQuadMesh mesh(BufferBuilder.RenderedBuffer rendered, String descriptor, boolean sorted) {
         BufferBuilder.DrawState draw = rendered.drawState();
         int vertices = draw.vertexCount();
         long srcStride = draw.format().getVertexSize();
@@ -412,7 +425,11 @@ final class ShipModels {
         long srcPtr = MemoryUtil.memAddress(src);
         long dstPtr = dst.ptr();
         long copy = Math.min(dstStride, 31L);
-        for (int i = 0; i < vertices; i++) MemoryUtil.memCopy(srcPtr + srcStride * i, dstPtr + dstStride * i, copy);
+        int[] order = sorted ? DrawOrder.fromTheMiddle(quadCentres(srcPtr, srcStride, vertices / 4)) : null;
+        for (int i = 0; i < vertices; i++) {
+            long from = order == null ? i : order[i >> 2] * 4L + (i & 3);
+            MemoryUtil.memCopy(srcPtr + srcStride * from, dstPtr + dstStride * i, copy);
+        }
         view.ptr(dstPtr);
         view.vertexCount(vertices);
         view.nativeMemoryOwner(dst);

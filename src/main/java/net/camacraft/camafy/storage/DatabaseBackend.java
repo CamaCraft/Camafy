@@ -26,11 +26,9 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -104,7 +102,8 @@ public final class DatabaseBackend implements StorageBackend {
     private final String table;
     @Nullable
     private final String badSettings;
-    private final ExecutorService pool;
+    /** A connection each. */
+    private final Lanes lanes;
     private final ThreadLocal<Connection> connection = new ThreadLocal<>();
     private final ThreadLocal<long[]> lastUse = ThreadLocal.withInitial(() -> new long[1]);
     private final Set<Connection> open = ConcurrentHashMap.newKeySet();
@@ -119,11 +118,7 @@ public final class DatabaseBackend implements StorageBackend {
         if (!PREFIX.matcher(settings.tablePrefix()).matches()) bad = "[storage.database] tablePrefix '" + settings.tablePrefix() + "' may hold only letters, digits and _ (40 at most)";
         else if (settings.url().isEmpty()) bad = "[storage.database] url is empty";
         this.badSettings = bad;
-        this.pool = Executors.newFixedThreadPool(settings.poolSize(), r -> {
-            Thread t = new Thread(r, "Camafy storage database #" + THREADS.incrementAndGet());
-            t.setDaemon(true);
-            return t;
-        });
+        this.lanes = new Lanes(settings.poolSize(), "Camafy storage database", THREADS);
     }
 
     public Settings settings() {
@@ -245,8 +240,8 @@ public final class DatabaseBackend implements StorageBackend {
         T run(Connection c) throws SQLException;
     }
 
-    /** Runs {@code work} on a pool thread with its connection; a broken connection is made again once, a deadlock retried. */
-    private <T> CompletableFuture<T> call(Sql<T> work, Function<String, T> unavailable, Function<String, T> failed) {
+    /** Runs {@code work} on {@code lane} with its connection; a broken connection is made again once, a deadlock retried. */
+    private <T> CompletableFuture<T> call(Executor lane, Sql<T> work, Function<String, T> unavailable, Function<String, T> failed) {
         if (badSettings != null) return CompletableFuture.completedFuture(failed.apply(badSettings));
         try {
             return CompletableFuture.supplyAsync(() -> {
@@ -276,14 +271,14 @@ public final class DatabaseBackend implements StorageBackend {
                         return failed.apply(oneLine(e));
                     }
                 }
-            }, pool);
+            }, lane);
         } catch (RejectedExecutionException e) {
             return CompletableFuture.completedFuture(unavailable.apply("the database connection was closed"));
         }
     }
 
     private CompletableFuture<StorageResult> record(String ns, String key, Sql<StorageResult> work) {
-        return call(work, m -> StorageResult.of(StorageResult.Status.UNAVAILABLE, ns, key, m), m -> StorageResult.of(StorageResult.Status.FAILED, ns, key, m));
+        return call(lanes.of(ns, key), work, m -> StorageResult.of(StorageResult.Status.UNAVAILABLE, ns, key, m), m -> StorageResult.of(StorageResult.Status.FAILED, ns, key, m));
     }
 
     /** Runs {@code work} as one transaction (committed when it returns, rolled back when it throws). */
@@ -442,7 +437,7 @@ public final class DatabaseBackend implements StorageBackend {
 
     @Override
     public CompletableFuture<StorageKeys> list(String ns, String after, int limit) {
-        return call(c -> {
+        return call(lanes.of(ns, ""), c -> {
             List<String> keys = new ArrayList<>();
             try (PreparedStatement s = c.prepareStatement("SELECT `record_key` FROM `" + table + "` WHERE `namespace` = ? AND `record_key` > ? ORDER BY `record_key` LIMIT ?")) {
                 s.setString(1, ns);
@@ -505,7 +500,7 @@ public final class DatabaseBackend implements StorageBackend {
     @Override
     public CompletableFuture<StorageInfo> info() {
         long start = System.nanoTime();
-        return call(c -> {
+        return call(lanes.of("", ""), c -> {
             Map<String, Long> counts = new LinkedHashMap<>();
             try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT `namespace`, COUNT(*) FROM `" + table + "` GROUP BY `namespace` ORDER BY `namespace`")) {
                 while (r.next()) counts.put(r.getString(1), r.getLong(2));
@@ -516,12 +511,7 @@ public final class DatabaseBackend implements StorageBackend {
 
     @Override
     public void close() {
-        pool.shutdown();
-        try {
-            pool.awaitTermination(5, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        lanes.close(5);
         for (Connection c : open) {
             try {
                 c.close();

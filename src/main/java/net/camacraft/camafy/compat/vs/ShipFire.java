@@ -145,7 +145,7 @@ public final class ShipFire {
     /** Per ship carrying fuel: ticks of heat so far (0.1.36). */
     private static final Map<ServerLevel, Long2IntOpenHashMap> HEAT = new HashMap<>();
 
-    /** How many fire blocks ships smothered, and set on ships, this server run (for the harness and the log). */
+    /** How many fire blocks ships smothered, and set on ships, this server run (for tests and the log). */
     private static long smothered, spread, burned, caught, litLiquids, reachCaught, worldLit, shipToShip, fuelHeated;
 
     private ShipFire() {}
@@ -689,9 +689,9 @@ public final class ShipFire {
                 touched = ox * ox + oy * oy + oz * oz <= reach * reach;
             }
             if (!touched) continue;
-            // a player fire can't hurt (creative): vanilla keeps its fire at one tick, so it ran out between two of these
-            // looks and the player was set alight again every EVERY ticks, and Lively Lighting's flame sound and
-            // particles played each time (the owner, 2026-10-12); nothing burns it, as nothing hurts it
+            // a player fire can't hurt (creative): vanilla keeps its fire at one tick, so it would run out between two of these
+            // looks and the player would be set alight again every EVERY ticks, playing Lively Lighting's flame sound and
+            // particles each time; nothing burns it, as nothing hurts it
             if (e instanceof net.minecraft.world.entity.player.Player player && player.getAbilities().invulnerable) continue;
             if (!e.fireImmune()) {
                 e.setRemainingFireTicks(e.getRemainingFireTicks() + 1);

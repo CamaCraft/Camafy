@@ -3,6 +3,7 @@ package net.camacraft.camafy.compat.vs.impl;
 import net.camacraft.camafy.CamafyConfig;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.joml.Vector3dc;
@@ -154,6 +155,9 @@ final class ContactProximity {
     private static boolean inReachOfTerrain(ServerLevel level, AABBdc b) {
         double minX = b.minX() - REACH, minY = b.minY() - REACH, minZ = b.minZ() - REACH;
         double maxX = b.maxX() + REACH, maxZ = b.maxZ() + REACH;
+        // a ship flung out of the world has no land under it, and counting blocks up to the largest number never ends
+        double edge = Level.MAX_LEVEL_SIZE;
+        if (!(minX > -edge && maxX < edge && minZ > -edge && maxZ < edge)) return false;
         int x0 = (int) Math.floor(minX), x1 = (int) Math.floor(maxX);
         int z0 = (int) Math.floor(minZ), z1 = (int) Math.floor(maxZ);
         int strideX = Math.max(1, (x1 - x0) / (MAX_SIDE_SAMPLES - 1) + 1);

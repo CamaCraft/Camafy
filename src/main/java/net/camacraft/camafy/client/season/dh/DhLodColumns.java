@@ -18,11 +18,8 @@ import java.util.concurrent.atomic.LongAdder;
  * under the crown, when everything else has gone. {@link DhLodColumnReducer} cuts such a column down in another order
  * (small gaps and scraps, then models, then floating slices, then slices that touch) and never fills a gap of more
  * than a few blocks, so a crown, a floating island or a bridge keeps the air under it at every vertical quality; what
- * a column gives up instead is its plants and its smallest floating scraps. Over a client's LOD data round the pack's
- * giant trees (the workspace's offline check, {@code TESTING\tools\dh_lods}: Distant Horizons' own reducer run on the
- * 30,197 columns of nine LOD sections that need cutting down to four slices): 381 columns that fill six or more blocks
- * of air in a row as shipped, 61 of them over twenty, none with the patch; less air filled in all (5,694 blocks
- * against 15,290) and no more solid blocks dropped (13,328 against 14,057).
+ * a column gives up instead is its plants and its smallest floating scraps. Over giant trees this fills far less air
+ * than Distant Horizons as shipped and drops no more solid blocks.
  *
  * <p>If the reducer's members are not found (another Distant Horizons), the patch stands down for the session with
  * one line in the log.
@@ -50,7 +47,7 @@ public final class DhLodColumns {
         return o && !failed;
     }
 
-    /** Columns cut down by this patch since the client started (for the harness: proves the mixin applied). */
+    /** Columns cut down by this patch since the client started (for tests: proves the mixin applied). */
     public static long reduced() {
         return REDUCED.sum();
     }

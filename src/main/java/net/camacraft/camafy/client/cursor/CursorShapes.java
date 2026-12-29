@@ -106,7 +106,7 @@ public final class CursorShapes {
         Shape shapeAt(Screen screen, double mouseX, double mouseY);
     }
 
-    /** Which rule decided the shape last (for the pack harness). */
+    /** Which rule decided the shape last (for tests). */
     public enum Rule { NONE, LINK, SOURCE, OVERLAY, CHILD, DRAWN, OWN_CURSOR }
 
     /** The shape last handed to the window by this patch; null: not known (another mod's screen may have set one). */
@@ -203,18 +203,18 @@ public final class CursorShapes {
         sources = next;
     }
 
-    /** The shape this patch last set (for the pack harness); null when not known. */
+    /** The shape this patch last set (for tests); null when not known. */
     @Nullable
     public static Shape current() {
         return current;
     }
 
-    /** How many times this patch handed the window a cursor (for the pack harness: once per change, never per frame). */
+    /** How many times this patch handed the window a cursor (for tests: once per change, never per frame). */
     public static int sets() {
         return sets;
     }
 
-    /** Which rule decided the last frame's shape, and the class it came from (for the pack harness). */
+    /** Which rule decided the last frame's shape, and the class it came from (for tests). */
     public static String decidedBy() {
         return rule.name().toLowerCase(Locale.ROOT) + (decidedBy == null ? "" : ":" + decidedBy.getName());
     }

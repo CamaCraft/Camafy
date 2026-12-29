@@ -9,10 +9,10 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 /**
  * Patch {@code chat_history} (0.1.143): the chat keeps {@code [chat] historyLines} messages instead of 100
  * ({@link ChatView#historyLines}). The 100 is a constant in {@code addMessage}'s two trims (the received messages and
- * the wrapped lines); another mod that changes the same constant goes first (priority above 1000, {@code require = 0}):
- * this one is then skipped, not the other's.
+ * the wrapped lines). Another mod that changes the same constant wins: Mixin keeps the change with the higher priority,
+ * and with {@code require = 0} this one is left out without an error.
  */
-@Mixin(value = ChatComponent.class, priority = 1100)
+@Mixin(value = ChatComponent.class, priority = 900)
 public abstract class ChatComponentHistoryMixin {
     @ModifyConstant(method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;ILnet/minecraft/client/GuiMessageTag;Z)V",
             constant = @Constant(intValue = 100), require = 0)

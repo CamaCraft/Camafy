@@ -13,16 +13,14 @@ import java.lang.reflect.Method;
  * with any Chunks Fade In beside DH, before that only while Camafy repaired Chunks Fade In's DH support,
  * {@link ChunksFadeInDh}).
  *
- * <p>The owner, 2026-10-30, the main pack: "please figure out why my recent world in the main pack is so damn laggy. I'm
- * getting like 90 fps when I used to get like 260". Chunks Fade In 3.0.25 fades each LOD section in with a uniform of
+ * <p>Chunks Fade In 3.0.25 fades each LOD section in with a uniform of
  * its own: for every LOD buffer in both of DH's passes, from inside DH's own program's {@code render} loop, it calls
  * {@code glUniform4f} at the location of {@code cfi_chunkFadeData} in DH's program. DH draws its LODs with whatever
- * program is the frame's, and since Colorful Lighting 2.7.3 (2026-10-29) its colored-LOD program is that program
+ * program is the frame's, and since Colorful Lighting 2.7.3 its colored-LOD program is that program
  * whenever DH is installed. That location means nothing in Colorful Lighting's program, so every LOD buffer raised an
  * OpenGL error (GL_INVALID_OPERATION, "Invalid component count"), and DH, which takes over the game's GL debug callback, parsed each one through a
- * {@code PrintStream} before ignoring it: thousands of errors a frame, a quarter of the render thread in the owner's
- * world at DH's 256-chunk LOD distance (harness {@code perf_owner}: 19% of the render thread's samples inside the
- * {@code glUniform4f}, 7% in DH's {@code GLMessageOutputStream}). Shader packs are the same case (Iris's programs).
+ * {@code PrintStream} before ignoring it: thousands of errors a frame, about a quarter of the render thread at a long
+ * LOD distance, which more than halves the frame rate. Shader packs are the same case (Iris's programs).
  *
  * <p>Fix: once a frame, after DH has picked the frame's program ({@code GlDhMetaRenderer_forge.runRenderPassSetup}), the
  * location Chunks Fade In keeps in DH's own program is set to -1 while another program draws, which its
@@ -30,11 +28,9 @@ import java.lang.reflect.Method;
  * only ever existed in DH's own program (its shader patch), so nothing is lost. No DH or Chunks Fade In type is named
  * here: the frame's program, DH's own program and Chunks Fade In's field are found by name, once.
  *
- * <p>0.1.148: Chunks Fade In 3.0.30 (2026-12-08) supports DH 3.4 itself, so Camafy's repair stands aside for it, but
+ * <p>0.1.148: Chunks Fade In 3.0.30 supports DH 3.4 itself, so Camafy's repair stands aside for it, but
  * it sets the same uniform the same way (its {@code modifyRender} binds each LOD buffer's fader into DH's program
- * while Colorful Lighting's program draws): 196 fps against 393 with 3.0.25 and this guard, in a flat world with DH's
- * default LOD distance (harness {@code perf_owner}); with the uniform skipped live, 399. The guard therefore no longer
- * depends on the repair.
+ * while Colorful Lighting's program draws), halving the frame rate. The guard therefore does not depend on the repair.
  *
  * @since 0.1.67
  */
@@ -99,17 +95,17 @@ public final class ChunksFadeInDhUniforms {
         return false;
     }
 
-    /** Frames another program drew while Chunks Fade In's uniform was held back (for the harness). */
+    /** Frames another program drew while Chunks Fade In's uniform was held back (for tests). */
     public static long framesHeld() {
         return framesHeld;
     }
 
-    /** Frames DH's own program drew with Chunks Fade In's uniform in place (for the harness). */
+    /** Frames DH's own program drew with Chunks Fade In's uniform in place (for tests). */
     public static long framesOwn() {
         return framesOwn;
     }
 
-    /** Whether the uniform is held back right now (for the harness). */
+    /** Whether the uniform is held back right now (for tests). */
     public static boolean held() {
         return held;
     }

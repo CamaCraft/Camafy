@@ -36,8 +36,7 @@ import java.util.Set;
  *
  * <p><b>Why.</b> VS builds a block's physics state from its collision shape, and an empty one (a light's) came out
  * as a full solid cube; a waterlogged light was that cube with water in it, weighing its water's ton. Nine light
- * blocks under a raft's deck lifted it 0.36 blocks out of the water (harness {@code ship_light}, the owner's report,
- * 2026-10-03). VS also gave a dry light a ton of mass by default.</p>
+ * blocks under a raft's deck lifted it 0.36 blocks out of the water. VS also gave a dry light a ton of mass by default.</p>
  *
  * <p><b>How.</b> Where VS works out each block state's mass and voxel type ({@code BlockStateInfoWeightlessMixin})
  * a light gets no mass and the voxel type of its {@link #standIn}: air, or its water, which keeps buoying a ship

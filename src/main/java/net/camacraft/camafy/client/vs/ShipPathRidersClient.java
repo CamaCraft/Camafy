@@ -50,7 +50,7 @@ public final class ShipPathRidersClient {
     /** Ticks a hold lasts after the client has seen the jump, and at most. */
     private static final int AFTER_SEEN = 10, MAX_AGE = 200;
     private static final List<Hold> HOLDS = new ArrayList<>();
-    /** For the harness: holds received, and bodies let go of by them. */
+    /** For tests: holds received, and bodies let go of by them. */
     public static volatile int received, letGo;
 
     private ShipPathRidersClient() {}

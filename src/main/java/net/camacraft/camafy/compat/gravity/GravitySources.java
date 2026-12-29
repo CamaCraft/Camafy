@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * of them alone. Every bridge to another mod is reflective and fails soft: without the mod, or
  * after its API changed, it answers "no change" (1.0, false), and the first failure is logged.
  *
- * <p>How the space mods make gravity (read from the jars in the user's pack):
+ * <p>How the space mods make gravity:
  * <ul>
  * <li><b>Forge's {@code forge:entity_gravity} attribute</b> (default 0.08): what vanilla
  *     {@code LivingEntity.travel} pulls a living entity down by each tick. Gravity Unbound

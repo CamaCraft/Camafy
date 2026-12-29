@@ -17,8 +17,8 @@ import java.lang.reflect.Field;
  * <p>Valkyrien Skies 2.4.11's client keeps one ship world for every dimension the player visits, and its handler for
  * the server's "create these ships" packet throws when one of them is already there ("Received ship create packet for
  * already loaded ship?!", out of the client ship world's coroutine, so it is only logged) after it has updated the old
- * copy's motion and before it adds the rest of the packet. The old copy keeps its old dimension. That is what froze the
- * owner's client on 2026-10-11 when VS Genesis carried a ship with the player seated on it from the overworld to
+ * copy's motion and before it adds the rest of the packet. The old copy keeps its old dimension. This freezes a
+ * client when VS Genesis carries a ship with the player seated on it from the overworld to
  * space: the seat's ship was nowhere in the new dimension on the client, so the player stayed at the seat's shipyard
  * position, whose chunk never draws, and Genesis' transition screen (a {@code ReceivingLevelScreen} that waits for the
  * chunk under the player) kept showing the frame it captured. Here, right before VS's handler runs, each ship of the
@@ -108,12 +108,12 @@ public final class ResentShips {
         return u;
     }
 
-    /** Replacements whose chunks were kept (for the harness). */
+    /** Replacements whose chunks were kept (for tests). */
     public static int keptChunks() {
         return keptChunks;
     }
 
-    /** Ships replaced so far (for the harness). */
+    /** Ships replaced so far (for tests). */
     public static int replaced() {
         return replaced;
     }

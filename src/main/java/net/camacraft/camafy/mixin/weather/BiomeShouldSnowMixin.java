@@ -13,8 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Vanilla lays a snow layer at a fixed rate wherever it is raining and the biome snows (one column in sixteen chunk
  * ticks), asking only "is it raining?", a yes or no. Under a local cell the layers now come at the rate of the snow
  * that falls there ({@link WeatherHooks#snowFallsNow}): light snow piles at two fifths of the rate of heavy, the
- * edge of a cell slower than its core, an overcast cell not at all (0.1.60, the owner: "if the intensity of snow is
- * very low, the snow piles should be slowed"). At priority 900 so it answers before Serene Seasons' own HEAD
+ * edge of a cell slower than its core, an overcast cell not at all (0.1.60). At priority 900 so it answers before Serene Seasons' own HEAD
  * injection on this method (which decides by the season); where the roll passes, the decision is left to them.
  */
 @Mixin(value = Biome.class, priority = 900)

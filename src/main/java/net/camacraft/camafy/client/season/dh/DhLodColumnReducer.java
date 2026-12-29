@@ -30,8 +30,7 @@ import java.lang.invoke.MethodType;
  *       slice down to the bottom, is not used.</li>
  * </ol>
  * So what floats stays floating: a crown, an island, a bridge. Only this class names the reducer, through method
- * handles found once; it has no other dependency, so the workspace's offline check
- * ({@code TESTING\tools\dh_lods}) runs this very file against Distant Horizons' jar.
+ * handles found once; it has no other dependency, so it can be run on its own against Distant Horizons' jar.
  *
  * @since 0.1.161
  */

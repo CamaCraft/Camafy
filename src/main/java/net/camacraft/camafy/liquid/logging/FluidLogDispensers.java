@@ -19,9 +19,9 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 /**
  * An empty bucket in a dispenser takes a logged liquid out of a waterloggable block as that liquid's bucket, as a
  * player's bucket does ({@code BucketItemFluidLogMixin}). Vanilla's dispenser asks the block's {@code pickupBlock},
- * which knows only water: a slab holding gasoline gave a water bucket and lost the gasoline (found 2026-10-10 with
- * Flow Fun's dispensers). The bucket's existing behaviour (vanilla's, or whatever a mod put there before common setup)
- * is wrapped and still handles everything else. Part of fluid-logging ({@code liquids.fluidLogging}).
+ * which knows only water: a slab holding gasoline gave a water bucket and lost the gasoline. The bucket's existing
+ * behaviour (vanilla's, or whatever a mod put there before common setup) is wrapped and still handles everything
+ * else. Part of fluid-logging ({@code liquids.fluidLogging}).
  */
 public final class FluidLogDispensers {
     private FluidLogDispensers() {}

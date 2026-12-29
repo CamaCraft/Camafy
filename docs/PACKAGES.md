@@ -1,75 +1,178 @@
-# Camafy: the packages in detail
+# Packages
 
-Every package with what it is for, its classes and what it replaced in the mods, as of 0.1.151. The README's table is the short form.
+For mod developers. Everything is in `net.camacraft.camafy`. The Javadoc of each class has the details, and the sources jar is published with the library.
 
-| Package | What it's for | Replaces |
+Every feature that depends on another mod is safe to call without that mod. You get an empty or default answer.
+
+## Basics
+
+| Package | What it's for | Start with |
 |---|---|---|
-| `patch` | `Patches` (0.1.110): every patch for other mods and the game by id, the `[patches]` master switch and lists read before Mixin runs, the mods that need each; `PatchCommand` (`/camafy patches`). See "Patches for other mods". | nothing (new) |
-| `network` | `CamafyChannel` registers every message with the direction it may travel, and its send helpers are named for exactly who receives (`createOptional` for a channel neither side must have). Also `Packets` (main-thread handling and the handled flag), `NetValidate` (NaN-safe clamping of client input) and `Codecs`. | Nine hand-rolled channels; missing-direction and NaN bugs |
-| `config` | `ConfigUtil` (safe reads before load), `IdMatcher` (ids, `#tags`, wildcards, `/regex/`), `KeyValueList` (`id=value`), `ConfigMigrator` (moves stale defaults forward). | WallJump BlockListMatcher, WeightRS parseMap, Nice Catch ConfigMigrations |
-| `data` | `SavedDataUtil`, `NbtCodecs`, `PlayerSessions` (per-player state cleared on logout and server stop). | Session maps in Better Toss / Nice Catch |
-| `world` | `BlockMarks` (0.1.40): marks on block positions that one mod leaves and another reads later (a meteorite's ore for Quality Finds), saved with the dimension, dropped when the block goes. | nothing (new) |
-| `compat` | `ModPresence` (safe at mixin time), `SoftDep` (optional integrations that disable themselves on failure instead of crashing). | About 25 reflection bridges |
-| `compat.vs` | Valkyrien Skies utilities: ships, ship handles, entities riding ships, one shared force queue, `ShipCollisions` (ship-vs-terrain and ship-vs-ship contacts, delivered on the server thread, on every VS physics backend: see below) and `ShipJoints` (glue: a ship held to the ground or to another ship until pulled apart, see 0.1.10). `ShipFurniture` (0.1.146, patch `ship_cushions`): entity types in `#camafy:ship_furniture` (Vanilla Backport's cushions) are kept on a ship's deck as item frames and seats are. See the javadoc and [SHIPS.md](SHIPS.md). | VS compat in 9 mods |
-| `compat.gravity` | A gravity bridge. Gravity Unbound registers a `GravityProvider`; other mods ask `Gravity`, which falls back to vanilla gravity when no provider is registered. `GravityFrame` does the frame maths. `Gravity.strength` is the real local gravity (0 in VS Genesis's space and Ad Astra's orbits; see 0.1.7). `Gravity.isAnchored` says whether the gravity mod holds an entity fast to its surface (standing on Gravity Unbound's plating, clinging with Surface Cling). | Full Stop / WallJump / MKW gravity reflection |
-| `compat.scale` | `EntityScale`: an entity's size next to its type's normal size (read generically, so it sees babies, slimes and Pehkui alike), and Pehkui's motion scale, which a mod setting a velocity divides by (`velocityFor`) so a resized entity moves the real distance. | |
-| `compat.thirst` | Thirst Was Taken (0.1.21). `Thirst` is the one bridge to it (add thirst and quenching, read them, its hand-drinking settings), harmless without the mod. `LiquidDrinks` lets any registered liquid be drunk straight from the world the way the mod drinks water (crouch, empty hand, right-click), each mod saying what a mouthful does with a `LiquidDrink`; its client half is `client.thirst`, its channel the optional `camafy:thirst`. `compat.thirst.purity` (0.1.154): the purity of the world's water by dimension, biome and height (patch `water_purity_by_place`, `config/camafy-waterpurity.json`, `/waterpurity`) and three repairs of the mod (`thirst_drink_reach`, `thirst_untagged_water`, `thirst_skyroot_bucket`). | Flow Fun!'s own Thirst compat and hand drinking |
-| `compat.c2me` | `C2meStorageWake` (0.1.32): the switch behind the fix for C2ME 0.2.0-alpha.13's storage threads, which could sleep on queued chunk reads (see 0.1.32). Nothing for mods to call. | |
-| `weight` | Mass in kg for every entity: hitbox volume × density, overrides, carried items, item and block mass. A block item weighs a litre of its placed block (`itemBlockMassMultiplier`), and `carriedWeightFraction` sets how much of a load counts. Configured in `camafy-weight.toml`. | WeightRS's model, Full Stop's EntityWeight |
-| `physics` | `VanillaFall` (vanilla-exact fall speed and damage), `FastRaycast`, `Collisions`, `Impacts` (bounce and closing speed), `EntityStack`. | Full Stop / WallJump / WeightRS copies |
-| `util.math` | `EntityRotation` (yaw/pitch/roll, look vectors, frames), `QuaternionUtil`, `Rotation24`, `Units`. | Gravity Unbound / MKW / Full Stop maths |
-| `util.color`, `util.anim` | `Argb` (colour maths and parsing), `Ease` / `Easing` / `Approach`. | Duplicated colour and easing code |
-| `util.io`, `util.text`, `util.log` | `JsonStore` (atomic UTF-8 JSON), `Fmt` (locale-safe numbers), `LogOnce`. | |
-| `client.gui.hud` | `XpBarSlot` gives the XP-bar slot to one mod per frame, so bars never overlap. Also `HudBar` (the shared bar styles), `HudHint`, and `HudOverlays` (overlay registration with visibility gates). | Better Toss / Nice Catch / MKW bars |
-| `client.input` | `Keys` (physical key state, display text), `KeyResolver` (No Conflict tells Camafy which physical key drives a mapping, and Binders asks). | Binders ↔ No Conflict reflection, three raw-key pollers |
-| `client.sound` | `AudioEffects`: live low-pass filtering from several mods at once, where the strongest request wins. | Full Stop AudioFilterManager |
-| `client.camera` | `CameraShake` (trauma model). | Space Events camera shake |
-| `client.render` | `GuiEntityRender`: whether an entity is being drawn as a GUI portrait (the inventory paper doll and every screen using `InventoryScreen.renderEntityInInventory`). Camafy keeps portraits of entities seated on Valkyrien Skies ships upright; mods that turn models in the world check it. | Gravity Unbound's GuiRenderState |
-| `client.anim` | `AnimatedFloat` (frame-rate-independent fades), `Blink`. | |
-| `physics` (ownership) | `PhysicsOwnership`: mods claim *aspects* of an entity's physics (IMPACT, G_FORCE, BOUNCE, CONTACT, BLOCKS, MOTION, ENVIRONMENT), either with a standing claim function or a timed per-entity claim. Full Stop checks the claims before acting, and movement mods check them to decide who writes a player's motion. Also `markDiscontinuity` (a move that isn't real velocity) and the `camafy:is_impact` damage tag (`ImpactTags`). | MKW↔Full Stop, Grapple Unbound↔WallJump, Space Events blasts |
-| `weather` | Local weather: weather types, cells in places (priority layering, drift, lifetimes), per-position queries (`Weathers.at`), vanilla's rain, thunder, snow, lightning and sleeping made local, the wind field (`Wind`), `Shelter`, natural spawning, `/weather` additions. See **Custom weather**. | |
-| `client.weather` | How weather looks and sounds: `WeatherRenderer` hooks (sky, clouds, light, fog, precipitation, particles, world rendering, overlay, post effect, ambient loop), `PrecipitationSheet`, `ShaderPacks`. | |
-| `charge` | The hold-to-charge mechanic, both sides: `HoldStrain` (how unsteady a held charge has become: steady at first, shakier the longer it is held) and `AimScatter` (the random aim error of a release). See 0.1.13. | Better Toss's spread |
-| `client.charge` | Its client half: `HandTremor` (the first-person tremble of a hand that has held a charge too long) and `ChargeBar` (the sweeping charge bar, drawn from a mod's `XpBarSlot` claim). | Better Toss's and Nice Catch's hand shakes and bar sweeps |
-| `combat` | Combat tags (0.1.51): `Combat` (who is in combat, for how long, why they may not travel; the attacker behind a projectile, pet or TNT), `CombatBodies` (the figure a player who logs out in combat leaves; `BodyCarrier`: what it is, Camafy's own armor stand or a mod's NPC), `/combat` with every setting changeable in game. | |
-| `servers` | `ServerNetwork` (0.1.51): the server network for other mods (announcements, transfers with an intent; since 0.1.158 `departures()`, the players who left this server by a transfer moments ago and are on their way to another), provided by CamaCraft Networking. | |
-| `npc` | `NpcLooks` (0.1.51): living entities shown to every client as a skinned player, through vanilla packets (combat bodies; Camafy NPCs' player NPCs), kept out of the player list once the client has made the player (0.1.66). The NPCs themselves and `/npc` are the mod Camafy NPCs since 2026-10-25. | The Citizens plugin's player NPCs |
-| `command` | `CamafyCommands` (0.1.50): `/camafy`, every Camafy command in one place to tab through; a mod adds its own with `add`. `SummonMultiples` (0.1.53): vanilla's `/summon` with counts and riding stacks (`pig*12`, `zombie,spider*5`; `[commands]` in `camafy-common.toml`), vanilla's command, completion and messages otherwise untouched. | nothing (new) |
-| `bans` | Item bans (0.1.70): `ItemBans` (the list in force, `isBanned(stack, kind, player)`), `/itemban` (`ItemBanCommand`), the kinds (`BanKind`: recipe, inventory, pickup, use, place, jei, creative; trade and open since 0.1.141), the file `config/camafy-itembans.json` (`BanFile`, transferable between servers), the recipe filter (`BanRecipes`), the server rules (`BanEnforcement`) and the sync `camafy:bans` (`BanSync`); the client half in `client.bans` and `client.compat.jei`; since 0.1.114 `BanMenu` (`/itemban menu`, `take`: the banned items on a staff member's screen) and `BanBypass` (`/itemban bypass`: the bans off for one player); since 0.1.141 `BanGroup` (groups of bans, `/itemban group`) and `BanGroupBypass` (`camafy.itembans.bypass.<group>`: one group's bans off for one player, by permission). | the Item Banning mod, KubeJS removal scripts |
-| `minigame` | The contract between minigame mods (MKW's race) and a host (Game Start), and `MatchPolicies`: the host's rules (in a match? may X harm Y? may this block change?) for mods that act outside normal damage and break events. 0.1.161: `MatchPolicies.roomOf` / `bring` / `sameMatch` (`MatchRoom`): the match a player is in as a place others can be brought into (its name, whether it takes players now, how many more), for a mod with parties. | MKW ↔ Game Start reflective bridge |
-| `economy` | The economy hook (0.1.96): `Economy` is where every mod reads and changes the pack's currency, asynchronously and with a reason for each change; an economy mod implements `EconomyProvider` and registers it. `StandInEconomy` keeps balances on the shared storage (0.1.98; small files of its own before) until one does; `/camafy money` for staff. See **Economy (for an economy mod)**. | nothing (new) |
-| `storage` | Shared storage (0.1.98): `Storage` keeps records about players and the network (JSON under a namespace and a key, with a version) where the server owner chooses: files (`local`), the network's hub (`network`) or a MySQL or MariaDB database (`database`). Asynchronous, compare-and-set, numbers changed in one step above a floor, a cache and listeners that hear changes made on any server; `/camafy storage status|test|migrate`. See **Shared storage (for server owners and for mods)**. | every mod's own player files |
-| `minigame.ui`, `client.minigame` | A match's interface on a client that has Camafy (0.1.94; clientbound only since 0.1.95): `MatchUi` lets a host show a player HUD widgets, waypoints (on Xaero's minimap and World Map when the client has them, `client.compat.xaero.XaeroWaypoints`), a banner and a line under the crosshair over the optional channel `camafy:matchui`. `MatchUi.has` says which players have it. No key mapping of its own: a match's moves are the pack's mods'. | nothing (new) |
-| `field`, `client.field` | Fields (0.1.100): an area of a world (a circle or a box, between two heights or over the whole height) a server shows players as an animated, see-through energy wall, with a soft screen tint on its wrong side. `Fields` shows one to players or to a whole world, moves it (the client animates the move from its start and end times: one message per change), hides and lists it; `Field.contains` says who is inside. No collision, no effect on the world. Channel `camafy:field`, clientbound. Game Start's moving zone and its field verbs use it. See **New in 0.1.100**. | Game Start's particle ring and the world border it borrowed |
-| `portal.ticket` | Dimension tickets (0.1.154, patch `dimension_tickets`, `config/camafy-portals.json`, `/portalticket status|reload`): `DimensionTickets` makes one item the ticket to other dimensions. It refuses the portal event of a fire in a Nether frame and of the Undergarden's own item, cancels the neighbour notification the Aether fills a watered frame from, and forms the portal itself when the ticket is used on the prepared frame (vanilla's `PortalShape`, the mods' own shape code through `TicketMods`' method handles), taking the ticket. `isFree(level)` and `needsTicket(level, kind)` answer for other mods; `TicketConfig` reads the file. |
-| `portal`, `client.portal` | Dyed nether portals (0.1.128, patch `dyed_portals`): `DyedPortals` keeps each dimension's dyed portal blocks in its saved data and answers `colourAt`, `all`, `dye`, `clear`, `portalAt`; the clients get them over `camafy:portals` and draw the portal on a copy of its texture in the dye's colours made at run time (`DyedPortalTextures`, `DyedPortalModel`), and the swirl over the screen of a player standing in it with the same copy (0.1.133). | nothing (new) |
-| `schedule` | Opening times (0.1.108): `Schedule` is a list of windows, each weekly on days (`"day"`, `"days"`, `"daily"`) or once on a `"date"`, from a `"time"` for a `"duration"` (`2h`, `90m`, `1h30m`, `1d`); `current`/`next` answer the window a moment is in and the one after, with a stable `id()` per opening (its starting minute); `ScheduleConfig.zone()` is the server's zone (`[schedules] timeZone`, empty for the machine's). CamaCraft Economy's shops open by it. | Each mod's own day-and-hour parsing |
-| `announce` | Announcements (0.1.108): `Announcement` (a chat line, a title and subtitle, an action bar line, a boss-bar countdown, a sound; `&` colour codes; `{placeholders}` filled with `with`), `Announcements.send` to this server or the whole network (a `camafy:announce` notice through `servers.ServerNetwork`), `/announce chat\|title\|actionbar\|countdown\|send\|list\|reload` (`/announce here ...` for this server only; node `camafy.command.announce`), and announcements at set times from `config/camafy-announcements.json`, sent once across the network (a claim on the shared storage, `camafy.announce`). `[announce]` in `camafy-common.toml`. | Broadcast plugins, announcer mods |
-| `news` | News (0.1.147): the server fetches the network's feed (`[news] url`: Camafy's news.json, which is a JSON Feed 1.1, any JSON Feed, RSS or Atom; HTML bodies turned into the screens' markdown; a post's text may be a markdown file, `body_url`) every `refreshMinutes` off the server thread with conditional requests, keeps the last good copy in `camafy/cache/news`, and shows it on server screens: `/news [tab]`, `/news read <post>`, `/patchnotes`, a "what's new" screen once per player after a post tagged as an update (who has had what on the shared storage, `camafy.news`; never in a match, a fight or over another screen; a chat line after a minute). Staff: `/news refresh|status|reset|whatsnew` (`camafy.command.news.admin`). `News` for mods. Details in [NEWS.md](NEWS.md). | A website plugin or a hand-made patch-notes book |
-| `minigame` (the pack's mods in a match) | 0.1.95: `MatchPolicies.mayUse` reaches Combat Roll (`combatroll:roll`), Go Prone (`goprone:prone`), Carry On (`carryon:pickup`), Vein Mining (`veinmining:vein_mine`), Multimine (`multimine:mine`), Waystones (`waystones:teleport`) and Ping Wheel (`pingwheel:ping`) through Camafy's hooks; `MatchPolicies.tuning` gives a player WallJump Unbound's double jumps and Combat Roll's rolls; `MatchPolicies.markAudience` decides who sees a player's pings (`compat.pingwheel.Pings`, which also makes pings from the server); `MechanicGates` tells a client which of the mechanics it makes itself are refused (channel `camafy:mechanics`). 0.1.126: Xaero's Minimap (`xaerominimap:minimap`) and World Map (`xaeroworldmap:world_map`) through Xaero's own effects and a shut world map screen (`compat.xaero.XaeroMapRules`). | Game Start's own ability keys and air jump |
-| `chat`, `team` | Chat and teams (0.1.65): `team.Teams` says who is on whose team (a mod with teams registers a `TeamProvider` and calls `Teams.changed`; Frontiers' factions, Game Start's match teams); `chat.LocalChat` decides who gets a player's chat (local chat, shouting, `[chat]` in camafy-common.toml), and a mod with chat rules of its own registers a `ChatRouter` and lets Camafy deliver the signed message. `chat.PrivateMessages` (0.1.123): `/msg` with handlers for whispers to other servers and refusals; `social.Friends` (0.1.123): the friend list and block list one mod keeps (CamaCraft Social) and others ask. | Chat handlers that cancelled `ServerChatEvent` |
-| `permission` | Staff permissions (0.1.89): `Permissions.require(modid, "command.<name>", level)` for a command and `Permissions.has` in code; the operator level still opens it, and a permissions mod (LuckPerms, through Forge's permission API) can give the node to staff who are not operators. `/camafy permissions` lists the nodes. Since 0.1.143 the server owner sets any node's level in `config/camafy-permissions.json` (`Permissions.levelOf`; `/camafy permissions reload`). | Operator-level checks in each mod |
-| `screen`, `client.screen` | Server screens (0.1.95): `ServerScreens` lets a server-only mod open a real screen (lists, buttons, text fields, item cards) on a client that has Camafy; CamaCraft Economy's shops and Game Start's menus are drawn this way. The format and the API: [SERVER_SCREENS.md](SERVER_SCREENS.md). | Chest-menu GUIs |
-| `tooltip`, `client.tooltip` | Clean tooltips (0.1.132): `PlainTooltips.mark(stack)` makes a stack's tooltip its name and its own lore only on every client with Camafy (a hub's or a lobby's menu items); `[tooltips] hideLines` in camafy-client.toml takes chosen lines (text, a translation key, a regular expression) out of every item's tooltip for the pack maker. | Tooltip filters of a mod's own |
-| `inventory` | `ExtraSlots` (0.1.89): other mods' slots on a player (Curios, a worn backpack's) for mods that save, clear or give back a whole inventory. | Curios calls in each mod |
-| `light` | Dynamic lights (0.1.84): a mod registers a `DynamicLightProvider` giving `LightSource.point`/`spot` with stable keys (`glow` to be drawn lit by it, `rainbow(seconds, phase)` since 0.1.155 for a colour that runs round the rainbow, worked out per frame where it is drawn: `Rainbow`); Lively Lighting draws them on the client or places light blocks, and `DynamicLights.lightAt` answers how much dynamic light reaches a place. | `minecraft:light` blocks placed by each mod |
-| `season`, `client.season` | Seasons (0.1.59): one season clock for the pack on the world's running day time (`Seasons`, `SeasonState`), Serene Seasons driven by it when installed; `Seasons.temperature`, `warmEnoughToRain` and `precipitation` answer for a place. | Reads of `Biome.warmEnoughToRain` and `Level.getDayTime` |
-| `tick` | The game's tick rate (0.1.57): 1.20.4's `/tick` (freeze, step, rate) on 1.20.1; a mod that moves the world from a tick event asks `TickRates.of(level).runsNormally()` first. | Tick loops of a mod's own |
-| `watchdog` | What a dedicated server's watchdog measures (0.1.154, patch `watchdog_stuck_tick_only`): `StuckTickWatch` holds the clock against the start of the tick in hand when the server is behind its schedule, so only one tick that runs for `max-tick-time` stops the server, not many slow ticks in a row. | A watchdog or a crash-on-lag rule of a mod's own |
-| `clientmods` | Required, forbidden and allowed client mods (0.1.74, 0.1.77): `[clientMods]` in camafy-common.toml refuses clients that lack a required mod, carry a forbidden one or (with the allow list on) any mod not on the list; refusals are logged to `logs/camafy-refused-clients.log` and listed by `/clientmods`. A client's mod list is its own word, not anti-cheat. | |
-| `enchant`, `client.enchant` | Enchantment controls (0.1.109): `config/camafy-enchantments.json` disables an enchantment everywhere (table, trades, loot, anvils, commands, items players hold), lowers its maximum level, shuts it out of one source, sets its weight, or puts it in a group of which an item carries one; `/enchantments info\|list\|reload\|sweep`. | |
-| `compat.genesis`, `compat.space` | VS Genesis (0.1.50): `Celestials` and `CelestialSettings` (where a body is, its size, gravity, kind, parent, the body a world is, whether a world is space, the departure a traveller just made), `RocketDestinations` (0.1.106, 0.1.107: Ad Astra's rockets reach Genesis' bodies, and a planet redirected to a body is folded into it); `SpaceSuits` (`#camafy:space_suits`) and `Air` for vacuum, cold and star heat; since 0.1.158 `SpaceSuits.suppliesAir` (a whole suit with oxygen in an Ad Astra tank, or with no tank, gives air: thin air, vacuum, deep water, drowning) and `breathe` (draws on the tank at Ad Astra's rate). | Genesis registry reads in each mod |
-| `client.texture` | Recolours (0.1.107): textures made on each client at every resource reload from other mods' own art, recoloured to a material by a table (`config/camafy-recolours.json`), so a pack ships the table and never copies of the art; `-Dcamafy.recolours=false`. | Drawn copies of other mods' textures |
-| `liquid` | The liquid API (0.1.17): `LiquidProperties` describes a liquid the same way for every liquid (flow, density, viscosity, temperature, light, evaporation, fire, fog, breathability, fumes, contact and entity effects, block and item rules, gravity response, containers); `Liquids` binds descriptions to fluids (vanilla water and lava included) and answers `at(level, pos)`, `density`, `viscosity`, `temperature` for any fluid; `LiquidReactions` is the table of what two touching liquids do (a block, a liquid, an explosion, a gas cloud, a handler); `LiquidGravity.downAt` is the way liquids fall under a gravity mod. Flow Fun! registers; anything may read. | Flow Fun!'s own registry |
-| `liquid.coating` | Coats (0.1.33): a living entity or a Valkyrien Skies ship covered in a liquid for a while, like a status effect a liquid leaves (`Coatings.of(entity)`, `ofShip`): a fuel's coat catches from a flame nearby and burns longer, water's puts fire out, a sticky or potion liquid's keeps its effects up. What a liquid leaves is its `LiquidProperties.Coat`. Saved, synced, dripping on the client. | nothing (new) |
-| `liquid.logging` | Fluid-logging (0.1.22): any liquid registered in `liquid` fills waterloggable blocks like water (`FluidLogging`: what can log, what a block holds, placing, taking, changing it in place; `FluidLogHost` for blocks with their own liquid storage, Gravity Unbound's plating). Records per chunk, saved and synced. | nothing (new) |
-| `client.gui.theme` | The CamaCraft dashboard look (since 0.1.44): `DashboardScreen` (a panel with the shared header, `DashboardHeader` since 0.1.146: groups of tabs, a strip with the picked group's tabs, other menus' links, a chip and a notice line), `ThemedButton`, `DashboardTheme`, and `DashboardLinks`, which shows the pack's menus as tabs of each other (Frontiers' faction dashboard, Valkyrien Garages' garage). | Frontiers' and Garages' own headers |
-| `client.text`, `client.cursor`, `client.emoji`, `client.chat` | Text boxes and the chat as newer versions have them (0.1.143, 0.1.146): `TextSelection` (drag and double-click selection, shift-click; patch `text_selection`), `CursorShapes` (a hand over buttons and links, a text cursor over boxes; `cursor_shapes`), `EmojiShortcodes` (Modern UI's shortcodes in every box and in commands' message text; `emoji_shortcodes`), `ChatView` (a longer chat history and smooth scrolling; `chat_history`, `chat_smooth_scroll`). | nothing (new) |
-| `client.browser` | The in-game browser (0.1.147, patches `browser_links` and `rinku_downloads`): `InGameBrowser` opens a web page in a screen over the game on Rinku's Chromium, `LinkRouting` decides where a link goes (the page, the system browser for payment and sign-in sites, nowhere for blocked ones), `BrowserSettings` is `[browser]` in camafy-client.toml. Only `client.browser.rinku` names Rinku's classes; nothing without Rinku. | The system browser for every link |
-| `social` | What players are to each other, kept by one mod and asked by the rest: `Friends` (0.1.123), `Parties` (0.1.125), `Badges` (0.1.140), each with a provider (CamaCraft Social); `DisplayNames` (a player's shown name, `/nick`), `PlayerSettings` (one list of every mod's player settings for one screen) and `Vanish` (staff hidden from other players; CamaCraft Essentials' `/vanish`), all 0.1.134. Without a provider each answers as if the feature were absent. | Each mod's own friend, party and nickname lists |
-| `chat` (filters and control) | `TextFilters` (0.1.136): the word filter one mod keeps (CamaCraft Social) and every mod asks before showing a player's text to others (shop names, nicknames, labels); patch `text_filters` takes it to signs, books, anvils, waystones and claim names. `ChatControl` (0.1.143, patch `chat_control`): `/chat clear`, `off`, `on`, `slow`, `status`. | |
-| `combat.blame` | Kill credit (0.1.112, patch `kill_credit`): `KillCredit.blame(level, pos or entity, culprit, kind, ticks)` and `BlamedDamageSource`, so a kill by lava, fire, a dropped block, TNT or a trap a player set off is that player's, with its own death message; `BlamedKillEvent` for mods; `config/camafy-killcredit.json`, `/killcredit`. | Blame code in each minigame |
-| `itemstats`, `mobequipment` | Staff tools (0.1.134): `ItemStats` changes a tool's, weapon's or armour's values while the server runs (`/itemstats`, `config/camafy-itemstats.json`, sent to clients on `camafy:itemstats`); `MobEquipment` denies or replaces what mobs spawn with (`/mobequipment`, `config/camafy-mobequipment.json`). Patches `item_stats` and `mob_equipment`; the staff guides are in the workspace's `DOCS\guides`. | KubeJS scripts, per-mod config edits |
-| `mob.herd` | Herds (0.1.112, patches `herd_panic`, `herd_fight_back`; 0.1.152 `herd_baby_carry`: a baby picked up with Carry On is an attack on it, `Herds.babyTaken`): a hurt herd animal alarms its herd, which flees behind a leader or now and then turns on the attacker; `config/camafy-herds.json`, `/herds`. | |
-| `protection`, `interact` | `LoginProtection` (0.1.129, patch `login_protection`): a player who logs in, hops servers or changes dimension can't be hurt, targeted or knocked back until in control (`[loginProtection]`, `/camafy protection`). `RefusedUses` (0.1.138, patch `refused_use_resync`): a use the server refused puts the item back in the player's hand at once. | |
-| `region`, `map`, `skin` | `Region` (0.1.134): a box, cylinder, sphere or the whole world in JSON, the same shapes as Game Start's regions; `RegionSelections`: the staff's selection tool (left and right click set the corners) for a mod's command to take. `MapMarkers` (0.1.136): places a server shows as Xaero's waypoints, by group, never saved into the player's own sets. `PlayerSkins` (0.1.134): another skin on a player or a player NPC (channel `camafy:skin`). | Each mod's own wands and waypoint code |
+| `network` | Channels where each message has a fixed direction, and checks for values from clients | `CamafyChannel`, `Packets`, `NetValidate`, `Codecs` |
+| `network` | Why a player left: by choice, by a lost connection or by a kick | `Disconnects` |
+| `config` | Safe config reads, lists of ids with tags and wildcards, `id=value` lists, moving old defaults to new ones | `ConfigUtil`, `IdMatcher`, `KeyValueList`, `ConfigMigrator` |
+| `data` | Saved data, NBT helpers, and data per player that is cleared on logout | `SavedDataUtil`, `NbtCodecs`, `PlayerSessions` |
+| `permission` | Permissions for commands and actions, with an operator level as the default | `Permissions`, `Bypasses` |
+| `command` | Adds your command to `/camafy` | `CamafyCommands.add` |
+| `patch` | Whether a patch is on | `Patches.isOn` |
+| `util.math` | Rotations, frames and unit conversions | `EntityRotation`, `QuaternionUtil`, `Rotation24`, `Units` |
+| `util.color`, `util.anim` | Colors and easing | `Argb`, `Ease`, `Easing`, `Approach` |
+| `util.io`, `util.text`, `util.log` | JSON files, number formats, log lines that appear once | `JsonStore`, `Fmt`, `LogOnce` |
+
+## Other mods
+
+| Package | What it's for | Start with |
+|---|---|---|
+| `compat` | Checks for a mod, also from a mixin plugin. Loads an integration only when its mod is there and turns it off when it fails | `ModPresence`, `SoftDep` |
+| `compat.vs` | Valkyrien Skies ships, see [SHIPS.md](SHIPS.md) | `Ships`, `ShipRef` |
+| `compat.gravity` | The direction and strength of gravity. Gravity mods register a `GravityProvider` | `Gravity`, `GravityFrame` |
+| `compat.scale` | The size of an entity next to its normal size, and speeds for resized entities | `EntityScale` |
+| `compat.genesis` | VS Genesis planets, moons and stars: place, size, gravity and world | `Celestials`, `CelestialSettings` |
+| `compat.space` | Whether there is air, and whether a space suit is complete and supplies air | `Air`, `SpaceSuits` |
+| `compat.thirst` | Thirst Was Taken, and drinking any liquid by hand | `Thirst`, `LiquidDrinks` |
+| `compat.fantasy` | Worlds that are made and deleted while the server runs | `FantasyWorlds.whenAdded`, `whenDeleting` |
+| `compat.pingwheel` | Ping Wheel pings from the server | `Pings` |
+| `inventory` | Item slots outside the normal inventory, such as Curios | `ExtraSlots` |
+
+## Physics and entities
+
+| Package | What it's for | Start with |
+|---|---|---|
+| `physics` | Fall speed and damage as in vanilla, fast raycasts, collision checks, bounces, an entity with all its riders | `VanillaFall`, `FastRaycast`, `Collisions`, `Impacts`, `EntityStack` |
+| `physics` | Which mod moves an entity right now, and pushes for entities another mod moves | `PhysicsOwnership`, `Impulses` |
+| `physics` | The damage tag `#camafy:is_impact` | `ImpactTags` |
+| `weight` | The mass of entities, items and blocks in kilograms | `Weights` |
+| `charge`, `client.charge` | Holding a button to charge: strain, aim error, shaking hand and charge bar | `HoldStrain`, `AimScatter`, `HandTremor`, `ChargeBar` |
+| `npc` | Shows any living entity as a player with a skin | `NpcLooks` |
+| `skin` | Gives a player another skin | `PlayerSkins` |
+| `restraint` | Ties a player's hands and leads them on a chain | `BoundPlayers` |
+| `protection` | Protects a player from damage for a short time | `LoginProtection` |
+| `mob.herd` | Herds of animals: members, leader, panic | `Herds` |
+
+## World
+
+| Package | What it's for | Start with |
+|---|---|---|
+| `world` | What kind a dimension is, closed dimensions, redirects, and marks on block positions | `Dimensions`, `ClosedDimensions`, `DimensionRedirects`, `BlockMarks` |
+| `weather` | Local weather, see [WEATHER.md](WEATHER.md) | `Weathers`, `WeatherType` |
+| `season` | The season, and temperature and precipitation at a place | `Seasons` |
+| `tick` | The tick rate, and whether the world is frozen | `TickRates.of(level)` |
+| `liquid` | Properties of liquids, reactions between two liquids, and the direction they fall | `Liquids`, `LiquidProperties`, `LiquidReactions`, `LiquidGravity` |
+| `liquid.coating` | Entities and ships covered in a liquid | `Coatings` |
+| `liquid.logging` | Any liquid in blocks that can be waterlogged | `FluidLogging` |
+| `light` | Dynamic lights. Lively Lighting draws them | `DynamicLights`, `DynamicLightProvider`, `LightSource` |
+| `region` | Boxes, cylinders and spheres in JSON, and a selection tool | `Region`, `RegionSelections` |
+| `field` | A visible wall around an area, with a screen tint on the wrong side | `Fields`, `Field` |
+| `map` | Markers on Xaero's maps from the server | `MapMarkers` |
+| `portal`, `portal.ticket` | Dyed Nether portals, and an item that opens portals | `DyedPortals`, `DimensionTickets` |
+
+## Players and servers
+
+| Package | What it's for | Start with |
+|---|---|---|
+| `combat` | Whether a player is in combat, and the bodies of players who logged out in combat | `Combat`, `CombatBodies` |
+| `combat.blame` | Credit for kills by lava, fire, traps and falling blocks | `KillCredit`, `BlamedKillEvent` |
+| `minigame` | The rules of a running match. A minigame host registers a `MatchPolicy` | `MatchPolicies` |
+| `minigame` | Minigames another mod can host | `Minigames`, `MinigameProvider` |
+| `minigame.ui` | HUD widgets, waypoints and banners for a match | `MatchUi` |
+| `team` | Who is on whose team. A mod with teams registers a `TeamProvider` | `Teams` |
+| `chat` | Local chat, channels, private messages, word filters. A mod with chat rules registers a `ChatRouter` | `LocalChat`, `ChatChannels`, `PrivateMessages`, `TextFilters` |
+| `social` | Friends, parties, badges, nicknames, player settings and hidden staff | `Friends`, `Parties`, `Badges`, `DisplayNames`, `PlayerSettings`, `Vanish` |
+| `economy` | The currency, see [ECONOMY.md](ECONOMY.md) | `Economy`, `Price` |
+| `storage` | Records for one server or a whole network, see [SHARED_STORAGE.md](SHARED_STORAGE.md) | `Storage` |
+| `servers` | The other servers of a network and moving players there | `ServerNetwork` |
+| `announce`, `schedule` | Messages to every player, and opening times | `Announcements`, `Schedule` |
+| `news` | News from a website, see [NEWS.md](NEWS.md) | `News` |
+| `screen` | Screens a server opens on the client, see [SERVER_SCREENS.md](SERVER_SCREENS.md) | `ServerScreens` |
+| `screen` | Buttons in the villager trading screen | `MerchantButtons` |
+| `tooltip` | Tooltips with only the name and lore, or with some lines hidden | `PlainTooltips` |
+| `bans`, `enchant`, `itemstats` | Item bans, enchantment rules and changed item stats | `ItemBans`, `EnchantControl`, `ItemStats` |
+| `clientmods` | The mods on a player's client | `ClientMods` |
+
+## Client
+
+| Package | What it's for | Start with |
+|---|---|---|
+| `client.gui.hud` | The slot of the experience bar, bars, hints and overlays | `XpBarSlot`, `HudBar`, `HudHint`, `HudOverlays` |
+| `client.gui.theme` | Menus in the shared look, links between menus, a color picker | `DashboardScreen`, `ThemedButton`, `DashboardLinks`, `ColorPickerScreen` |
+| `client.input` | Whether a key is held, and which key belongs to a mapping | `Keys`, `KeyResolver` |
+| `client.render` | Whether an entity is being drawn in a menu | `GuiEntityRender` |
+| `client.camera`, `client.sound` | Camera shake and muffled sound | `CameraShake`, `AudioEffects` |
+| `client.anim` | Values that fade at any frame rate | `AnimatedFloat`, `Blink` |
+| `client.weather` | How a weather looks and sounds | `WeatherRenderer` |
+| `client.browser` | Web pages in the game, with Rinku | `InGameBrowser`, `LinkRouting` |
+| `client.texture` | Textures recolored from other mods' textures | `Recolours` |
+
+## Examples
+
+A network channel:
+
+```java
+public static final CamafyChannel NET = CamafyChannel.create(id("main"), "1");
+
+NET.serverbound(ThrowMessage.class, ThrowMessage::encode, ThrowMessage::decode, ThrowMessage::handle);
+NET.clientbound(SyncMessage.class, SyncMessage::encode, SyncMessage::decode, SyncMessage::handle);
+NET.toTrackingAndSelf(player, new SyncMessage(player));
+```
+
+`createOptional` makes a channel that either side can lack. Use `Packets` in the handlers to run them on the main thread.
+
+An optional mod:
+
+```java
+interface FishHooks { float scale(ItemStack stack); }
+
+static final FishHooks HOOKS = SoftDep.load("aquaculture",
+        "com.example.compat.FishHooksImpl", FishHooks.class, stack -> 1.0F);
+```
+
+Only `FishHooksImpl` may use classes of the other mod.
+
+A command with a permission:
+
+```java
+Commands.literal("arena").requires(Permissions.require("mymod", "command.arena", 2))
+```
+
+A claim on an entity your mod moves. Repeat it every tick:
+
+```java
+PhysicsOwnership.claim(entity, id("rope"), PhysicsAspect.bits(PhysicsAspect.MOTION), 3);
+```
+
+## Rules for mods that share a game
+
+- Before you move an entity by script, claim it with `PhysicsOwnership`. Before you push one, check `claimedByOther`.
+- To push an entity another mod moves, use `Impulses.add` instead of `setDeltaMovement`.
+- Claim `XpBarSlot` to draw in the place of the experience bar. Don't cancel the vanilla overlay.
+- Camera handlers that set angles run at priority `HIGH` or above. Handlers that add to them run at `NORMAL` or below.
+- Check damage with tags such as `#minecraft:is_fall` and `#camafy:is_impact`. Other mods replace the vanilla damage types.
+- Before you hurt a player or change blocks outside the normal events, ask `MatchPolicies.canHarm` or `mayAlter`.
+- If you move things from a tick event, check `TickRates.of(level).runsNormally()` first.
+- Give lights to `DynamicLights` instead of placing light blocks.
+- Turn the position of a block on a ship into its place in the world before you compare it with anything. See [SHIPS.md](SHIPS.md).
+
+## Rules for code in Camafy
+
+- Code belongs here when two mods need it.
+- Classes of another mod may only appear in the package made for that mod. The `checkIsolation` task checks this in every build. The list of packages is in `build.gradle`.
+- Client classes only appear under `client`. Packages such as `util`, `weather` and `liquid` also run on dedicated servers.
+- A fix or a gameplay feature is a patch, see [PATCHES.md](PATCHES.md#adding-a-patch).
+- Mixins into Minecraft use plain Mixin, because mods that build on Camafy run them in development without MixinExtras. Mixins into other mods may use MixinExtras.
+- Don't use `@ModifyArgs`. It crashes Forge 1.20.1 at startup.
+- Avoid `@Redirect` and `@ModifyConstant` where another mod may change the same instruction. Only one of them can win, and the other mod may crash.
+- A mixin for another mod lists the versions it was made for in `CamafyMixinPlugin`.
+- Handlers for messages from clients check every value against what the server knows.
+- Until 1.0, a new minor version may change the API.
+
+## Tests
+
+`./gradlew runGameTestServer` runs the game tests. Each set has a flag:
+
+| Flag | Tests |
+|---|---|
+| `-PweatherTests` | Weather, chat, storage, economy, item bans, screens and most other features |
+| `-Pcreate` | Create |
+| `-PadAstra` | Gravity from Ad Astra |
+
+`-PpatchesOff` runs them with all patches off. `-PgameTestDir=run-game-test-2` uses another folder, so two sets can run at once. You can't publish while one of the first two flags is set.

@@ -40,22 +40,22 @@ public final class DhLiquidColors {
         }
     }
 
-    /** Whether the module runs (for the harness). */
+    /** Whether the module runs (for tests). */
     public static boolean ready() {
         return ready;
     }
 
-    /** Liquid blocks put on DH's colour override this session (for the harness). */
+    /** Liquid blocks put on DH's colour override this session (for tests). */
     public static long liquids() {
         return LIQUIDS.sum();
     }
 
-    /** LOD points given a liquid's tint since the client started (for the harness). */
+    /** LOD points given a liquid's tint since the client started (for tests). */
     public static long recoloured() {
         return RECOLOURED.sum();
     }
 
-    /** The tint a liquid block's LODs take, or -1 for one DH colours itself (for the harness). */
+    /** The tint a liquid block's LODs take, or -1 for one DH colours itself (for tests). */
     public static int tintOf(Object blockState) {
         return ready ? DhLiquidColorsImpl.tintOf(blockState) : -1;
     }

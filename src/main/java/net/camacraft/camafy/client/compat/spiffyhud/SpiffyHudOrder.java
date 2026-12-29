@@ -28,7 +28,7 @@ import java.lang.reflect.Method;
  * <p>While Gnetum is not caching, the draw Spiffy x Gnetum makes in {@code RenderGuiEvent.Pre} is put off
  * ({@code mixin.client.spiffyxgnetum.SpiffyXGnetumOrderMixin}) to the chat overlay's turn, where Spiffy HUD itself
  * draws; should that turn never come (another mod replaced the overlay list), it is made at the end of the HUD. With
- * Gnetum caching nothing changes. Harness {@code hud_effects}.
+ * Gnetum caching nothing changes.
  */
 public final class SpiffyHudOrder {
     private static final Logger LOG = LoggerFactory.getLogger("camafy/spiffyhud");
@@ -45,7 +45,7 @@ public final class SpiffyHudOrder {
     private static Method gnetumEnabled;
     private static boolean gnetumLooked;
 
-    /** How many draws were put off and how many made later, for the harness. */
+    /** How many draws were put off and how many made later, for tests. */
     private static long putOff, made;
 
     private SpiffyHudOrder() {
@@ -115,7 +115,7 @@ public final class SpiffyHudOrder {
         }
     }
 
-    /** "put off/made" counts since the start, for the harness. */
+    /** "put off/made" counts since the start, for tests. */
     public static String snapshot() {
         return putOff + "/" + made + (failed ? " failed" : "");
     }

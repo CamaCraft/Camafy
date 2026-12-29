@@ -16,11 +16,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * moves, its stored horizontal velocity is eased toward the wind's, so the next tick's move carries it. At
  * {@code Particle.move}, not {@code Particle.tick}: campfire smoke, the ash smokes (plain smoke among them) and many
  * other particles override {@code tick} whole and never reach the base one, but every one of them moves through
- * {@code move(xd, yd, zd)} (the harness's first run: forty campfire smoke particles in an 8.7 m/s wind drifted 0.0
- * blocks with the tick injection). A particle that enters its first move with no motion of its own and no gravity
+ * {@code move(xd, yd, zd)}. A particle that enters its first move with no motion of its own and no gravity
  * is placed, not thrown (a barrier's or a light block's marker, the elder guardian's face), and is never drifted
- * ({@link ParticleDrift#placed}; the owner, 2026-10-18: "every type of particle is being pushed, even the light block
- * and barrier block particles"). Plain Mixin; safe off the render thread (AsyncParticles ticks particles on its own
+ * ({@link ParticleDrift#placed}). Plain Mixin; safe off the render thread (AsyncParticles ticks particles on its own
  * threads).
  */
 @Mixin(Particle.class)

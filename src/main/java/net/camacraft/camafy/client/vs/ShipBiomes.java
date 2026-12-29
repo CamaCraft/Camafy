@@ -28,13 +28,10 @@ import org.jetbrains.annotations.Nullable;
  * Ships drawn by Valkyrien Skies take the colours of the biome they are in ({@code valkyrienSkies.shipsTakeWorldBiome} in
  * camafy-client.toml; {@code -Dcamafy.shipBiomes=false} forces it off for a run).
  *
- * <p>The owner (2026-10-12): "I brought a grass block into a swamp biome and it never got the swamp tinting ... I'm
- * wondering if this feature could be implemented for the non-instanced valkyrien skies ships ... with normal ships, they
- * typically have biome tint relative to which biome the shipyard is for the blocks placed." A ship's blocks live in the
+ * <p>A ship's blocks live in the
  * shipyard, and Valkyrien Skies' draw meshes them as chunk sections there: Embeddium (and vanilla) colour grass, leaves,
- * vines and water by the biomes stored in those chunks, the shipyard's, wherever the ship flies. (Instanced ships took
- * their place's colours since 0.1.36, but a ship is instanced only in a family of eight identical ones: the owner's
- * single grass ship never was.)
+ * vines and water by the biomes stored in those chunks, the shipyard's, wherever the ship flies. (Instanced ships take
+ * their place's colours since 0.1.36, but a ship is instanced only in a family of eight identical ones.)
  *
  * <p>Here this client's copy of a ship's shipyard chunks is given the biome under the ship in the world: looked up once
  * a second per ship (the biome cell at its centre, unfuzzed, so a ship hovering on a border doesn't flicker), and when
@@ -94,7 +91,7 @@ public final class ShipBiomes {
         });
     }
 
-    /** Sections written so far (for the harness). */
+    /** Sections written so far (for tests). */
     public static int writes() {
         return writes;
     }

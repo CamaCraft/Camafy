@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * lambda). Genesis' change to what {@code /time add} adds to is a different call and stays. Applied only with Genesis
  * 0.7.x ({@code CamafyMixinPlugin}); every redirect optional.
  */
-@Mixin(TimeCommand.class)
+@Mixin(value = TimeCommand.class, priority = 900)
 public abstract class TimeCommandTimeOfDayMixin {
     @Shadow
     private static int getDayTime(ServerLevel level) {

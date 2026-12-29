@@ -25,12 +25,11 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Lloyd's Throwing Disc in the pack's other materials (0.1.139, patch {@code throwing_disc_materials}).
+ * Lloyd's Throwing Disc in further materials (0.1.139, patch {@code throwing_disc_materials}).
  *
  * <p>The disc mod's five discs (copper, iron, gold, diamond, netherite) take every number from an enum of tiers
  * ({@code DiscTier}): the hit's damage, the speed, the bounces, the flight's length, the enchantability and the repair
- * item. An enum can't take a sixth entry from a script, so the pack's startup script
- * ({@code kubejs/startup_scripts/discs_items.js}, written by {@code TESTING/tools/weaponry/generate.py}) makes each
+ * item. An enum can't take a sixth entry from a script, so a modpack's KubeJS startup script makes each
  * further disc as the disc mod's own item on the disc tier nearest its material, for the disc's feel (speed, bounces,
  * flight), and then calls {@link #define} with what the material sets: the damage, the enchantability and the repair
  * tag. Once, when the disc is made: the disc's melee modifiers (the disc mod's own two, with the material's damage) and

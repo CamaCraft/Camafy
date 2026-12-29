@@ -17,8 +17,8 @@ import java.util.List;
  * alone, never by dimension (core's chunk tracker ignores the dimension it is asked for). A ship moved to another
  * dimension keeps its shipyard chunk positions (VS Genesis carrying a ship and its crew to space: VS copies the chunks
  * into the new dimension, loading them there, before the players follow), so the new dimension's chunk map sent the
- * ship's chunks to the players still in the old one. Their client read a chunk of another dimension into its level: in
- * the owner's freeze (2026-10-11) "Error executing task on Client ... readerIndex(2234) + length(1) exceeds
+ * ship's chunks to the players still in the old one. Their client read a chunk of another dimension into its level:
+ * a freeze with "Error executing task on Client ... readerIndex(2234) + length(1) exceeds
  * writerIndex(2234)" (the space dimension's chunks have fewer sections than the overworld's), with dimensions of one
  * height another world's blocks put where they don't belong. Vanilla never sends a chunk across dimensions; this
  * drops the players of other levels from the answer, after VS's handler.
@@ -77,7 +77,7 @@ public final class ShipChunkWatchers {
         return true;
     }
 
-    /** How many answers had players of other dimensions taken out (for the harness). */
+    /** How many answers had players of other dimensions taken out (for tests). */
     public static int dropped() {
         return dropped;
     }

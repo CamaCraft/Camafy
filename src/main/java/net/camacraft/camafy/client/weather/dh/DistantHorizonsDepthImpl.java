@@ -29,7 +29,7 @@ import java.nio.FloatBuffer;
  * LOD depth texture, takes each LOD pixel back into view space with DH's projection (caught at DH's before-render
  * event), projects it with the caller's projection and writes that depth where it is nearer than what the depth
  * buffer holds (colour untouched). The depth buffer is saved first and put back by {@link #end}. The same pass as
- * Backported Clouds' {@code dh.DhCloudDepthImpl} (2026-10-14), which has no Camafy to share it through.
+ * Backported Clouds' {@code dh.DhCloudDepthImpl}, which has no Camafy to share it through.
  */
 final class DistantHorizonsDepthImpl {
     static volatile String lastPass = "none";

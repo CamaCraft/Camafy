@@ -19,7 +19,7 @@ import java.util.Map;
  * startup and written by its config screen; this sets them by reflection when the server's settings arrive, sets them
  * again on any client tick that finds them changed (the config screen's Done, a file reload), and puts the player's
  * own values back on disconnect. Nothing happens in single player (the host's own settings are theirs) unless
- * {@code -Dcamafy.darknessPinLocal=true}, which the harness sets. Stands down with a log line when the mod isn't loaded
+ * {@code -Dcamafy.darknessPinLocal=true}, which tests set. Stands down with a log line when the mod isn't loaded
  * or its fields aren't where 2.0.103 keeps them.
  */
 public final class DarknessPin {

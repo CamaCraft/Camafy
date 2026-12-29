@@ -75,7 +75,7 @@ public final class TeamVoice {
     /** Set by the plugin: takes players out of Simple Voice Chat groups (server thread). */
     public static volatile Runnable groupSweeper;
 
-    /** Counters for logs and the harness. */
+    /** Counters for logs and tests. */
     public static final class Stats {
         public final AtomicLong packets = new AtomicLong();
         public final AtomicLong teamPackets = new AtomicLong();
@@ -156,7 +156,7 @@ public final class TeamVoice {
         return CLIENT_TEAM.getOrDefault(id, false);
     }
 
-    /** Turns {@code /teamvoice} mode on or off for a player (the command, or a harness). Server thread. */
+    /** Turns {@code /teamvoice} mode on or off for a player (the command, or a test). Server thread. */
     public static void setCommandTeam(ServerPlayer player, boolean on) {
         if (on) COMMAND_TEAM.add(player.getUUID());
         else COMMAND_TEAM.remove(player.getUUID());
@@ -312,7 +312,7 @@ public final class TeamVoice {
         };
     }
 
-    /** For the harness: a player's latest snapshot as text. */
+    /** For tests: a player's latest snapshot as text. */
     public static String describe(UUID id) {
         VoiceRouting.Member m = members.get(id);
         return Objects.toString(m);

@@ -16,11 +16,11 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * the block too: a loggable liquid may go into an empty waterloggable block. The fill itself is
  * {@code BlockWrapper.LiquidContainerBlockWrapper} ({@link ForgeLiquidContainerWrapperFluidLogMixin}).
  */
-@Mixin(value = FluidUtil.class, remap = false)
+@Mixin(value = FluidUtil.class, remap = false, priority = 900)
 public abstract class ForgeFluidUtilFluidLogMixin {
     @Redirect(method = "tryPlaceFluid(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/core/BlockPos;Lnet/minecraftforge/fluids/capability/IFluidHandler;Lnet/minecraftforge/fluids/FluidStack;)Z",
             at = @At(value = "INVOKE", remap = true,
-            target = "Lnet/minecraft/world/level/block/LiquidBlockContainer;canPlaceLiquid(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/Fluid;)Z"))
+            target = "Lnet/minecraft/world/level/block/LiquidBlockContainer;canPlaceLiquid(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/Fluid;)Z"), require = 0)
     private static boolean camafy$canPlace(LiquidBlockContainer container, BlockGetter level, BlockPos pos, BlockState state, Fluid fluid) {
         Boolean answer = FluidLogging.canPlaceHook(container, level, pos, state, fluid);
         return answer != null ? answer : container.canPlaceLiquid(level, pos, state, fluid);

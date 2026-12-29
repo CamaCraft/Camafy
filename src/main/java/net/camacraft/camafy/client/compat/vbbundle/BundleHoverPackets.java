@@ -50,7 +50,7 @@ public final class BundleHoverPackets {
         }
     }
 
-    /** How many "nothing selected" packets were not sent this session (for the pack harness's count). */
+    /** How many "nothing selected" packets were not sent this session (for tests). */
     public static long skipped() {
         return SKIPPED.get();
     }

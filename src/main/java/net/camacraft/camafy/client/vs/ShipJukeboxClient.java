@@ -32,11 +32,11 @@ public final class ShipJukeboxClient {
     private static final int PENDING_TICKS = 100;
     private static final List<Pending> PENDING = new ArrayList<>();
 
-    /** Seconds into its disc the last resumed record started (for the harness). */
+    /** Seconds into its disc the last resumed record started (for tests). */
     public static volatile double lastResumedSeconds = -1.0;
-    /** Discs stopped because their block had gone (for the harness). */
+    /** Discs stopped because their block had gone (for tests). */
     public static volatile int staleStopped;
-    /** Discs resumed on ships (for the harness). */
+    /** Discs resumed on ships (for tests). */
     public static volatile int resumed;
 
     private ShipJukeboxClient() {}

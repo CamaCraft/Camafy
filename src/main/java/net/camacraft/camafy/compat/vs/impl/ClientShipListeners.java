@@ -69,7 +69,7 @@ public final class ClientShipListeners {
         }
     }
 
-    /** How many worlds still have listeners kept here, and how many listeners were taken back (the harness reads them). */
+    /** How many worlds still have listeners kept here, and how many listeners were taken back (read by tests). */
     public static int worldsHeld() {
         synchronized (BY_LEVEL) {
             return BY_LEVEL.size();

@@ -179,7 +179,7 @@ public final class DashboardHeader {
         return top + HEIGHT + 3;
     }
 
-    /** Lines describing the titles (for tests and the pack harness): kind, x, y, w, h, label. */
+    /** Lines describing the titles (for tests): kind, x, y, w, h, label. */
     public static List<String> describe(List<Hit> hits, String[] groupKeys, String[] tabKeys) {
         List<String> out = new ArrayList<>();
         for (Hit hit : hits) {

@@ -16,8 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * Clockwork 0.5's Kelvin duct debug lines ({@code KelvinEdgeRenderer.render}, drawn while the F3 screen is open, from
  * its {@code AFTER_PARTICLES} handler, just before the clouds) switch depth writes and the depth test off and never
- * put them back. The owner (2026-10-12): "when the F3 debug menu is opened, the clouds render extremely glitchy
- * looking": Embeddium draws the clouds in two passes, depth first, then colour where the depth matches, and with the
+ * put them back, and the clouds glitch while F3 is open: Embeddium draws the clouds in two passes, depth first, then colour where the depth matches, and with the
  * depth state Clockwork left the second pass kept only scattered lines of them. This puts the depth state back as
  * Clockwork found it (read only while F3 is open, the only time it draws). Applied only with Clockwork 0.5.x
  * ({@code CamafyMixinPlugin}); plain Mixin, by name.

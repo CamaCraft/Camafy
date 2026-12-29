@@ -62,7 +62,7 @@ public final class TeamVoiceClient {
     private static int tail;
     private static int tailMax = 7;
 
-    /** Packets marked as team voice since the game started (for the harness). */
+    /** Packets marked as team voice since the game started (for tests). */
     public static final AtomicLong MARKED = new AtomicLong();
     /** Packets left unmarked since the game started. */
     public static final AtomicLong UNMARKED = new AtomicLong();

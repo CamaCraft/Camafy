@@ -251,11 +251,9 @@ public final class FlywheelGameTests {
     }
 
     // ---- a source changing its speed while the wheel spins ---------------------------------------------------------
-    // The owner: "when I placed a creative motor to power a flywheel, when I tried to increase the speed of the creative
-    // motor, since the flywheel was already spinning at the motor's default 16 rpm, it would immediately break my
-    // creative motor when I increased the speed, even when it's rotating in the same direction."
+    // Raising the speed of the motor that drives a spinning flywheel must not break the motor.
 
-    /** A motor at 16 RPM with its wheel spun up to 16, raised to 32 (the owner's case): nothing breaks, the wheel follows. */
+    /** A motor at 16 RPM with its wheel spun up to 16, raised to 32: nothing breaks, the wheel follows. */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = 400)
     public static void aRunningMotorRaisedFrom16To32KeepsItsFlywheel(GameTestHelper helper) {
         changeWhileSpinning(helper, 7, 32);
@@ -286,9 +284,9 @@ public final class FlywheelGameTests {
     }
 
     /**
-     * The owner's other reading: a coasting wheel (64 RPM, a drill on it), its motor broken and a new creative motor
-     * placed (16 RPM by default); once the wheel has slowed to it the motor drives; then raised to 32, 48, and turned the
-     * other way: nothing breaks and the wheel follows each time.
+     * A coasting wheel (64 RPM, a drill on it), its motor broken and a new creative motor placed (16 RPM by default): once
+     * the wheel has slowed to it the motor drives. Then raised to 32, 48, and turned the other way: nothing breaks and the
+     * wheel follows each time.
      */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = 1200)
     public static void aMotorPlacedOnACoastingFlywheelCanBeRaised(GameTestHelper helper) {
@@ -435,8 +433,7 @@ public final class FlywheelGameTests {
     }
 
     // ---- how fast a load runs a coasting wheel down ------------------------------------------------------------------
-    // The owner: "if something is being powered by the flywheel and it takes up stress, the flywheel's speed should die
-    // off way faster [...] The more stress on the network, the more the flywheel loses speed."
+    // The more stress on the network, the faster a coasting flywheel loses speed.
 
     /**
      * Six lines spun up to 128 RPM and let coast at once: nothing on one, then a fan (2 SU per RPM), a drill (4), a press

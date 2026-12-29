@@ -62,7 +62,7 @@ import java.util.Locale;
  * Flywheel too. Distant Horizons draws no ships.
  *
  * <p>Off ({@code -Dcamafy.shipSkyLight=false}, or {@code disabledPatches = ["ship_sky_light"]}): nothing of this runs and
- * the mixins are left out. {@link #snapshot()} is for the harness ({@code ship_sky}).
+ * the mixins are left out. {@link #snapshot()} is for tests.
  */
 public final class ShipSkyLight {
     public static final String PATCH = "ship_sky_light";
@@ -101,7 +101,7 @@ public final class ShipSkyLight {
     private static int savedTexture = -1;
     private static int drawingTexture = -1;
 
-    // for the harness
+    // for tests
     private static long drawsCapped, drawsPlain, entityCaps, blockEntityCaps, variantsMade;
 
     private ShipSkyLight() {}
@@ -398,13 +398,13 @@ public final class ShipSkyLight {
         anyCapped = false;
     }
 
-    /** The harness's switch: true draws every ship as before (the caps are still worked out). */
+    /** A test switch: true draws every ship as before (the caps are still worked out). */
     public static void setTestOff(boolean off) {
         testOff = off;
         if (off) anyCapped = false;
     }
 
-    /** One line of state for the harness: each ship's cap and target, the draws, the copies. */
+    /** One line of state for tests: each ship's cap and target, the draws, the copies. */
     public static String snapshot() {
         StringBuilder out = new StringBuilder();
         out.append(String.format(Locale.ROOT, "installed=%s testOff=%s anyCapped=%s baseReady=%s variants=%d made=%d drawsCapped=%d drawsPlain=%d blockEntityCaps=%d entityCaps=%d",

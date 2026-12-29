@@ -186,7 +186,7 @@ public final class CamafyClientConfig {
                         "Serene Seasons works a grass or leaf colour out afresh for every call (the biome's registry entry looked up,",
                         "its tags checked, the season's overlay and saturation applied), and the game's biome blend asks for it 25",
                         "times per block, Xaero's World Map for every map pixel it writes, the chunk builders for every tinted face:",
-                        "7% of the owner's render thread in one profile (2026-11-03), half of it tag checks. On: the answer is cached",
+                        "up to 7% of the render thread, half of it tag checks. On: the answer is cached",
                         "per biome, original colour and season (cleared the moment the season changes, when the world changes, and",
                         "once a minute), and Serene Seasons is asked only for colours not seen yet. Only with Serene Seasons 9.x;",
                         "-Dcamafy.sereneSeasonsColorCache=false leaves it as it is.")
@@ -223,7 +223,7 @@ public final class CamafyClientConfig {
                 .define("fluidInCameraOncePerFrame", true);
         RETRY_SKIN_LOOKUPS = b.comment(
                         "Vanilla asks Mojang for a player's skin once; when that one lookup fails (the session server not answering",
-                        "within 15 s at world load, as happened to the owner on 2026-10-31) the player wears the default skin for the",
+                        "within 15 s at world load) the player wears the default skin for the",
                         "whole session. On: a skin whose lookup brought nothing is asked for again 20 s later, then 60 s, then 180 s",
                         "later (three tries; Mojang allows one lookup of a profile a minute), for this client's own skin and other",
                         "players' alike. A profile Mojang does not know gets the same three tries and then stays as it is.",

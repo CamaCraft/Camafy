@@ -199,9 +199,12 @@ public class ItemBanGameTests {
     public static void aBannedStackLeavesAnotherModsSlots(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         java.util.List<ItemStack> worn = new java.util.ArrayList<>(java.util.List.of(new ItemStack(Items.TNT), new ItemStack(Items.STONE)));
+        // the slots of this test's player only: a new ban sweeps everyone online, and another test may have a player there
+        FakePlayer p = fake(helper.getLevel(), "slots", Vec3.atCenterOf(helper.absolutePos(new BlockPos(1, 2, 1))));
         net.camacraft.camafy.inventory.ExtraSlots.Provider provider = new net.camacraft.camafy.inventory.ExtraSlots.Provider() {
             @Override
             public java.util.List<ItemStack> copy(net.minecraft.server.level.ServerPlayer player) {
+                if (player != p) return java.util.List.of();
                 java.util.List<ItemStack> out = new java.util.ArrayList<>();
                 for (ItemStack stack : worn) out.add(stack.copy());
                 return out;
@@ -209,11 +212,12 @@ public class ItemBanGameTests {
 
             @Override
             public void clear(net.minecraft.server.level.ServerPlayer player) {
-                worn.clear();
+                if (player == p) worn.clear();
             }
 
             @Override
             public int removeIf(net.minecraft.server.level.ServerPlayer player, java.util.function.Predicate<ItemStack> test) {
+                if (player != p) return 0;
                 int before = worn.size();
                 worn.removeIf(test);
                 return before - worn.size();
@@ -221,7 +225,6 @@ public class ItemBanGameTests {
         };
         net.camacraft.camafy.inventory.ExtraSlots.register(provider);
         try {
-            FakePlayer p = fake(helper.getLevel(), "slots", Vec3.atCenterOf(helper.absolutePos(new BlockPos(1, 2, 1))));
             if (BanEnforcement.sweepPlayer(p) != 0 || worn.size() != 2) helper.fail("a sweep with no bans took something from the slots");
             force(server, entry("minecraft:tnt", EnumSet.of(BanKind.INVENTORY)));
             int removed = BanEnforcement.sweepPlayer(p);

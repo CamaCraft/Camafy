@@ -123,6 +123,24 @@ public final class ShipEntities {
     }
 
     /**
+     * Server: what stands for the place {@link #reportedOnShip} names until the player's client says the next, or null for
+     * none. A client reports no place while its player rides, and VS keeps the last one from before: it shows the player
+     * there to everybody else as soon as a ship carries it again.
+     *
+     * @since 0.1.170
+     */
+    public static void setReportedOnShip(Entity entity, @Nullable Vec3 place) {
+        Objects.requireNonNull(entity, "entity");
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return;
+        try {
+            b.setReportedOnShip(entity, place);
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+        }
+    }
+
+    /**
      * The (loaded) ship the entity is standing on, allowing {@code coyoteTicks} ticks since it
      * last stood on it. A bouncing vehicle isn't "standing" on every tick, so a small window
      * (a few ticks) stops the answer flickering between the ship and nothing. Found through
@@ -269,6 +287,46 @@ public final class ShipEntities {
             VsSupport.fail(VsSupport.ENTITIES, t);
             return false;
         }
+    }
+
+    /**
+     * For a body getting off a vehicle that {@code ship} carries (from {@code EntityMountEvent}, before it has left the
+     * vehicle): VS carries it with that ship from this tick on, as anyone who stands on the deck. By itself VS leaves it
+     * out for a tick, and one that is still in the air until it lands, while the deck moves on under it. A body with
+     * nothing of the ship under it is let go of a tick later with the ship's motion ({@link ShipCarry}). Call it on each
+     * side.
+     *
+     * @return false if it couldn't be applied (VS absent, entity untracked)
+     * @since 0.1.170
+     */
+    public static boolean stepOff(Entity entity, ShipRef ship) {
+        Objects.requireNonNull(entity, "entity");
+        if (ship.id() == ShipRef.NO_ID) return false;
+        VsBackend b = VsSupport.ready(VsSupport.ENTITIES);
+        if (b == null) return false;
+        try {
+            if (!b.stepOff(entity, ship.id())) return false;
+            PUT_DOWN.put(entity, entity.tickCount);
+            return true;
+        } catch (Throwable t) {
+            VsSupport.fail(VsSupport.ENTITIES, t);
+            return false;
+        }
+    }
+
+    /** The bodies put down on a ship ({@link #stepOff}), with their tick then. */
+    private static final java.util.Map<Entity, Integer> PUT_DOWN = new com.google.common.collect.MapMaker().weakKeys().makeMap();
+
+    /**
+     * Whether the body was put down on a ship within its last {@code ticks} ticks ({@link #stepOff}): out of a seat or a
+     * vehicle, or where the server put it. The ship carries it from then on, but nobody has measured that yet: whoever
+     * reads its speed finds it standing still in the middle of a ship that isn't.
+     *
+     * @since 0.1.170
+     */
+    public static boolean putDownLately(Entity entity, int ticks) {
+        Integer at = PUT_DOWN.get(entity);
+        return at != null && entity.tickCount - at >= 0 && entity.tickCount - at <= ticks;
     }
 
     /**

@@ -39,7 +39,7 @@ public abstract class LevelRendererTickRateMixin {
         if (level != null && !TickRates.of(level).runsNormally()) ci.cancel();
     }
 
-    @ModifyArg(method = "renderLevel", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;setShaderGameTime(JF)V"), index = 1, require = 0)
+    @ModifyArg(method = "renderLevel", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;setShaderGameTime(JF)V"), require = 0)
     private float camafy$frozenShaderTime(float partialTick) {
         return level == null || TickRates.of(level).runsNormally() ? partialTick : 1.0F;
     }

@@ -22,11 +22,9 @@ import java.util.UUID;
  * Asks Mojang again for a skin whose lookup failed ({@code render.retrySkinLookups} in camafy-client.toml, on;
  * {@code -Dcamafy.retrySkinLookups=false} turns it off, read live).
  *
- * <p>The owner (2026-10-31, main pack): "Something has caused my skin to not show up in the main pack." Their log:
- * thirteen seconds after the world opened, "Couldn't look up profile properties for GameProfile[LunarCama]",
- * {@code AuthenticationUnavailableException: Cannot contact authentication server}, caused by a
- * {@code SocketTimeoutException: Read timed out}: Mojang's session server didn't answer within authlib's 15 s, once
- * (the only such failure in the last ten sessions of either pack). Vanilla asks for a player's skin once: the entry's
+ * <p>A lookup can fail when Mojang's session server doesn't answer within authlib's 15 s
+ * ({@code AuthenticationUnavailableException}, "Couldn't look up profile properties"). Vanilla asks for a player's
+ * skin once: the entry's
  * {@code pendingTextures} flag is set when {@code PlayerInfo.registerTextures} first runs and never cleared, the
  * lookup's callback never comes when the lookup failed, and nothing asks again, so one 15 s hiccup at world load
  * costs the whole session's skin. For the client's own profile vanilla goes through {@code Minecraft.getProfileProperties},

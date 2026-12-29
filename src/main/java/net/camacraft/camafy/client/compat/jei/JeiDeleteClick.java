@@ -17,8 +17,8 @@ import java.lang.reflect.Method;
 import java.util.Optional;
 
 /**
- * JEI 15 asks its cheat handler before the item list's delete handler (15.56.0.205, the main pack's build, and on to
- * 15.63.0.220, in whose router the order is the same; 15.70.0.221 removed the handler): with cheat mode on and an item
+ * JEI 15 asks its cheat handler before the item list's delete handler (15.56.0.205 and on to 15.63.0.220, in whose
+ * router the order is the same; 15.70.0.221 removed the handler): with cheat mode on and an item
  * on the cursor, the list's tooltip says "Click to delete item" but a left click on an item gives
  * that item (under the "Mouse Pickup" give mode it replaces what the cursor held). The mixin
  * {@code client.jei.CheatInputHandlerDeleteFirstMixin} asks {@link #deleteHandlerWouldAct} at the head of

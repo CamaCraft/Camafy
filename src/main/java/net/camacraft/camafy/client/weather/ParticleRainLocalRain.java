@@ -22,7 +22,7 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * Particle Rain's drops are the rain round a weather cell (patch {@code particle_rain_local_rain}, 0.1.158).
  *
- * <p>Particle Rain 4.x (the main pack's) turns the game's own rain and snow sheet off ({@code renderDefaultRain},
+ * <p>Particle Rain 4.x turns the game's own rain and snow sheet off ({@code renderDefaultRain},
  * {@code renderDefaultSnow}) and draws drops and flakes of its own, blown by its wind and tinted by the water's colour
  * of the biome. Round a weather cell Camafy drew the game's sheet itself ({@link LocalPrecipitation}: each column at the
  * rain of its own position), and that sheet came back beside Particle Rain's drops: two rains at once, a straight grey

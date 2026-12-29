@@ -86,7 +86,7 @@ public final class ShipPings {
         sink = clientSink;
     }
 
-    /** Points on ships passed on with a ping so far (for the harness). */
+    /** Points on ships passed on with a ping so far (for tests). */
     public static int passedOn() {
         return passedOn;
     }

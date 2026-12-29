@@ -39,12 +39,12 @@ public final class LightningBlend {
         BlendModeAccessor.camafy$setLastApplied(blend);
     }
 
-    /** For the harness: "applied a kept k", how often the lightning shader was applied and how often its blend would have been overridden. */
+    /** For tests: "applied a kept k", how often the lightning shader was applied and how often its blend would have been overridden. */
     public static String describe() {
         return "applied " + applied + " kept " + kept;
     }
 
-    /** For the harness. */
+    /** For tests. */
     public static void resetCounts() {
         applied = 0L;
         kept = 0L;

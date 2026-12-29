@@ -28,15 +28,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * a rope, glue): a joint's drive turns and pulls its ship with work VS queues as no force, so its gains can't be told
  * from a contact's. Judging them, the governor took a rotor driven at 256 RPM on a bearing on the ground back to
  * 25 rad/s every step while the bearing drove it back to 26.8, forever (dropping every other force queued for it each
- * step, and logging once a second: the owner's ship 53, 2026-10-11); since 0.1.37 they aren't judged.
+ * step, and logging once a second); since 0.1.37 they aren't judged.
  *
  * <p><b>Every force is credited, not judged.</b> Whatever was applied to the ship as a force in the step, by any
  * mod (VMod's physgun, thrusters, a test rig, Camafy's {@code ShipForces} and so Full Stop's responses) or by VS
  * itself (its aerodynamic drag and lift), is read from VS's force queues ({@link ForceLedger}) and summed into one
  * impulse and one angular impulse; the step is judged against the motion those alone would have left. What is
  * judged is what VS's engine adds natively: its contact solver, joints, buoyancy and fluid drag. Before 0.1.19 only
- * forces applied through Camafy were credited, so the governor fought VMod's physgun pulling a ship through lava
- * (2026-10-01).
+ * forces applied through Camafy were credited, so the governor fought VMod's physgun pulling a ship through lava.
  *
  * <p><b>The rule</b> ({@code valkyrienSkies.contactGovernorMarginMps}, M, default 10 m/s; r is the hull's
  * radius, its farthest point from the centre of mass): after a contact step the ship's speed may be at most the
@@ -47,8 +46,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p><b>Fluid drag that overshoots.</b> VS works out the drag of a dense fluid explicitly: once a hull moves fast
  * enough through lava (about 40 m/s for a 3x3 raft) a step's drag takes out more than the whole motion and throws
- * the ship back faster than it came, and every step after more so (measured: a raft shoved into a lava pool's floor
- * by a physgun reached 29,000 m/s with nothing else acting). A step that reversed the motion and made it faster,
+ * the ship back faster than it came, and every step after more so (a raft shoved into a lava pool's floor
+ * by a physgun reaches 29,000 m/s with nothing else acting). A step that reversed the motion and made it faster,
  * in a fluid, is that: the share of the motion the drag took out, R (above 2), is in the numbers, and the stable
  * answer the drag should have given, the motion over 1 + R, is set instead. VS's own drag is never switched off.
  *

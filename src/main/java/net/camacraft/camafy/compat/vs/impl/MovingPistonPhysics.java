@@ -16,8 +16,8 @@ import org.valkyrienskies.mod.api.events.RegisterBlockStateEvent;
  * alone, and for a moving piston that is no shape at all, which VS takes for a full solid cube: the moment a piston
  * starts to extend, a whole solid block appears in the head's cell - inside the hull of the ship it pushes, or (a
  * ship's own piston) inside the wall it pushes against - and VS shoves the two apart at once, violently and in any
- * direction, before the head has moved at all. Pistons "phased through ships and pushed them out slowly", flung them,
- * spun them, and broke blocks.
+ * direction, before the head has moved at all. Ships sank into pistons and were pushed out slowly, or were flung and spun,
+ * and blocks broke.
  *
  * <p>Here a moving piston has no physics shape: through VS's own {@code registerBlockStateEvent} (its public API, no
  * mixin) every {@code moving_piston} state is registered as an empty liquid (no density, no drag), which neither

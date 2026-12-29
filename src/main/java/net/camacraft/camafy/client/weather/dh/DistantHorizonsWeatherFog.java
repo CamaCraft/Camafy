@@ -9,9 +9,9 @@ import org.jetbrains.annotations.Nullable;
  * its LOD terrain by its own far-fog settings, as a share of its LOD render distance, so under a weather that had
  * closed the view to 64 blocks the LOD hills beyond stood clear. Through DH's before-fog event (API 7, DH 2.3+) the
  * frame's LOD fog is blended from DH's own toward the weather's by how far the weather is into its pull
- * ({@link net.camacraft.camafy.client.weather.WeatherFog#blend}): 0.1.41 set the weather's fog outright, which
- * fogged every LOD out at the render distance the moment a cell was entered (the owner: "distant horizons chunks
- * vanish ... and the fog snaps into place"); DH's own settings hold outside weather. No DH type is named here:
+ * ({@link net.camacraft.camafy.client.weather.WeatherFog#blend}). Setting the weather's fog outright would fog every
+ * LOD out at the render distance the moment a cell was entered; DH's own settings hold outside weather. No DH type is
+ * named here:
  * {@link DistantHorizonsWeatherFogImpl} has them and is only loaded when DH with a new enough API is present.
  *
  * @since 0.1.41
@@ -51,7 +51,7 @@ public final class DistantHorizonsWeatherFog {
         }
     }
 
-    /** For the harness: the fog last handed to DH ("own", or "start-end w=weight" in blocks). */
+    /** For tests: the fog last handed to DH ("own", or "start-end w=weight" in blocks). */
     public static String describe() {
         return ready ? DistantHorizonsWeatherFogImpl.describe() : "no-dh";
     }

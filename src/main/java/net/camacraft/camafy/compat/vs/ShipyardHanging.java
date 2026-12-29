@@ -19,7 +19,7 @@ import java.util.List;
  * box ({@code level.getEntities(this, box, hanging)}). Valkyrien Skies answers that last search in the world, at the ship's
  * pose, with the box of the turned box (its {@code get_entities} mixin moves the box out of the shipyard), and at a roll or
  * a yaw that is not a right angle that grown box reaches the frames beside it: a row of frames on a turning ship popped off
- * one after another (harness {@code ll_frame_turn}, VS 2.4.11: 60 failed checks over 40 angles, 12 of 14 dropped).
+ * one after another (VS 2.4.11).
  *
  * <p>When vanilla's answer is no for an entity in the shipyard, this asks vanilla's rule again with the overlap judged as
  * vanilla means it, on the entities' own boxes in the shipyard, where nothing turns. The other parts stay vanilla's: a frame

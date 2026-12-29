@@ -13,14 +13,14 @@ import java.util.WeakHashMap;
 
 /**
  * A coat's drip lands in the drip's own colour. The drips ({@link CoatDrips}) are vanilla's falling-water particle
- * tinted to the liquid, and vanilla lands that particle as its untinted water splash: a gasoline or honey drip hit the
- * ground in water's blue (the owner's report, 2026-10-10). A drip marked here lands as a small landing drop (vanilla's
+ * tinted to the liquid, and vanilla lands that particle as its untinted water splash, so a gasoline or honey drip would
+ * hit the ground in water's blue. A drip marked here lands as a small landing drop (vanilla's
  * honey/lava landing particle, whose texture is white) in the falling drip's colour, short-lived like a splash for a
  * thin liquid and lingering like honey's for a thick one ({@code mixin.client.DripLandColourMixin}).
  *
  * <p>Since 0.1.119 a marked drip that falls into a liquid ends at its surface, without a landing, as vanilla's water
- * drip does in still water (vanilla ends a drip only in its own liquid's source: a coat's drip fell through flowing
- * water, lava or a modded liquid and landed on the bottom).
+ * drip does in still water (vanilla ends a drip only in its own liquid's source, so a coat's drip would fall through
+ * flowing water, lava or a modded liquid and land on the bottom).
  *
  * <p>Particles may tick off the render thread (AsyncParticles), so the marks are a synchronised weak map.
  */

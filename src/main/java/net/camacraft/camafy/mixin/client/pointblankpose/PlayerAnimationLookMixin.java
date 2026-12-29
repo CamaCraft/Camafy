@@ -25,10 +25,10 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * inventory's paper doll, {@link GuiEntityRender}), which is what the screen check was for. Plain Mixin, by name
  * ({@code @Pseudo}, production names: Point Blank is a production-only mod here), client only, applied only with Point
  * Blank 2.2 and Player Animator ({@code CamafyMixinPlugin}). The redirects are of Point Blank's own private method; their
- * priority is above 1000 and nothing is required, so another mod's change there wins and this one is skipped.</p>
+ * priority is below 1000 and nothing is required, so another mod's change there wins and this one is left out.</p>
  */
 @Pseudo
-@Mixin(targets = "com.vicmatskiv.pointblank.compat.playeranimator.PlayerAnimationPartGroup", remap = false, priority = 1500)
+@Mixin(targets = "com.vicmatskiv.pointblank.compat.playeranimator.PlayerAnimationPartGroup", remap = false, priority = 900)
 public abstract class PlayerAnimationLookMixin {
     /** The hand asked is the drawn player's ({@code player}, the method's own argument), not this client's player's. */
     @Redirect(method = "correctRotation(Lnet/minecraft/world/entity/player/Player;Ljava/lang/String;)Ljava/util/Optional;",

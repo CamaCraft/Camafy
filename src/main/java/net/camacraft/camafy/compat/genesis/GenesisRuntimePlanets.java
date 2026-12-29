@@ -43,13 +43,12 @@ import java.util.stream.Stream;
 
 /**
  * Worlds made while the server runs as VS Genesis planets ({@code genesis.runtimeWorldPlanets}; empty by default since
- * 0.1.50, when the owner wanted a planet only by command: {@code /planet create}, {@code moon} or {@code add}).
+ * 0.1.50: a planet is made by command, {@code /planet create}, {@code moon} or {@code add}).
  *
  * <p><b>Why:</b> Genesis keeps its bodies in a datapack registry ({@code genesis:celestials}) whose ids are dimension ids
  * ({@code minecraft:overworld} is Earth, {@code genesis:moon} the moon), reads it fresh wherever it needs a body, and
- * syncs it to clients at login. A world of Multiworld's has no body: Genesis drew vanilla's sun and moon over it (the
- * owner, 2026-10-23: "When I went to another overworld, it showed the normal vanilla sun and moon"), a ship flying up out
- * of it never reached space, and space had no planet to land on for it.
+ * syncs it to clients at login. A world of Multiworld's has no body: Genesis draws vanilla's sun and moon over it, a ship
+ * flying up out of it never reaches space, and space has no planet to land on for it.
  *
  * <p><b>How:</b> each world a world mod made ({@link FantasyWorlds#madeByWorldMod}: one of Fantasy's, or one in
  * Multiworld's world list, which vanilla opens as an ordinary level from the next start) that the setting names and
@@ -127,7 +126,7 @@ public final class GenesisRuntimePlanets {
         });
     }
 
-    /** The planets this session made live, by world (for the harness). */
+    /** The planets this session made live, by world (for tests). */
     public static Map<ResourceLocation, JsonObject> addedThisSession() {
         return Map.copyOf(ADDED);
     }

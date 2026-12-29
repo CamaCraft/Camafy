@@ -112,7 +112,7 @@ final class DefaultWeights {
             "minecraft:furnace_minecart=400",
             "minecraft:tnt_minecart=250",
             // other mods' vehicles: weighed by hitbox an Automobility car came to 99 kg, light enough for a player to drag
-            // on a lead (the owner wants cars heavy: they tow, they aren't towed); RIAutomobility's bigger cars (lorry, DMC-12)
+            // on a lead (cars are meant to be heavy: they tow, they aren't towed); RIAutomobility's bigger cars (lorry, DMC-12)
             // and its multi-part hitbox entity, which mustn't add a second weight to what the car already weighs
             "automobility:automobile=1000",
             "riautomobility:riautomobile=1500",

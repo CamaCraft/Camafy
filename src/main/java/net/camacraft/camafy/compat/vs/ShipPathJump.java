@@ -62,7 +62,7 @@ final class ShipPathJump {
     private record Guard(WeakReference<Entity> entity, long shipId, long until) {}
 
     private static final List<Guard> GUARDS = new ArrayList<>();
-    /** For tests and the harness: bodies let go of and seated riders put down at jumps, and clients told. */
+    /** For tests: bodies let go of and seated riders put down at jumps, and clients told. */
     static volatile int released, unseated, told, answered;
 
     private ShipPathJump() {}
@@ -139,6 +139,7 @@ final class ShipPathJump {
         bodies.addAll(level.players());
         for (Entity e : bodies) {
             boolean wasOn = ShipEntities.letGo(e, id, false);
+            if (wasOn && e instanceof ServerPlayer player) AboardPlace.forget(player);
             if (wasOn) released++;
             if (wasOn || box != null && box.intersects(e.getBoundingBox())) GUARDS.add(new Guard(new WeakReference<>(e), id, until));
         }
@@ -153,10 +154,12 @@ final class ShipPathJump {
         }
         float yaw = rider.getYRot(), pitch = rider.getXRot();
         rider.stopRiding();
+        // who gets up aboard is put down on the ship and goes on with it: not here
+        ShipEntities.letGo(rider, ref.id(), false);
+        if (rider instanceof ServerPlayer player) AboardPlace.forget(player);
         rider.moveTo(at.x, at.y, at.z, yaw, pitch);
         // a player's client is told where it is now (a fake player's connection ignores it)
         if (rider instanceof ServerPlayer player && player.connection != null) player.connection.teleport(at.x, at.y, at.z, yaw, pitch);
-        ShipEntities.letGo(rider, ref.id(), false);
         GUARDS.add(new Guard(new WeakReference<>(rider), ref.id(), level.getGameTime() + GUARD_TICKS));
         unseated++;
     }

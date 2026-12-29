@@ -30,7 +30,7 @@ import java.util.UUID;
  * The mod keeps a copy of each death in {@code WorldGraveData} for its {@code /restoregrave} command.
  *
  * <p>Read once; {@link #ready()} is false when a member is missing (another version), and then nothing here is used.
- * Written for Enigmatic Graves 1.8 (the fork the main pack runs); another version stands down unless
+ * Written for a fork of Enigmatic Graves 1.8; another version stands down unless
  * {@code -Dcamafy.graveRulesAnyVersion=true}.
  */
 final class GraveAccess {

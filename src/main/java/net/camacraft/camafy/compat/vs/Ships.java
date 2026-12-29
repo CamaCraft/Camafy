@@ -6,6 +6,7 @@ import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -29,6 +30,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Valkyrien Skies world queries. Every method works (and answers as if there were no ships)
@@ -454,6 +456,18 @@ public final class Ships {
         if (hit.getType() != HitResult.Type.BLOCK || !inShipyard(level, hit.getBlockPos())) return null;
         ShipRef ship = managing(level, hit.getBlockPos());
         return ship == null ? null : ship.faceNormal(hit.getDirection());
+    }
+
+    /**
+     * Runs {@code what} while the player stands and looks as seen from the ship that has the block at {@code pos}, as VS does
+     * for a block item: code that turns a block by its player's look then has it the right way round on a turned ship. For a
+     * block of the world it just runs.
+     *
+     * @since 0.1.170
+     */
+    public static <T> T inShipFrame(Player player, BlockPos pos, Supplier<T> what) {
+        VsBackend b = inShipyard(player.level(), pos) ? VsSupport.ready(VsSupport.EXTRAS) : null;
+        return b == null ? what.get() : b.inShipFrame(player, pos, what);
     }
 
     // ---- physics data ------------------------------------------------------------------------

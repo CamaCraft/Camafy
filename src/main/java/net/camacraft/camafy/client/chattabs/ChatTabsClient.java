@@ -143,24 +143,24 @@ public final class ChatTabsClient {
         return on && tabs.size() > 1;
     }
 
-    /** The tab shown (for the pack harness). */
+    /** The tab shown (for tests). */
     public static String viewed() {
         return viewed;
     }
 
-    /** The tab the server sends this player's lines to (for the pack harness). */
+    /** The tab the server sends this player's lines to (for tests). */
     public static String talksOn() {
         return active;
     }
 
-    /** The tabs' ids, in their order (for the pack harness). */
+    /** The tabs' ids, in their order (for tests). */
     public static List<String> tabIds() {
         List<String> out = new ArrayList<>();
         for (Tab t : tabs) out.add(t.id());
         return out;
     }
 
-    /** The lines a tab holds, newest first, as text (for the pack harness). */
+    /** The lines a tab holds, newest first, as text (for tests). */
     public static List<String> linesOf(String id) {
         List<String> out = new ArrayList<>();
         List<GuiMessage> l = LISTS.get(id);
@@ -168,7 +168,7 @@ public final class ChatTabsClient {
         return out;
     }
 
-    /** Whether the player may talk in the tab {@code id}, or null for a tab they don't have (for the pack harness). */
+    /** Whether the player may talk in the tab {@code id}, or null for a tab they don't have (for tests). */
     @Nullable
     public static Boolean canSend(String id) {
         Tab t = tab(id);
@@ -180,14 +180,14 @@ public final class ChatTabsClient {
         return UNREAD.getOrDefault(id, 0);
     }
 
-    /** Where a tab was last drawn on the open chat, {x0, y0, x1, y1} in GUI pixels, or null (for the pack harness). */
+    /** Where a tab was last drawn on the open chat, {x0, y0, x1, y1} in GUI pixels, or null (for tests). */
     @Nullable
     public static int[] tabBox(String id) {
         for (Box b : boxes) if (b.id().equals(id)) return new int[]{b.x0(), b.y0(), b.x1(), b.y1()};
         return null;
     }
 
-    /** How many lines went into a tab not shown (for the pack harness). */
+    /** How many lines went into a tab not shown (for tests). */
     public static int linesFiled() {
         return linesFiled;
     }
@@ -247,7 +247,7 @@ public final class ChatTabsClient {
         PENDING.put(mix(kind, key), tab);
     }
 
-    /** How many channel marks this client got (for the pack harness). */
+    /** How many channel marks this client got (for tests). */
     public static int tagsReceived() {
         return tagsReceived;
     }
@@ -363,12 +363,12 @@ public final class ChatTabsClient {
             this.viewed = viewed;
         }
 
-        /** The ids of the tabs kept (for the log and the pack harness). */
+        /** The ids of the tabs kept (for the log and tests). */
         public List<String> tabIds() {
             return new ArrayList<>(tabs.keySet());
         }
 
-        /** How many lines are kept in the tab {@code id} (for the pack harness). */
+        /** How many lines are kept in the tab {@code id} (for tests). */
         public int lines(String id) {
             Parked p = tabs.get(id);
             return p == null ? 0 : p.lines().size();
@@ -503,12 +503,12 @@ public final class ChatTabsClient {
         while (list.size() > max) list.remove(list.size() - 1);
     }
 
-    /** The tabs carried over a switch that wait for a server to name them (for the pack harness). */
+    /** The tabs carried over a switch that wait for a server to name them (for tests). */
     public static List<String> parkedIds() {
         return new ArrayList<>(PARKED.keySet());
     }
 
-    /** How many switches handed their tabs back (for the pack harness). */
+    /** How many switches handed their tabs back (for tests). */
     public static int carriesRestored() {
         return carriesRestored;
     }

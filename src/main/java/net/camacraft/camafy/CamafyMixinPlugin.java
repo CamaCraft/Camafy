@@ -2,6 +2,7 @@ package net.camacraft.camafy;
 
 import net.minecraftforge.fml.loading.LoadingModList;
 import net.minecraftforge.fml.loading.moddiscovery.ModFileInfo;
+import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 import org.objectweb.asm.tree.ClassNode;
 import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
@@ -23,6 +24,8 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     /** Mixins that fix Valkyrien Skies 2.4.11 and must not apply to anything else. */
     private static final Set<String> VS_2_4_11_ONLY = Set.of(
             "net.camacraft.camafy.mixin.vs.ClearedChunkHeightmapsMixin",
+            "net.camacraft.camafy.mixin.vs.ShipMotionGlideMixin",
+            "net.camacraft.camafy.mixin.client.vs.MinecartGlideAboardMixin",
             "net.camacraft.camafy.mixin.vs.EntitySectionStorageShipLoadMixin",
             "net.camacraft.camafy.mixin.vs.SeamlessChunksManagerListenersMixin",
             "net.camacraft.camafy.mixin.vs.ShipTerrainMoveSavedMixin",
@@ -40,6 +43,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.vs.EntityShipStandWallMixin",
             "net.camacraft.camafy.mixin.vs.EntityWallContactMoveTailMixin",
             "net.camacraft.camafy.mixin.vs.EntityDraggerCarryMixin",
+            "net.camacraft.camafy.mixin.vs.EntityDraggerSneakMixin",
+            "net.camacraft.camafy.mixin.vs.PlayerShipMotionWordMixin",
+            "net.camacraft.camafy.mixin.vs.ServerPlayerShipWordMixin",
+            "net.camacraft.camafy.mixin.vs.ServerMoveBesideBodiesMixin",
             "net.camacraft.camafy.mixin.vs.MoveControlShipJumpMixin",
             "net.camacraft.camafy.mixin.vs.FireBlockShipSpreadMixin",
             "net.camacraft.camafy.mixin.vs.UseOnContextShipRotationMixin",
@@ -48,6 +55,7 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             "net.camacraft.camafy.mixin.vs.ShipUnloadKeepChunksMixin",
             "net.camacraft.camafy.mixin.vs.ServerShipWorldDimensionsMixin",
             "net.camacraft.camafy.mixin.vs.ShipTeleportSpeedMixin",
+            "net.camacraft.camafy.mixin.vs.VsPacketsOnGameThreadsMixin",
             "net.camacraft.camafy.mixin.vs.ChunkMapVsTerrainScanMixin",
             "net.camacraft.camafy.mixin.vs.ServerLevelVsTerrainScanArmMixin",
             "net.camacraft.camafy.mixin.vs.ServerLevelVsTerrainScanDisarmMixin",
@@ -57,11 +65,16 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
 
     /** Mixins that only act with Valkyrien Skies (any version): left out without it (compat.vs.ShipJukebox). */
     private static final Set<String> VS_ANY = Set.of(
-            "net.camacraft.camafy.mixin.vs.JukeboxBlockEntityShipMixin");
+            "net.camacraft.camafy.mixin.vs.JukeboxBlockEntityShipMixin",
+            "net.camacraft.camafy.mixin.vs.ServerTeleportAboardMixin",
+            "net.camacraft.camafy.mixin.vs.ServerPlayerPutDownMixin",
+            "net.camacraft.camafy.mixin.vs.ServerPlayerReachAboardMixin",
+            "net.camacraft.camafy.mixin.vs.PlayerTouchAboardMixin",
+            "net.camacraft.camafy.mixin.client.vs.ClientTeleportAboardMixin");
     /** VMod 1.9's paste queue (VModUnfreezeMergeMixin, valkyrienSkies.vmodPastesAllLetGo): only with VMod 1.9.x. */
     private static final String VMOD_MIXINS = "net.camacraft.camafy.mixin.vmod.";
 
-    /** The fix for C2ME 0.2.0-alpha.13's storage thread (compat.c2me.C2meStorageWake): only with that build of it. */
+    /** The fixes for C2ME 0.2.0-alpha.13's chunk storage (compat.c2me): only with that build of it. */
     private static final String C2ME_MIXINS = "net.camacraft.camafy.mixin.c2me.";
     /** Fluid-logging's mixins into Embeddium's chunk meshing: only with Embeddium installed. */
     private static final String EMBEDDIUM_MIXINS = "net.camacraft.camafy.mixin.client.embeddium.";
@@ -224,6 +237,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         // 0.1.110: a patch's mixins only while the patch is on ([patches] in camafy-common.toml, off by default)
         if (!net.camacraft.camafy.patch.Patches.mixinAllowed(mixinClassName)) return false;
+        if (mixinClassName.endsWith("FluidLogMixin") && hasMod("fluidlogged")) {
+            // 0.1.170: Fluidlogged keeps liquids in blocks at the same calls: it has them (liquid.logging.FluidLogging)
+            return false;
+        }
         if (mixinClassName.equals("net.camacraft.camafy.mixin.client.PlayerModelPronePoseMixin")) {
             // 0.1.106: a player lying on land looks and aims along their view (client.render.PronePose)
             return !"false".equals(System.getProperty("camafy.proneLooksAlongTheView"));
@@ -243,6 +260,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.equals("net.camacraft.camafy.mixin.client.renderscale.RenderScaleCopyMixin")) {
             // 0.1.167: RenderScale 2.0.0-beta.1 copies its picture without blending (client.compat.renderscale.RenderScaleCopy)
             return modVersionStartsWith("renderscale", "2.0.0-beta.1") && !"false".equals(System.getProperty("camafy.renderScaleOpaqueCopy"));
+        }
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.client.renderscale.RenderScaleFabulousMixin")) {
+            // 0.1.170: Fabulous graphics' layers are combined into the picture RenderScale has the world drawn into
+            return hasMod("renderscale");
         }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.client.flerovium.")) {
             // 0.1.107: a Backported Spears spear's icon drawn once with Flerovium (client.compat.flerovium.SpearIcons)
@@ -291,6 +312,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             // 0.1.134: Jade 11 shows nothing of what a container Locks Reforged keeps locked holds (compat.jade.JadeLockedStorage)
             return modVersionStartsWith("jade", "11.") && hasMod("locks") && !"false".equals(System.getProperty("camafy.jadeLockedStorage"));
         }
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.smoothmovement.LivingEntityStretchedPullMixin")) {
+            // 0.1.170: what pulls a body in the time Smooth Movement 3.x adds to its tick (compat.smoothmovement.SmoothMovementPull)
+            return modVersionStartsWith("smoothmovement", "1.20.1-3.") && !"false".equals(System.getProperty("camafy.smoothMovementPull"));
+        }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.smoothmovement.")) {
             // 0.1.134: Smooth Movement 3.x judges lag against /tick's rate and stands down while frozen, stepped or sprinting (compat.smoothmovement.SmoothMovementTicks)
             return modVersionStartsWith("smoothmovement", "1.20.1-3.") && !"false".equals(System.getProperty("camafy.smoothMovementTickRate"));
@@ -310,6 +335,27 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.multiworld.")) {
             // 0.1.139: Multiworld's portal wand only for players who may make portals (compat.multiworld.MultiworldWand)
             return hasMod("multiworld") && !"false".equals(System.getProperty("camafy.multiworldWandStaffOnly"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.petrolpark.")) {
+            // 0.1.170: the message that lays a pneumatic tube held to what a tube can be (compat.petrolpark.TubeGuard)
+            return hasMod("petrolpark") && !"false".equals(System.getProperty("camafy.pneumaticTubeGuard"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.quark.")) {
+            // 0.1.170: Quark's crate keeps the storage it made, and hands each item out once (patch quark_crate_storage)
+            return hasMod("quark");
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.locks.")) {
+            // 0.1.170: a ship's new chunks are no new land with treasure in it (patch locks_on_ships)
+            return hasMod("locks") && vsVersion() != null;
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.fallingtrees.")) {
+            // 0.1.170: Falling Trees 1.x fells the trees TreeChop chops through (compat.fallingtrees.TreeHandOver), and names
+            // who felled the tree that hits somebody (FallingTreeDamage); 0.13 worked with TreeChop on its own
+            return modVersionFrom("fallingtrees", "1.0") && (!mixinClassName.endsWith("ChopMixin") || hasMod("treechop"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.carryon.") && mixinClassName.endsWith("ShipMixin")) {
+            // 0.1.170: what is carried aboard ships (compat.carryon.CarryOnShips), from the first Carry On with these methods on
+            return vsVersion() != null && modVersionFrom("carryon", "2.1.6");
         }
         if (mixinClassName.startsWith(MULTIMINE_GUARD_MIXINS)) {
             return hasMod("multimine") && !"false".equals(System.getProperty("camafy.multimineGuard"));
@@ -341,6 +387,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             return net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.mode() == net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.Mode.REPAIR
                     && net.camacraft.camafy.compat.chunksfadein.ChunksFadeInDh.dh34();
         }
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.client.distanthorizons.DhShaderProgramCfiSourceMixin")) {
+            // 0.1.170: Chunks Fade In's lines in DH 3.5's LOD vertex shader (compat.chunksfadein.ChunksFadeInDh35); its own gate, before the package's
+            return hasMod("chunksfadein") && modVersionInLine("distanthorizons", "3.5");
+        }
         if (mixinClassName.equals(DH_FRAME_PROGRAM_MIXIN)) {
             // 0.1.67: Chunks Fade In's per-LOD uniform only on DH's own program; 0.1.148: with any Chunks Fade In beside DH,
             // not only where Camafy repairs it (3.0.30 raised the same error per LOD buffer: 196 fps against 399)
@@ -350,17 +400,19 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.equals("net.camacraft.camafy.mixin.client.distanthorizons.DhTintWithoutLevelBlocksMixin")
                 || mixinClassName.equals("net.camacraft.camafy.mixin.client.distanthorizons.DhTintLevelBlocksMixin")) {
             // 0.1.161: a block colour's questions about blocks answered from DH's LOD data (client.season.dh.DhTintBlocks):
-            // written against DH 3.4's two tint stand-ins; its own gate, before the package's
-            return modVersionInLine("distanthorizons", "3.4") && !"false".equals(System.getProperty("camafy.dhTintBlocks"));
+            // written against DH 3.4's two tint stand-ins (the same in 3.5); its own gate, before the package's
+            return (modVersionInLine("distanthorizons", "3.4") || modVersionInLine("distanthorizons", "3.5"))
+                    && !"false".equals(System.getProperty("camafy.dhTintBlocks"));
         }
         if (mixinClassName.equals("net.camacraft.camafy.mixin.client.distanthorizons.DhReducingListColumnsMixin")) {
             // 0.1.161: a LOD column cut down without joining what floats to the ground (client.season.dh.DhLodColumns):
-            // written against DH 3.4's reducer; its own gate, before the package's
-            return modVersionInLine("distanthorizons", "3.4") && !"false".equals(System.getProperty("camafy.dhLodColumns"));
+            // written against DH 3.4's reducer (the same in 3.5); its own gate, before the package's
+            return (modVersionInLine("distanthorizons", "3.4") || modVersionInLine("distanthorizons", "3.5"))
+                    && !"false".equals(System.getProperty("camafy.dhLodColumns"));
         }
         if (mixinClassName.equals(DH_LOD_NEAR_CLIP_MIXIN)) {
             // 0.1.64: the same hook hides the LODs while the camera is in a fluid (its own -D switch)
-            return (modVersionInLine("distanthorizons", "3.3") || modVersionInLine("distanthorizons", "3.4"))
+            return (modVersionInLine("distanthorizons", "3.3") || modVersionInLine("distanthorizons", "3.4") || modVersionInLine("distanthorizons", "3.5"))
                     && !("false".equals(System.getProperty("camafy.dhLodsStartAtVanillaFade"))
                     && "false".equals(System.getProperty("camafy.dhLodsHiddenInFluids")));
         }
@@ -462,8 +514,19 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.zps.")) return modVersionStartsWith("zps", "1.20.1-2.7.");
         if (mixinClassName.startsWith(VMOD_MIXINS)) return modVersionStartsWith("the_vmod", "1.9.");
         if (VS_ANY.contains(mixinClassName)) return vsVersion() != null;
+        if (mixinClassName.startsWith(EMBEDDIUM_MIXINS + "EmbeddiumShipRegion")) {
+            // 0.1.170: small buffers for the regions of ships (client.vs.ShipRegionBuffers)
+            return hasMod("embeddium") && hasMod("valkyrienskies") && !"false".equals(System.getProperty("camafy.shipGraphicsMemory"));
+        }
         if (mixinClassName.startsWith(EMBEDDIUM_MIXINS)) return hasMod("embeddium");
-        if (mixinClassName.startsWith(FLYWHEEL_MIXINS)) return isFlywheel10();
+        if (mixinClassName.startsWith(FLYWHEEL_MIXINS)) {
+            String name = mixinClassName.substring(FLYWHEEL_MIXINS.length());
+            if (name.startsWith("FlywheelDrawStage") || name.equals("FlywheelIndirectGroupsAccessor") || name.equals("PropulsionDrawStagesMixin")) {
+                // 0.1.170: each kind of instance in one of Create: Propulsion's two passes (client.render.FlywheelDrawStages)
+                return hasMod("createpropulsion") && hasFlywheel10() && !"false".equals(System.getProperty("camafy.propulsionDrawsOnce"));
+            }
+            return isFlywheel10();
+        }
         if (mixinClassName.startsWith(THIRST_MIXINS)) return hasMod("thirst");
         if (mixinClassName.startsWith(IRONS_MIXINS)) {
             return modVersionStartsWith("irons_spellbooks", "1.20.1-3.") && !"false".equals(System.getProperty("camafy.ironsSpellsAllies"));
@@ -519,7 +582,7 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         return flywheel != null && !flywheel.getMods().isEmpty() && flywheel.getMods().get(0).getVersion().toString().startsWith("1.0.");
     }
 
-    /** Whether C2ME's chunk IO rewrite is loading in the one build its storage-thread fix was written against. */
+    /** Whether C2ME's chunk IO rewrite is loading in the one build its storage fixes were written against. */
     private static boolean isC2meAlpha13() {
         LoadingModList mods = LoadingModList.get();
         if (mods == null) return false;
@@ -527,8 +590,8 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (c2me == null || c2me.getMods().isEmpty()) return false; // no C2ME: nothing to fix
         String version = c2me.getMods().get(0).getVersion().toString();
         if (version.startsWith("0.2.0+alpha.13")) return true;
-        LoggerFactory.getLogger("Camafy").warn("Camafy: C2ME {} isn't the 0.2.0+alpha.13 its storage-thread fix was written for;"
-                + " it is left out", version);
+        LoggerFactory.getLogger("Camafy").warn("Camafy: C2ME {} isn't the 0.2.0+alpha.13 its storage fixes were written for;"
+                + " they are left out", version);
         return false;
     }
 
@@ -538,6 +601,14 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
         if (mods == null) return false;
         ModFileInfo file = mods.getModFileById(modId);
         return file != null && !file.getMods().isEmpty() && file.getMods().get(0).getVersion().toString().startsWith(prefix);
+    }
+
+    /** Whether a mod is loading in version {@code first} or a later one. */
+    private static boolean modVersionFrom(String modId, String first) {
+        LoadingModList mods = LoadingModList.get();
+        if (mods == null) return false;
+        ModFileInfo file = mods.getModFileById(modId);
+        return file != null && !file.getMods().isEmpty() && file.getMods().get(0).getVersion().compareTo(new DefaultArtifactVersion(first)) >= 0;
     }
 
     /**
@@ -638,5 +709,9 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        // by name and without a check of its own: nothing else would say that crates lose their items again
+        if (mixinClassName.equals("net.camacraft.camafy.mixin.quark.CrateStorageMixin") && targetClass.methods.stream().noneMatch(m -> m.name.equals("itemHandler"))) {
+            LoggerFactory.getLogger("Camafy").warn("Camafy: this version of Quark keeps its crates' items another way; the patch quark_crate_storage does nothing for it");
+        }
     }
 }

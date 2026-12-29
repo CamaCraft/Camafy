@@ -13,8 +13,8 @@ import net.minecraft.world.level.Level;
  *
  * <p><b>Why:</b> Stellar View draws its stars and galaxy from a "view center" named after the dimension (a resource
  * pack's {@code assets/<namespace>/stellarview/view_centers/<path>.json}) and ships them for the overworld, the End, the
- * Aether and the Twilight Forest. A world made while the server ran (Multiworld's {@code camacraft:test}, 2026-10-23) has
- * none: its sky had no Stellar View stars at all, on its own or under VS Genesis' sky (Space Events draws Stellar View's
+ * Aether and the Twilight Forest. A world made while the server runs (by Multiworld, for one) has
+ * none: its sky has no Stellar View stars at all, on its own or under VS Genesis' sky (Space Events draws Stellar View's
  * deep sky behind Genesis' bodies only where a view center exists).
  *
  * <p><b>How:</b> Stellar View looks every view center up by id ({@code ViewCenters}: present, get, draw); for the id of
@@ -22,7 +22,7 @@ import net.minecraft.world.level.Level;
  * kind ({@link Dimensions#kind}: an overworld-type world the overworld's, an End-type world the End's; mixin
  * {@code mixin.client.stellarview.ViewCentersByKindMixin}, applied only with Stellar View 0.x). A VS Genesis planet or
  * moon of another type ({@link Celestials#bodyOf}: Genesis' moon, Camafy's {@code /planet create ... moon}) shows the
- * overworld's: the same deep sky over every body (the owner on a moon of the Moon, 2026-10-24: no stars; Nether-type
+ * overworld's: the same deep sky over every body (Nether-type
  * worlds have no sky to show them in and stay bare). Ids of other worlds and worlds of other kinds are left as they are,
  * and a resource pack's own view center for the world wins. Since 0.1.47.
  */

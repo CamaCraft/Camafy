@@ -35,12 +35,12 @@ public final class C2meStorageWake {
         return CamafyConfig.c2meStorageThreadsAlwaysWake();
     }
 
-    /** Counts a wake-up given after a request (for the pack harness). */
+    /** Counts a wake-up given after a request (for tests). */
     public static void woke() {
         WAKES.incrementAndGet();
     }
 
-    /** How many wake-ups were given after requests (for the pack harness). */
+    /** How many wake-ups were given after requests (for tests). */
     public static long wakes() {
         return WAKES.get();
     }

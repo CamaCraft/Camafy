@@ -21,9 +21,9 @@ import org.joml.Vector3f;
  * <p>About fifteen callers ask the camera which fluid it is in every frame: vanilla's fog colour and fog setup, Forge's fog
  * events (Alex's Mobs), Oculus' uniforms, Distant Horizons' fog state, Space Events' foggy liquids, Stellar View, Embeddium's
  * sky and clouds, Backported Clouds. Each answer reads up to six fluid states and five block states round the near plane,
- * and in the owner's pack every one of those reads goes through Valkyrien Skies' client chunk lookup, VS's
- * {@code fluid_camera_fix} (every empty read is retried in the nearby ships' coordinates) and Clockwork's wrap (a second
- * read): 9.2% of the render thread in the owner's profile of 2026-10-29.
+ * and with Valkyrien Skies each of those reads goes through its client chunk lookup, its {@code fluid_camera_fix} (every
+ * empty read is retried in the nearby ships' coordinates) and Clockwork's wrap (a second read): about 9% of the render
+ * thread in a large pack.
  *
  * <p>The answer is kept only where it can't change: inside {@code GameRenderer.renderLevel} (after Valkyrien Skies has moved
  * its ships for the frame at the start of {@code render}; the window closes at the end of {@code renderLevel} and at both ends
@@ -40,11 +40,11 @@ public final class FluidInCamera {
     private FluidInCamera() {
     }
 
-    /** The harness's live override of the switch (null: the config). */
+    /** A test's live override of the switch (null: the config). */
     public static volatile Boolean override;
-    /** Every repeat also works the answer out uncached and counts any difference ({@code -Dcamafy.fluidInCameraVerify=true}, or the harness). */
+    /** Every repeat also works the answer out uncached and counts any difference ({@code -Dcamafy.fluidInCameraVerify=true}, or a test). */
     public static volatile boolean verify = Boolean.getBoolean("camafy.fluidInCameraVerify");
-    /** Times the uncached answers (the harness). */
+    /** Times the uncached answers (for tests). */
     public static volatile boolean timing;
 
     private static boolean windowOpen;
@@ -185,7 +185,7 @@ public final class FluidInCamera {
         return fresh;
     }
 
-    // ---- what the harness reads -----------------------------------------------------------------
+    // ---- statistics, read by tests --------------------------------------------------------------
 
     /** {hits, computed inside or outside the window, passed through, mismatches, nanoseconds computing, level passes}. */
     public static long[] stats() {

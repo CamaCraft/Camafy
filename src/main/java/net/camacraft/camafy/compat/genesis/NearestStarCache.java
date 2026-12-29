@@ -14,8 +14,8 @@ import java.util.concurrent.atomic.LongAdder;
  * over the planet. Each call asks {@code Celestial.getNearestStar(time, partial, registry)}, which streams the whole
  * celestial registry, works out every body's position at that time (a vector each), pairs each with its distance (a
  * pair and a boxed double each), takes the minimum and wraps it in an Optional. The sky, the lightmap, the fog, the
- * clouds and several renderers ask for the time of day dozens of times a frame: in the owner's main-pack recording of
- * 2026-11-04 that search was about 5% of everything the game allocated. Which star is nearest cannot change within a
+ * clouds and several renderers ask for the time of day dozens of times a frame, and that search was about 5% of
+ * everything the game allocated in a large modpack. Which star is nearest cannot change within a
  * game tick (the bodies move with the tick), so the answer is kept per planet, registry and tick and the search runs
  * once a tick instead of dozens of times a frame. Nothing is approximated: a new tick, another registry (another
  * world), or a body added to the registry ({@code /planet star} grows it) means a fresh search.

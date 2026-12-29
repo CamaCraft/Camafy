@@ -330,7 +330,7 @@ public abstract class DashboardScreen extends Screen implements CursorShapes.Hin
         return -1;
     }
 
-    /** What the header's titles are now (for the pack harness: kind, x, y, w, h, label per title). */
+    /** What the header's titles are now (for tests: kind, x, y, w, h, label per title). */
     public List<String> headerLayout() {
         return DashboardHeader.describe(headerHits, null, null);
     }

@@ -13,7 +13,7 @@ import java.util.UUID;
 /**
  * What a combat body is in the world ({@link CombatBodies}). Camafy's own is an armor stand every client is shown as the
  * player ({@link StandBodies}); a mod with player NPCs of its own puts its own in with {@link CombatBodies#setCarrier}
- * (Camafy NPCs does, the owner's choice, 2026-10-25). A carrier's entity stays where it is put, never despawns, sends its
+ * (Camafy NPCs does). A carrier's entity stays where it is put, never despawns, sends its
  * hits to {@link CombatBodies#hurt} and turns clicks away; Camafy tags it, dresses it in display copies and keeps it.
  * @since 0.1.51
  */

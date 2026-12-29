@@ -20,8 +20,8 @@ import java.util.WeakHashMap;
  * at the end of {@code ServerLevel}'s constructor) puts its own {@code SiftLevelState$LevelData} round the data of every
  * world but the overworld, a wrapper that drops time changes outside its own dimension and keeps one weather for all of
  * them; Blueprint then asks the new world for its seed from the same constructor, and Fantasy's cast threw: every
- * {@code /mw create} and {@code /planet create} failed with an InvocationTargetException (the owner's main pack,
- * 2026-10-24). Here, when a Fantasy world's data isn't Fantasy's own but wraps it ({@link DerivedLevelData}, any depth),
+ * {@code /mw create} and {@code /planet create} failed with an InvocationTargetException.
+ * Here, when a Fantasy world's data isn't Fantasy's own but wraps it ({@link DerivedLevelData}, any depth),
  * the world is given its own data back, at the first {@code getSeed} and at the end of its constructor
  * ({@code mixin.fantasy.RuntimeWorldDataMixin}); the wrapping mod's dimension is never a Fantasy world, so it keeps its
  * wrapper. {@code -Dcamafy.fantasyWorldsKeepTheirData=false} forces it off for a run. Since 0.1.50.

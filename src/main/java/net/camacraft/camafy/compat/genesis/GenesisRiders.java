@@ -65,7 +65,7 @@ public final class GenesisRiders {
     private record Pending(Entity rider, long shipId, Vector3d local, ServerLevel level, long since) {
     }
 
-    /** The answer for the entity teleport Genesis asked for: the rider moved by Camafy (null: Genesis made no copy). */
+    /** The answer to Genesis' entity teleport: the rider Camafy moved (null: Genesis made no copy). */
     public record Placed(@Nullable Entity moved) {
     }
 

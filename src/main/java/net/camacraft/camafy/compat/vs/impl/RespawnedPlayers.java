@@ -16,8 +16,8 @@ import java.lang.reflect.Field;
  * A player who dies (or comes back from the End) stays the same player to Valkyrien Skies
  * ({@code valkyrienSkies.respawnedPlayersKeepTheirShips}; {@code -Dcamafy.respawnKeepsShips=false} turns it off for a run).
  *
- * <p>The owner (2026-10-12): "Sometimes when I die, valkyrien skies ships turn invisible, and when I try to walk where
- * they should be, I get stuck rubber banding". Minecraft makes a new {@code ServerPlayer} for a respawn; Valkyrien Skies
+ * <p>Without this, ships near a player who died can turn invisible while still colliding, rubber-banding the player
+ * who walks into them. Minecraft makes a new {@code ServerPlayer} for a respawn; Valkyrien Skies
  * 2.4.11 wraps each player object in a {@code MinecraftPlayer} that holds it by a weak reference, and its core keeps
  * whichever wrapper first went into its tables (wrappers are equal by UUID, so the new player's never replaces the old
  * one there): the chunk watchers of every ship the player was near, the ships it was sent. Those answer with the dead
@@ -61,7 +61,7 @@ public final class RespawnedPlayers {
         }
     }
 
-    /** Wrappers pointed at a new player so far (for the harness). */
+    /** Wrappers pointed at a new player so far (for tests). */
     public static int rebound() {
         return rebound;
     }

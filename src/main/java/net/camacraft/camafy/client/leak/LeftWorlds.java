@@ -19,9 +19,8 @@ import java.util.Map;
 
 /**
  * Patch {@code client_worlds_released} (0.1.121): a world the client leaves (a server left, a hop to another server of
- * the network, a dimension changed) is let go of by the mods that held it for the rest of the session. Found with a
- * heap dump of the main pack's client after three hops between two servers (harness {@code net_jei}): every world left
- * stayed reachable, with its player and connection, through
+ * the network, a dimension changed) is let go of by the mods that held it for the rest of the session. Without this,
+ * every world left stays reachable, with its player and connection, through
  * <ul>
  *   <li>Valkyrien Skies 2.4.11: a ship-load listener per world's entity storage, and two packet handlers and a listener
  *   per connection, never unregistered ({@code compat.vs.impl.ClientShipListeners} and two mixins take them back);</li>
@@ -33,7 +32,7 @@ import java.util.Map;
  *   stopped, not when the game stops every sound on leaving a world, and an entity's sound holds the entity (a rope
  *   slide's, the player): on each login the entries of sounds no longer playing are dropped.</li>
  * </ul>
- * Each part only with that mod in the version it was found in; {@code -Dcamafy.clientWorldsReleased=false} turns it off.
+ * Each part only with that mod in the version named above; {@code -Dcamafy.clientWorldsReleased=false} turns it off.
  */
 public final class LeftWorlds {
     private static final boolean SWITCH = !"false".equals(System.getProperty("camafy.clientWorldsReleased"));
@@ -65,7 +64,7 @@ public final class LeftWorlds {
         if (resolved) return;
         resolved = true;
         if (versionStarts("pointblank", "2.2")) pointBlankMemos = staticFields("com.vicmatskiv.pointblank.crafting.PointBlankRecipe", "levelRecipesById", "levelRecipesByItem");
-        if (versionStarts("sound_physics_perfected", "1.17")) {
+        if (versionStarts("sound_physics_perfected", "1.17") || versionStarts("sound_physics_perfected", "1.18")) {
             Field[] f = staticFields("com.redsmods.sound_physics_perfected.RaycastingHelper", "soundInstanceMap", "soundPermInstanceMap");
             Map<?, ?>[] maps = new Map<?, ?>[f.length];
             int n = 0;
@@ -156,7 +155,7 @@ public final class LeftWorlds {
         return ModList.get().getModContainerById(modId).map(c -> c.getModInfo().getVersion().toString().startsWith(prefix)).orElse(false);
     }
 
-    /** For the harness: memo entries and sound entries dropped so far. */
+    /** For tests: memo entries and sound entries dropped so far. */
     public static int memoEntriesDropped() {
         return memoEntriesDropped;
     }

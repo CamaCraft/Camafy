@@ -70,7 +70,7 @@ public final class ManaHud {
 
     private static boolean active;
 
-    /** {@code -Dcamafy.manaHudTiming=true}: the draws are timed (for the harness). */
+    /** {@code -Dcamafy.manaHudTiming=true}: the draws are timed (for tests). */
     private static final boolean TIMING = Boolean.getBoolean("camafy.manaHudTiming");
     private static long drawNanos, draws;
 
@@ -81,7 +81,7 @@ public final class ManaHud {
     /** Ticks left that count as using magic after mana was spent or another spell picked ({@code show = MAGIC}). */
     private static int useHold;
     private static int lastMana = -1, lastSelection = Integer.MIN_VALUE;
-    /** What the last migration did, for the harness: the version the section had, or -1 when it was current. */
+    /** What the last migration did, for tests: the version the section had, or -1 when it was current. */
     private static int migratedFrom = -1;
     private static boolean migrationRan;
 
@@ -403,7 +403,7 @@ public final class ManaHud {
         }
     }
 
-    /** For the harness: whether it runs, the style, and the shown level, alpha and cost. */
+    /** For tests: whether it runs, the style, and the shown level, alpha and cost. */
     public static String debug() {
         return "active=" + active + " ready=" + ready + " style=" + ManaHudConfig.style() + " fraction=" + fraction
                 + " shown=" + shown + " ghost=" + ghost + " alpha=" + alpha + " cost=" + costFraction + " wanted=" + wanted
@@ -412,7 +412,7 @@ public final class ManaHud {
                 + (TIMING ? " draws=" + draws + " drawMicros=" + (draws == 0 ? 0 : drawNanos / 1000.0 / draws) : "");
     }
 
-    /** For the harness: starts the draw timing afresh. */
+    /** For tests: starts the draw timing afresh. */
     public static void resetTiming() {
         drawNanos = 0L;
         draws = 0L;

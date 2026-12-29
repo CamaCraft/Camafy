@@ -25,7 +25,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * water-type liquid; a client's chunk refilled from a packet starts without records (the server sends
  * them after it). Plain Mixin, no MixinExtras: mods that build on Camafy run these in their dev runs.
  */
-@Mixin(LevelChunk.class)
+@Mixin(value = LevelChunk.class, priority = 900)
 public abstract class LevelChunkFluidLogMixin implements FluidLogChunk {
     @Unique
     @Nullable
@@ -43,7 +43,7 @@ public abstract class LevelChunkFluidLogMixin implements FluidLogChunk {
     }
 
     @Redirect(method = "getFluidState(III)Lnet/minecraft/world/level/material/FluidState;", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/chunk/LevelChunkSection;getFluidState(III)Lnet/minecraft/world/level/material/FluidState;"))
+            target = "Lnet/minecraft/world/level/chunk/LevelChunkSection;getFluidState(III)Lnet/minecraft/world/level/material/FluidState;"), require = 0)
     private FluidState camafy$loggedFluid(LevelChunkSection section, int localX, int localY, int localZ, int x, int y, int z) {
         FluidState base = section.getFluidState(localX, localY, localZ);
         Long2ObjectMap<Fluid> logs = camafy$logs;

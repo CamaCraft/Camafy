@@ -35,7 +35,7 @@ public final class StorageConfig {
     /** Called once while {@code CamafyConfig} builds its spec. */
     public static void define(ForgeConfigSpec.Builder b) {
         b.comment("Shared storage (storage.Storage): the records mods keep about players and the network (balances, unlocks,",
-                "statistics), in one place every server of a network reads and writes. See Camafy's README, \"Shared storage\".").push("storage");
+                "statistics), in one place every server of a network reads and writes. See docs/SHARED_STORAGE.md in Camafy's repository.").push("storage");
         ENABLED = b.comment("Off: no mod can read or write shared records (every call answers DISABLED), and the stand-in economy keeps",
                         "its balances in its own files as in 0.1.96. -Dcamafy.storage=false does the same without the file.")
                 .define("enabled", true);

@@ -10,13 +10,12 @@ import org.valkyrienskies.core.api.ships.Ship;
 
 /**
  * Valkyrien Skies 2.4.11 holds a body still while it touches a ship that isn't loaded for it
- * ({@code valkyrienSkies.loadingShipsHoldOnlyAtTheirBlocks}). The owner's report: "Every single time a valkyrien skies
- * ship is brought into the world (created) there is a moment where my player's movement completely stops and I am
- * stuck ... It also happens when I delete a ship."
+ * ({@code valkyrienSkies.loadingShipsHoldOnlyAtTheirBlocks}). Without it, players nearby are stuck for a moment
+ * whenever a ship is created or deleted.
  *
  * <p><b>Cause.</b> VS's {@code EntityShipCollisionUtils.isCollidingWithUnloadedShips} cancels every move of a body
  * ({@code Entity.move}, both sides) and its server sends a player who moves anyway back where it was ("moved while
- * colliding with unloaded ships!": 11 of them in the owner's log at one Shipify) when a ship "intersects" the body that
+ * colliding with unloaded ships!", many times for one Shipify) when a ship "intersects" the body that
  * the player's client hasn't confirmed it knows, or whose chunks under the body aren't loaded. Its idea of intersecting
  * is the box of all the ship's shipyard chunks, put in the world: a whole chunk (16 blocks) across and 16 blocks above
  * and below the ship's blocks. A ship is made, and for the round trip in which the client hears of it, loads it and
@@ -32,7 +31,7 @@ public final class LoadingShipHolds {
     /** Room (world blocks) beyond what the body can move this tick before a ship's blocks are too far to matter. */
     private static final double MARGIN = 0.25;
 
-    /** -Dcamafy.loadingShipHolds=vs keeps VS's own hold for a run (the harness's before/after). */
+    /** -Dcamafy.loadingShipHolds=vs keeps VS's own hold for a run (before/after tests). */
     private static volatile boolean forcedOff = "vs".equalsIgnoreCase(System.getProperty("camafy.loadingShipHolds"));
 
     private static volatile int skipped;
@@ -48,7 +47,7 @@ public final class LoadingShipHolds {
         forcedOff = off;
     }
 
-    /** How often VS's per-ship hold was skipped (for the harness). */
+    /** How often VS's per-ship hold was skipped (for tests). */
     public static int skipped() {
         return skipped;
     }

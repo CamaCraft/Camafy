@@ -35,11 +35,11 @@ import java.util.Map;
  * border does (the shader leaves out a layer whose alpha is 0). With Fast and Fancy graphics it is the main target
  * after the world's translucent blocks, depth tested and writing no depth; there the framebuffer's alpha is left alone
  * (alpha factors ZERO, ONE). Under an Oculus shader pack the pack's deferred passes paint over whatever is drawn
- * at that stage (in the harness only stray stripes on glass and water were left), so there the wall is drawn at
+ * at that stage, so there the wall is drawn at
  * {@link RenderLevelStageEvent.Stage#AFTER_LEVEL}, after the pack's last pass, into the game's main target, unlit by
  * the pack, as an overlay. Oculus gives a pack the main target's own depth texture to draw the world into, so the
  * world's depth, the held item's included, is still there at that stage and hides the wall as it does without a pack
- * (seen with Complementary Reimagined, BSL, Bliss and Super Duper Vanilla in the harness). A pack that draws the world
+ * (Complementary Reimagined, BSL, Bliss and Super Duper Vanilla). A pack that draws the world
  * smaller than the window and enlarges it afterwards (SEUS PTGI HRR) leaves that depth in a corner of the texture,
  * where it would hide the wrong parts of the wall: under the packs named in
  * {@code fields.shaderPacksWithoutWorldDepth} (camafy-client.toml; names holding "HRR" by default) the wall is drawn
@@ -65,8 +65,8 @@ import java.util.Map;
  * <p>Distant Horizons: the wall ends at the game's own render distance (fading over its last fifth), and DH draws its
  * LODs beyond the chunks the game draws, so an LOD is never in front of the wall and the wall is simply drawn over
  * them, as the game's world border is. Writing the LODs' depth first ({@code client.weather.dh.DistantHorizonsDepth},
- * two copies of the depth buffer and a pass over the screen) was tried and cost 2 to 2.6 ms a frame at 3440 by 1441
- * for nothing visible, so it is not done.
+ * two copies of the depth buffer and a pass over the screen) would cost about 2 ms a frame at a large resolution for
+ * nothing visible, so it is not done.
  *
  * @since 0.1.100
  */
@@ -93,7 +93,7 @@ final class FieldRenderer {
     /** The stripes' own buffer, filled beside the sheet's (the game's tesselator) in one pass over the pieces. */
     private static BufferBuilder stripeBuffer;
 
-    // ------------------------------------------------------------------ what the last frame did (for the harness)
+    // ------------------------------------------------------------------ what the last frame did (for tests)
 
     private static int lastColumns, lastSheetQuads, lastStripeQuads, frames;
     private static long lastMicros;

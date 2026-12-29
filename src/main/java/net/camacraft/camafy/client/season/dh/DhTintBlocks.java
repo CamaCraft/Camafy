@@ -24,10 +24,10 @@ import java.util.concurrent.atomic.LongAdder;
  * there. The real level holds only the chunks round the player, so for far land the answer is air; and reading a chunk
  * the client thread is changing can throw ({@code MissingPaletteEntryException} out of {@code LevelChunk.getBlockState}),
  * after which Distant Horizons gives up on that block state for the rest of the session and draws it without its tint.
- * In the main pack the Aether's colour for short grass, ferns, tall grass and large ferns asks for the block under the
- * plant (plants on Aether grass take its colour), so every LOD plant took that path, and one lost race turned every
+ * The Aether's colour for short grass, ferns, tall grass and large ferns asks for the block under the
+ * plant (plants on Aether grass take its colour), so every LOD plant takes that path, and one lost race turns every
  * short grass of the session grey: on LODs past the first detail level a plant colours the ground under it, so whole
- * hillsides went grey-white between the brown sides of their grass blocks.
+ * hillsides go grey-white between the brown sides of their grass blocks.
  *
  * <p>With the patch on, both stand-ins answer {@code getBlockState} and {@code getFluidState} from the LOD data the
  * colour is being worked out for (the block Distant Horizons itself holds at that place, at any distance, read as it
@@ -57,7 +57,7 @@ public final class DhTintBlocks {
         return o && !failed;
     }
 
-    /** Questions answered from the LOD data since the client started (for the harness: proves the mixins applied). */
+    /** Questions answered from the LOD data since the client started (for tests: proves the mixins applied). */
     public static long answered() {
         return ANSWERED.sum();
     }

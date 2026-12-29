@@ -58,7 +58,7 @@ public abstract class RotationPropagatorFlywheelMixin {
      * whatever that block's source: a block there faster than the far speed then "overpowered" the wheel, which took
      * it as its source at the block's own, unscaled speed, found its other shaft faster than its far speed in the same
      * way, took that one, and so on without end ({@code propagateNewSource} recursing on one block until the stack
-     * overflowed: the owner's coasting line of flywheels, 2026-10-15), or, past the server's top speed, popped the
+     * overflowed, as with a coasting line of flywheels), or, past the server's top speed, popped the
      * wheel.
      */
     @Inject(method = "getConveyedSpeed", at = @At("RETURN"), cancellable = true, require = 0)

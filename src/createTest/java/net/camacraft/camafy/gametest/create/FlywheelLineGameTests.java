@@ -29,11 +29,9 @@ import java.util.Arrays;
 import java.util.Locale;
 
 /**
- * Lines of Camafy's real flywheels on one Create network (the owner, 2026-10-12: "if I connect a bunch of flywheels
- * together in series, as they start losing power, the percentages start going all over the place crazy and then all of a
- * sudden multiple of the flywheels break"), spinning up as a wave, and a server whose top speed is 1024 RPM. A creative
- * motor turns a line east: motor, shaft, then flywheel and shaft four times, then machines. Lanes of their own, far
- * from the plots. Opt-in: {@code gradlew runGameTestServer -Pcreate}.
+ * Lines of Camafy's real flywheels on one Create network: losing power in series, spinning up as a wave, and a top
+ * speed of 1024 RPM. A creative motor turns a line east: motor, shaft, then flywheel and shaft four times, then
+ * machines. Lanes of their own, far from the plots. Opt-in: {@code gradlew runGameTestServer -Pcreate}.
  */
 @GameTestHolder(Camafy.MODID)
 @PrefixGameTestTemplate(false)
@@ -204,9 +202,9 @@ public final class FlywheelLineGameTests {
     }
 
     /**
-     * The owner's server at 1024 RPM top speed (Create's {@code maxRotationSpeed}; a creative motor stops at 256, so the
-     * wheel is set spinning at 1024 and left to drive its line): a wheel at 1024 holds its top energy, at 512 a quarter of
-     * it (the readout said 100% until 256); at 1024 it drives its line and nothing breaks.
+     * A top speed of 1024 RPM (Create's {@code maxRotationSpeed}; a creative motor stops at 256, so the wheel is set
+     * spinning at 1024 and left to drive its line): a wheel at 1024 holds its top energy, at 512 a quarter of it; at 1024
+     * it drives its line and nothing breaks.
      */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = 600)
     public static void aServerTopSpeedOf1024IsTheFlywheelsTopEnergy(GameTestHelper helper) {
@@ -235,12 +233,10 @@ public final class FlywheelLineGameTests {
     }
 
     /**
-     * The owner (2026-10-13): "if I have an input source at the start and an output at the end, if I power the input,
-     * even though it takes a bit for the final flywheel to start spinning, everything else at the end on the output spins
-     * immediately ... nothing on the output spins until the flywheel at the end actually starts spinning, and it should go
-     * with that flywheel's speed." Motor, shaft, flywheel, shaft, a press: the motor started at 128, the shaft before the
-     * wheel turns at once and the press stands still, then rises with the wheel (never ahead of it) to 128; the motor
-     * stopped, the press slows with the coasting wheel to a stop. Nothing breaks; Create's flicker score stays low.
+     * Motor, shaft, flywheel, shaft, a press: what lies past a flywheel turns with the wheel, not with the input. The motor
+     * started at 128, the shaft before the wheel turns at once and the press stands still, then rises with the wheel (never
+     * ahead of it) to 128; the motor stopped, the press slows with the coasting wheel to a stop. Nothing breaks; Create's
+     * flicker score stays low.
      */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = 2400)
     public static void aMachinePastAFlywheelTurnsWithTheWheel(GameTestHelper helper) {

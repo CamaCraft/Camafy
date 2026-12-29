@@ -17,8 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * block state's mass and its voxel type once (then cached per thread), and that pair is what a ship's mass,
  * inertia and box, its air pockets (pocket buoyancy) and every physics voxel, a ship's and the terrain's, are made
  * of. VS gives {@code minecraft:light} a ton by default and, from its empty collision shape, the shape of a full
- * solid cube; a waterlogged one is that cube with water in it (the owner's reports of lights moving ships,
- * 2026-10-03).</p>
+ * solid cube; a waterlogged one is that cube with water in it, so lights move ships.</p>
  *
  * <p>Here the answer for those states ({@link WeightlessBlocks#applies}) is VS's own voxel type for air, or for the
  * water a waterlogged one holds (so the water a light sits in keeps buoying what floats in it), and no mass at all

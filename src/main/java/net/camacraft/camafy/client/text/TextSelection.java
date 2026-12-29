@@ -84,12 +84,12 @@ public final class TextSelection {
         forge.addListener((ScreenEvent.Closing e) -> forget());
     }
 
-    /** Whether the patch runs (for the pack harness). */
+    /** Whether the patch runs (for tests). */
     public static boolean enabled() {
         return on;
     }
 
-    /** Drag steps followed and double clicks seen since the start (for the pack harness). */
+    /** Drag steps followed and double clicks seen since the start (for tests). */
     public static int drags() {
         return drags;
     }

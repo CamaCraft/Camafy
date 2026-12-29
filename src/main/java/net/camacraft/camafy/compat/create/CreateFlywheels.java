@@ -16,11 +16,9 @@ import java.util.WeakHashMap;
  * Create's flywheel as a real flywheel ({@code create.flywheelsStoreEnergy} in {@code camafy-common.toml}; Create 6.0.x
  * only, {@code mixin.create.FlywheelBlockEntityMixin} and {@code RotationPropagatorFlywheelMixin}).
  *
- * <p><b>The owner's report.</b> "When spun, it visually spins up to speed and then when the rotational source is taken
- * away, it keeps visually spinning, but it doesn't actually act like its own rotational force and send out its own
- * rotational energy. The flywheel should send out rotational power based on how fast it's spinning visually, and as it
- * slows down, the rpm it sends out slows too." In Create 6 a flywheel is a plain kinetic block: its wheel's spin is
- * only drawn (a chase of its shaft's speed, on the client).</p>
+ * <p>In Create 6 a flywheel is a plain kinetic block: its wheel's spin is only drawn (a chase of its shaft's speed,
+ * on the client) and it gives no power once its source is gone. Here it stores the spin and drives its network with it,
+ * slowing as it gives its energy away.</p>
  *
  * <p><b>The model.</b> Each flywheel keeps its own spin {@code w} (RPM, signed) on the server and stores
  * {@code E = 1/2 I w^2} ({@code I} from {@code flywheelStoredEnergy}, the energy at 256 RPM, in stress-unit seconds). Create's
@@ -54,7 +52,7 @@ import java.util.WeakHashMap;
  *   and they stop together. Being spun up, each wheel loads the network by its slip against the shaft (up to its
  *   torque) but speeds up no faster than the wheel before it lets it ({@code flywheelLagSeconds}): a wave, then all
  *   locked. Before, every other wheel was braked to the network on its own, and the overstress a take caused flickered
- *   every tick until Create's flicker score broke blocks.</li>
+ *   every tick until Create's flicker score breaks blocks.</li>
  *   <li>The readout's top energy is the energy at the server's top speed (Create's {@code maxRotationSpeed}).</li>
  *   <li><b>Its far side</b> (0.1.39, {@code flywheelFarSideFollowsWheel}): driven, a wheel is the speed source of
  *   everything past it (a slipping clutch): still while the wheel is, rising and slowing with its spin, while its near
@@ -319,7 +317,7 @@ public final class CreateFlywheels {
      * ({@link #takeOverPending} at the end of Create's {@code handleAdded} or of the generator's speed update, at the latest
      * their own tick). Taking over at once there made a wheel spinning at a creative motor's old speed overpower the
      * motor itself (an equal speed overpowers in Create), so the motor's own attach at its new speed found itself in the
-     * wheel's network, Create's "cycle", and the motor popped: the owner's motor raised from 16 RPM, the same way round.
+     * wheel's network, Create's "cycle", and the motor would pop when raised from a low speed, the same way round.
      * A block really removed (broken, its block entity gone) lets the wheels take over at once.
      */
     public static void sourceRemoved(Level level, BlockPos pos, BlockEntity removed) {

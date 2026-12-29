@@ -26,22 +26,16 @@ import java.lang.reflect.Field;
  * <p>With {@code /tick rate} above 20 the server does tick faster than the client, which never ticks more than 20
  * times a second (1.20.3's rule, Camafy's too): at 40 a second the packet comes every 10 client ticks, the count
  * passes ten within five seconds, and the client reads those 10 ticks as a server ten times too slow. Every mob and
- * every other player is then drawn gliding toward where it was a second and a half ago. Measured in the pack with a
- * player walking a course (harness {@code smooth_move_rates}): at 40 a second it was drawn 28 of its ticks behind, five
- * blocks from where it was, a 1.25-block hop 0.55 high and a jump up a ledge as a slope through the ledge's corner (up
- * to 0.75 blocks above and 1.56 below where it had been at that spot); at 60 a second 22 ticks and 4.2 blocks, at 100 a
- * second 14 ticks and 2.8 blocks, during a {@code /tick sprint} 11 ticks and 2.4 blocks. At 20 a second, and below,
- * it is 4 ticks, one block and a hop of 1.25.
+ * every other player is then drawn gliding toward where it was up to a second and a half ago, several blocks behind.
  *
  * <p>Early packets are no sign of a server that sends them every tick where the reason is known: with the mod on the
  * server (its score packet goes out every 20 server ticks by its own code, so an early one can only be a server
  * ticking faster than the client), or with the level's tick rate above 20. In both cases the count is put back to zero
  * here, once a client tick, so the interval stays measured against 20 ticks: at a higher rate and through a sprint the
- * client reads the server as on time (1.0) and draws bodies with the game's own three-tick glide (3 to 4 ticks and 0.8
- * blocks behind at 40, 60 and 100 a second and in a sprint, the hop 1.08 to 1.14 high), and a server that falls behind
- * is still read as slow by as much as it is. Elsewhere (a server without the mod at 20 a second) the count is left
- * alone. By reflection on the two fields (found by name on the level's class once); without them nothing is done,
- * logged once. Registered only with Smooth Movement 3.x loaded and the patch on;
+ * client reads the server as on time (1.0) and draws bodies with the game's own three-tick glide, and a server that
+ * falls behind is still read as slow by as much as it is. Elsewhere (a server without the mod at 20 a second) the
+ * count is left alone. By reflection on the two fields (found by name on the level's class once); without them nothing
+ * is done, logged once. Registered only with Smooth Movement 3.x loaded and the patch on;
  * {@code -Dcamafy.smoothMovementFastTicks=false} leaves it out.
  */
 public final class SmoothMovementFastTicks {

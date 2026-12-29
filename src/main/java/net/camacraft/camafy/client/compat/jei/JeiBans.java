@@ -232,7 +232,7 @@ public final class JeiBans {
         apply(ItemBans.current());
     }
 
-    /** JEI's runtime while it has one (the harness reads it), else null. */
+    /** JEI's runtime while it has one (tests read it), else null. */
     public static @Nullable Object runtime() {
         return runtime;
     }

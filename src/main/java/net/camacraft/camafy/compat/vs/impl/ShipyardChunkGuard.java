@@ -22,12 +22,12 @@ import java.util.WeakHashMap;
  * path-finding mixins) take a world position into every ship within a few blocks and read blocks there, in the
  * shipyard. Next to a ship that lands in shipyard chunks with none of the ship's blocks; those aren't loaded, so the
  * read loaded (generated, the first time) an empty chunk on the server thread and waited for it, and with nothing
- * holding it the chunk unloaded again. A fire burning beside a ship did it on every one of its ticks: the owner's
- * server profile of 2026-10-03 spent all its chunk waits there (1.0 s in 66 s, ticks of 150 to 230 ms).
+ * holding it the chunk unloaded again. A fire burning beside a ship did it on every one of its ticks, giving server
+ * ticks of 150 to 230 ms.
  *
  * <p>The same happened, and was likelier, with a ship VS had unloaded: VS loads ships within {@code shipLoadDistance}
  * (128 blocks) of a player and unloads them past {@code shipUnloadDistance} (196), while fire ticks within the
- * simulation distance (the owner's 14 chunks, 224 blocks), so a fire beside a ship 200 blocks away read that ship's
+ * simulation distance (14 chunks, 224 blocks, for example), so a fire beside a ship 200 blocks away read that ship's
  * chunk back from disk on every fire tick, for nothing: an unloaded ship has no physics and isn't drawn.</p>
  *
  * <p>While VS's callback runs ({@link #wrap}), a full-status load of a shipyard chunk that isn't loaded and either
@@ -43,7 +43,7 @@ public final class ShipyardChunkGuard {
     /**
      * How many of VS's callbacks are running on any thread right now. {@link #inShipCheck} is asked on every chunk
      * lookup of the server thread (each block read through the level), and a thread-local read there was 1.5% of the
-     * owner's server thread (main pack profile 2026-10-05, 1,479 entities); this plain counter, almost always 0, lets
+     * server thread with 1,500 entities; this plain counter, almost always 0, lets
      * that read be skipped.
      */
     private static final java.util.concurrent.atomic.AtomicInteger ACTIVE = new java.util.concurrent.atomic.AtomicInteger();
@@ -53,7 +53,7 @@ public final class ShipyardChunkGuard {
 
     private static long servedEmpty;
     private static long loadedEmpty;
-    /** Every load asked for inside VS's callbacks of a chunk that wasn't loaded, by kind (for the pack harness). */
+    /** Every load asked for inside VS's callbacks of a chunk that wasn't loaded, by kind (for tests). */
     private static final Map<String, Long> KINDS = new java.util.TreeMap<>();
     private static final java.util.ArrayDeque<String> SAMPLES = new java.util.ArrayDeque<>();
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("Camafy");
@@ -132,7 +132,7 @@ public final class ShipyardChunkGuard {
 
     /**
      * Says in the log, at most once a minute per kind, that one of VS's checks made the server thread load a chunk
-     * (the stall the owner's profile showed), so a log tells which kind it was.
+     * (a stall), so a log tells which kind it was.
      */
     private static void logLoad(String kind, int chunkX, int chunkZ, ServerLevel level) {
         long now = System.currentTimeMillis();
@@ -151,17 +151,17 @@ public final class ShipyardChunkGuard {
         SAMPLES.addLast(sample);
     }
 
-    /** The loads asked for inside VS's callbacks of chunks that weren't loaded, by kind, and the last few (for the pack harness). */
+    /** The loads asked for inside VS's callbacks of chunks that weren't loaded, by kind, and the last few (for tests). */
     public static String diagnostics() {
         return KINDS + " last " + SAMPLES;
     }
 
-    /** How many shipyard chunk loads were answered with an empty chunk instead (for the pack harness). */
+    /** How many shipyard chunk loads were answered with an empty chunk instead (for tests). */
     public static long servedEmpty() {
         return servedEmpty;
     }
 
-    /** How many such loads went ahead because {@code shipyardReadsDontLoad} is off (for the pack harness). */
+    /** How many such loads went ahead because {@code shipyardReadsDontLoad} is off (for tests). */
     public static long loadedEmpty() {
         return loadedEmpty;
     }

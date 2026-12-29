@@ -9,9 +9,12 @@ import net.camacraft.camafy.compat.vs.Ships;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -188,15 +191,15 @@ public class ShipPathGameTests {
     /**
      * A restart's jump leaves a pig standing on the raft (slowed to a stand) and a player seated on it where they were: the
      * pig is carried along the legs, and at the jump it stays, as the seated player does, out of the seat, while the raft
-     * goes back to the first node.
+     * goes back to the first node. The player has a connection of its own: what it is told as it leaves the seat mustn't
+     * take it along with the raft either (a fake player is told nothing).
      */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
     public static void aRestartLeavesWhoIsOnTheShipWhereTheyAre(GameTestHelper helper) {
         Run run = Run.open(helper, 5, ShipPaths.Mode.RESTART, 6.0);
         if (run == null) return;
         net.minecraft.world.entity.animal.Pig[] stand = {null};
-        ServerPlayer rider = FakePlayerFactory.get(run.level, new GameProfile(
-                UUID.nameUUIDFromBytes("camafy-ship-path-seated".getBytes(StandardCharsets.UTF_8)), "[Camafy ship path seated]"));
+        ServerPlayer rider = visitor(run.level, "CamafySeated");
         Vec3[] start = {null};
         Vec3[] atLast = {null, null, null}; // the stand, the rider, the ship when the last node was reached
         int[] jumpsBefore = {0};
@@ -234,9 +237,6 @@ public class ShipPathGameTests {
                     seat.moveTo(inShip.x, inShip.y, inShip.z, 0.0F, 0.0F);
                     run.level.addFreshEntity(seat);
                     rider.moveTo(seatAt.x, seatAt.y, seatAt.z, 0.0F, 0.0F);
-                    List<ServerPlayer> players = playerList(run.level);
-                    if (!players.contains(rider)) players.add(rider);
-                    if (!run.level.players().contains(rider)) run.level.players().add(rider);
                     helper.assertTrue(rider.startRiding(seat, true), "the player wouldn't sit in the VS seat");
                 })
                 .thenWaitUntil(() -> helper.assertTrue(jumpedAt[0] >= 0 && run.level.getGameTime() - jumpedAt[0] >= 4,
@@ -259,11 +259,20 @@ public class ShipPathGameTests {
                     helper.assertTrue(!rider.isPassenger(), "the player is still seated");
                     helper.assertTrue(riderMoved < 1.5, "the seated player went " + riderMoved + " blocks with the raft's jump");
                     stand[0].discard();
-                    playerList(run.level).remove(rider);
-                    run.level.players().remove(rider);
+                    run.level.getServer().getPlayerList().remove(rider);
                     run.close();
                 })
                 .thenSucceed();
+    }
+
+    /** A survival player on a connection of its own that nobody answers on. */
+    private static ServerPlayer visitor(ServerLevel level, String name) {
+        ServerPlayer player = new ServerPlayer(level.getServer(), level, new GameProfile(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)), name));
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new io.netty.channel.embedded.EmbeddedChannel(connection); // a live channel: Forge's login reads its pipeline
+        level.getServer().getPlayerList().placeNewPlayer(connection, player);
+        player.setGameMode(GameType.SURVIVAL);
+        return player;
     }
 
     private static double horizontal(Vec3 a, Vec3 b) {

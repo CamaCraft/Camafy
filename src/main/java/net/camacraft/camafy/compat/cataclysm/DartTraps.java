@@ -17,11 +17,10 @@ import org.slf4j.LoggerFactory;
  * that is discarded when it hits a block. The game runs a chunk's scheduled block ticks in every chunk at the block-ticking
  * level, but ticks entities only in the entity-ticking chunks inside it: the ring one chunk beyond a player's simulation
  * distance, and the outer ring of the spawn chunks, tick blocks and not entities. A powered trap there (Cataclysm's
- * structures hold them behind pressure plates and tripwires, and its pyramid stood in the spawn chunks of the owner's
- * server) fires a dart a second that is never ticked: it never flies, never lands, never despawns, and the darts pile up
- * where the trap points (11,641 of them in two sections on 2026-11-23; Leaky's count of one section rose from 151 to
- * 2,880 in a 70-minute session). When a player then comes near, the chunk ticks entities and every dart moves at once:
- * one server tick of 60 s, and the watchdog stopped the server.
+ * structures hold them behind pressure plates and tripwires) fires a dart a second that is never ticked: it never
+ * flies, never lands, never despawns, and the darts pile up by the thousand where the trap points. When a player then
+ * comes near, the chunk ticks entities and every dart moves at once, a server tick long enough for the watchdog to
+ * stop the server.
  *
  * <p>{@link #holdFire}, asked at the head of {@code tickGustmaker}: in a chunk whose entities don't tick the trap
  * fires nothing, and its 20-tick cycle is kept (the block's tick scheduled again), so it fires as soon as its chunk ticks
@@ -31,8 +30,8 @@ import org.slf4j.LoggerFactory;
 public final class DartTraps {
     private static final Logger LOGGER = LoggerFactory.getLogger("Camafy");
     private static final int CYCLE_TICKS = 20;
-    /** After the first hold's line (INFO, once per run) a summary goes to the debug log at most this often (0.1.122: the
-     *  owner's server wrote a line a minute for traps in its spawn chunks' outer ring). */
+    /** After the first hold's line (INFO, once per run) a summary goes to the debug log at most this often (traps in the
+     *  spawn chunks' outer ring would otherwise log a line a minute). */
     private static final long LOG_EVERY_NANOS = 3_600_000_000_000L;
 
     private static int held;
@@ -66,7 +65,7 @@ public final class DartTraps {
         return true;
     }
 
-    /** How many shots were held this run (the harness reads it). */
+    /** How many shots were held this run (read by tests). */
     public static int held() {
         return held;
     }

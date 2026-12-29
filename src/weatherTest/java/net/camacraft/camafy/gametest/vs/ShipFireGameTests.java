@@ -44,7 +44,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Ships and fire, the rules of 0.1.33 ({@link ShipFire}, the owner's report of 2026-10-04), with real Valkyrien
+ * Ships and fire, the rules of 0.1.33 ({@link ShipFire}), with real Valkyrien
  * Skies rafts pinned and moved by VS's own teleport: a raft doesn't catch at a touch but after about a second (at
  * once in lava), the fire spreads over it from where it touched, what stands on the burning part burns, a fire's
  * time can be taken away ({@link ShipFire#reduceFireTicks}), a raft in a fuel's coat catches at once and burns
@@ -55,7 +55,7 @@ import java.util.UUID;
 public class ShipFireGameTests {
     private static final String FLOOR = "weather_floor";
     private static final String BATCH = "camafy_vs_fire";
-    private static final int TIMEOUT = 1200;
+    private static final int TIMEOUT = 6000; // (a ship gets to its place in real time, and this server may run 200 ticks a second)
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
     /** A fuel for the tests: its coat burns like gasoline's. */
@@ -296,6 +296,11 @@ public class ShipFireGameTests {
                 .thenSucceed();
     }
 
+    /** A ship that was just set somewhere else can be back where it was for a moment, while the physics is behind: its time in the fire starts again. */
+    private static void fromTheFirstTouch(Rig rig, Raft raft, long[] at) {
+        if (!ShipFire.burning(rig.level, raft.id()) && ShipFire.contactTicks(rig.level, raft.id()) == 0) at[0] = rig.level.getGameTime();
+    }
+
     /** A wet raft takes three times as long to catch. */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
     public static void aWetRaftIsSlowToCatch(GameTestHelper helper) {
@@ -304,17 +309,31 @@ public class ShipFireGameTests {
         Raft raft = rig.raft(Blocks.OAK_PLANKS, 3, 1);
         if (raft == null) return;
         long[] at = new long[1];
+        // no coat of water lasts the many ticks a raft takes here: it gets there in real time, and the test server ticks far faster
+        Runnable wet = () -> Coatings.coatShip(rig.level, raft.id(), Liquids.WATER, 2000);
         helper.startSequence()
                 .thenWaitUntil(raft::demandReady)
                 .thenExecute(() -> {
-                    Coatings.coatShip(rig.level, raft.id(), Liquids.WATER, 200);
+                    wet.run();
                     rig.fire(rig.base);
                     raft.against(rig.base);
-                    at[0] = rig.level.getGameTime();
                 })
-                .thenExecuteFor(45, () -> helper.assertTrue(!ShipFire.burning(rig.level, raft.id()),
-                        "the wet raft was alight " + (rig.level.getGameTime() - at[0]) + " ticks after it touched the fire"))
-                .thenWaitUntil(() -> helper.assertTrue(ShipFire.burning(rig.level, raft.id()), "the wet raft never caught"))
+                .thenWaitUntil(() -> {
+                    wet.run();
+                    Vec3 end = raft.ref.toWorld(Vec3.atCenterOf(raft.corner));
+                    helper.assertTrue(end != null && Math.abs(end.x - (rig.base.getX() + 1.2)) < 0.05, "the raft isn't at the fire yet");
+                })
+                .thenExecute(() -> at[0] = rig.level.getGameTime())
+                .thenExecuteFor(45, () -> {
+                    wet.run();
+                    fromTheFirstTouch(rig, raft, at);
+                    helper.assertTrue(!ShipFire.burning(rig.level, raft.id()), "the wet raft was alight " + (rig.level.getGameTime() - at[0]) + " ticks after it touched the fire");
+                })
+                .thenWaitUntil(() -> {
+                    wet.run();
+                    fromTheFirstTouch(rig, raft, at);
+                    helper.assertTrue(ShipFire.burning(rig.level, raft.id()), "the wet raft never caught");
+                })
                 .thenExecute(() -> {
                     long took = rig.level.getGameTime() - at[0];
                     LOGGER.info("[camafy ship fire test] wet planks: caught after {} ticks", took);

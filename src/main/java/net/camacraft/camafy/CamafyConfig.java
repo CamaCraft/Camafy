@@ -133,7 +133,7 @@ public final class CamafyConfig {
                 "mods and of the game, and gameplay features of its own (ship redstone, local chat, combat tags and more). They",
                 "are all off unless they are switched on here, so a pack that adds Camafy for a mod built on it gets nothing it",
                 "didn't ask for; a patch one of the pack's mods relies on is on anyway. /camafy patches lists every patch, what",
-                "it does and why it is on or off; Camafy's README has the table. Read once at startup: a change takes a restart.",
+                "it does and why it is on or off; docs/PATCHES.md in Camafy's repository lists them too. Read once at startup: a change takes a restart.",
                 "The rest of this file only matters for a patch that is on, or for a mod that uses Camafy's library.").push("patches");
         DISABLE_PATCHES = b.comment("true (the default): every patch is off, except those enabledPatches names and those a loaded mod needs.",
                         "false: every patch is on, except those disabledPatches names.")
@@ -262,8 +262,9 @@ public final class CamafyConfig {
                         "player walking or flying past a moving ship was dragged along, and one walking off a fast spinning ship",
                         "was swung round with it. On: a body stands on a ship only where a block of the ship holds it up (never",
                         "flying in creative), and a carried body that has no block of the ship within two blocks under it is let",
-                        "go of at once, with the ship's motion at that point (it flies off straight). Gravity Unbound's plating",
-                        "riders, weightless bodies and passengers are left to Valkyrien Skies. Off: Valkyrien Skies' own behaviour.")
+                        "go of at once, with the ship's motion at that point (it flies off straight). A body stopped by another one",
+                        "aboard (a boat, a car) stays on the ship. Gravity Unbound's plating riders, weightless bodies and passengers",
+                        "are left to Valkyrien Skies. Off: Valkyrien Skies' own behaviour.")
                 .define("shipCarryFollowsTheDeck", true);
         SHIP_CARRY_KEEPS_THE_SPIN = b.comment(
                         "A body a turning ship lets go of with the ship's momentum (it jumped, walked or was knocked off the deck)",
@@ -287,9 +288,10 @@ public final class CamafyConfig {
                         "the START of the tick, added to where it is now: the body's own step of that tick (walking, a jump, a push) is",
                         "never turned with the deck, so on a spinning ship a walk is pulled sideways by a tick of the turn every tick",
                         "(at 30 RPM 18 degrees off the way the player looks) and the drawn view steps sideways at every tick. On: the",
-                        "step is turned with the deck too, as if the body had been standing on the deck all through the tick. Bodies",
-                        "this side moves itself only (the local player on its client; mobs, items and the rest on the server), and",
-                        "not Gravity Unbound's field riders or bodies another mod steers. Off: Valkyrien Skies' own carry.")
+                        "step, and the speed it leaves for the next one, are turned with the deck too, as if the body had been standing",
+                        "on the deck all through the tick. Bodies this side moves itself only (the local player on its client; mobs,",
+                        "items and the rest on the server), and not Gravity Unbound's field riders or bodies another mod steers. Off:",
+                        "Valkyrien Skies' own carry.")
                 .define("carriedStepsTurnWithTheDeck", true);
         RUNTIME_DIMENSIONS = b.comment(
                         "Valkyrien Skies 2.4.11 lets a dimension be added to or removed from its ship world only inside a server tick,",
@@ -372,8 +374,8 @@ public final class CamafyConfig {
                         "in Entity.move itself and then cancels the rest of the move, so a body touching a wall never reaches",
                         "the floor's zeroing of its vertical velocity (nor stepOn, the step sounds, the block speed factor or the",
                         "fire checks): standing against a wall, gravity piled up in its velocity every tick, and walking off an",
-                        "edge it fell at that speed (a player 4 s against a wall left a hole at 64 m/s, Full Stop billed 13 to 20",
-                        "damage; the owner's report of 2026-11-02). On: the rest of vanilla's move runs before VS's handler.",
+                        "edge it fell at that speed (after 4 s against a wall at 64 m/s, 13 to 20 damage with Full Stop). On: the",
+                        "rest of vanilla's move runs before VS's handler.",
                         "Off: Valkyrien Skies' own behaviour. -Dcamafy.wallContactFinishesTheMove=false also turns it off.")
                 .define("wallContactFinishesTheMove", true);
         b.pop();
@@ -388,8 +390,7 @@ public final class CamafyConfig {
                 .define("handDrinkingWithoutThirst", false);
         HAND_DRINKING_FOLLOWS_THIRST = b.comment(
                         "With Thirst Was Taken installed, drinking liquids by hand follows its own canDrinkByHand (config/thirst/common.toml):",
-                        "off there, no liquid is drunk by hand either (the owner, 2026-10-17: \"I should only be able to drink from hand when",
-                        "the canDrinkByHand config option is enabled with thirst was taken\"). Off: handDrinking alone decides, as before 0.1.42.")
+                        "off there, no liquid is drunk by hand either. Off: handDrinking alone decides, as before 0.1.42.")
                 .define("handDrinkingFollowsThirst", true);
         HAND_DRINKING_COOLDOWN = b.comment("Ticks between two mouthfuls.")
                 .defineInRange("handDrinkingCooldownTicks", 16, 1, 200);
@@ -467,7 +468,7 @@ public final class CamafyConfig {
                         "VS Genesis 0.7 works every getTimeOfDay out from the nearest star, searched through the whole celestial",
                         "registry on each call (a position, a pair and a boxed distance per body, a stream and an Optional): the sky,",
                         "the lightmap, the fog and the renderers ask dozens of times a frame, about 5% of everything the game",
-                        "allocated in the owner's recording of 2026-11-04. On: the star found is kept per planet and tick and the",
+                        "allocates. On: the star found is kept per planet and tick and the",
                         "search runs once a tick; a new tick, another world or a body added to the registry searches again, so",
                         "nothing is approximated. Off: Genesis' own. Only with Genesis 0.7; -Dcamafy.genesisNearestStarCache=false",
                         "leaves the mixin out for a run.")
@@ -518,7 +519,7 @@ public final class CamafyConfig {
                         "A ship held by VMod's physgun while VS Genesis 0.7 moves it to space (or down to a planet) kept the hold's",
                         "target as it was in the old world: the orientation from before Genesis turned the ship, and the distance at",
                         "the old world's scale. A moment after arriving the physgun whirled the ship round (14 rad/s, nearly two",
-                        "turns, 2026-10-30) to the old orientation, and held it 16 times too far from the now 1/16-size player. On:",
+                        "turns) to the old orientation, and held it 16 times too far from the now 1/16-size player. On:",
                         "the hold is carried as the ship is (its orientation turned by Genesis' rotation, its distance scaled by the",
                         "travel's scale, the player's look taken afresh). Off: VMod's own. Only with Genesis 0.7 and VMod 1.9.")
                 .define("travelCarriesPhysgunHolds", true);

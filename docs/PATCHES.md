@@ -1,149 +1,296 @@
-# Camafy: the patches in detail
+# Patches
 
-The hand-written notes per patch as of 0.1.151: what each does, its commands, config files and guides. The README's table is generated from `patch/Patches.java` by `tools/patch_table.py` and is the list of record; this file keeps the longer notes. New patches get their notes in CHANGELOG.md.
+Camafy can fix bugs in other mods and in Minecraft. It also has a few gameplay features. Each of these is a patch, and all patches are off by default.
 
-Camafy also carries **patches**: repairs of bugs in other mods and in Minecraft, tweaks to them, and gameplay and visual features of its own (ship redstone, ship fire, local chat, combat tags and more). **Every patch is off by default**, so a pack that adds Camafy for a mod built on it gets nothing it didn't ask for. The library itself (the APIs under "What's inside": weather, liquids, fluid-logging, `/tick`, dynamic lights, match policies, physics claims, gravity, NPC looks, screens, storage, the economy hook, permissions, announcements) does nothing until a mod or the pack maker uses it, and isn't a patch. Item bans, enchantment rules, recolours and scheduled announcements do nothing without the pack maker's own file or command either.
+## Turning patches on
 
-The switch is `[patches]` in `config/camafy-common.toml`, on the server and on the clients (several patches have a client half):
+The settings are in the `[patches]` section of `config/camafy-common.toml`. Use the same settings on the server and on every client, because many patches need both. Restart after a change.
 
-- **All on:** `disablePatches = false`.
-- **Some on:** keep `disablePatches = true` and name them: `enabledPatches = ["ship_redstone", "jei_delete_click"]`.
-- **All but some:** `disablePatches = false` and `disabledPatches = ["local_chat", "combat_logging"]`.
-- **What the pack's mods need stays on:** a patch one of the loaded mods relies on (the *Needed by* column) is on whatever `disablePatches` says, unless `disabledPatches` names it. On a client, `match_rule_hooks` and `waystones_prices` are always on: their client halves act only on what a server running Game Start or CamaCraft Economy sends.
-- **`/camafy patches`** (operators; permission `camafy.command.camafy.patches`) lists every patch, on or off and why: the master switch, a list, a mod that needs it, its target mod missing, an older switch of its own set to false. Hover a line for what the patch does; `/camafy patches <id>` shows one. The log says at startup how many are on and how many mixins were left out.
-- The settings are read once, before anything is patched: **a change takes a restart.** A patch's older switch still turns it off on top (`-Dcamafy.<name>=false`, its key in camafy-common.toml or camafy-client.toml). For a test run, `-Dcamafy.disablePatches=true|false` overrides the master switch, and `-Dcamafy.enabledPatches=a,b` and `-Dcamafy.disabledPatches=a,b` add to the lists.
+| You want | Settings |
+|---|---|
+| All patches | `disablePatches = false` |
+| Only some | `disablePatches = true`, `enabledPatches = ["ship_redstone", "jei_delete_click"]` |
+| All but some | `disablePatches = false`, `disabledPatches = ["local_chat", "combat_logging"]` |
 
-| Patch | What it does | Acts on | Needed by |
-|---|---|---|---|
-| `ship_redstone` | Redstone signals cross between Valkyrien Skies ships and the world (blocks Locks Reforged has locked still ignore redstone). | valkyrienskies |  |
-| `ship_fire` | Ships smother the fire under them, catch fire, and fire spreads between ships and the world. | valkyrienskies |  |
-| `ship_jukebox` | A jukebox assembled into a ship while it plays goes on playing there. | valkyrienskies |  |
-| `ship_currents` | Ships drift with the current of the water they float in. | valkyrienskies |  |
-| `ship_shadows` | Ships cast shadows on the world, and entities on a deck cast theirs on it. | valkyrienskies |  |
-| `ship_placement_rotation` | An item used on a ship's block reads the player's facing in the ship's frame, so Vanilla Backport's cushions, Supplementaries' sign posts and hat stands and anything else placed by the player's yaw face the way the player does on a turned ship. | valkyrienskies |  |
-| `ship_cushions` | Vanilla Backport's cushions put on a ship stay on its deck: every entity type in `#camafy:ship_furniture` (the cushion) is paired with Valkyrien Skies' shipyard handler, as item frames and seats are, so it moves and turns with the ship, is sat on there, is saved with it, goes through the garage's copy and paste, and moves onto a new ship when the blocks under it are assembled into one; a rider of a seat kept with a ship (a cushion, a Create seat) is seated again when VS Genesis takes the ship between a planet and space (0.1.146, `compat.vs.ShipFurniture`, `compat.vs.impl.ShipFurnitureVs`, mixin `genesis.GenesisShipyardFacingMixin`). | valkyrienskies vanillabackport genesis |  |
-| `vs_terrain_scan` | Valkyrien Skies' terrain feed looks only at the chunks with a ticket of their own each tick, the only ones it takes, instead of at every chunk the world holds (its cost grew with every chunk a pre-generator kept in hand; 0.1.134). `-Dcamafy.vsTerrainScanTrace=true` checks it against VS's own walk and logs the counts. | valkyrienskies |  |
-| `vs_shipyard_chunks` | Shipyard chunks: reads that don't load them, generated alone without a halo of chunk holders (no freeze for every new ship), relit at chunk borders. | valkyrienskies |  |
-| `vs_ship_carry` | Bodies on a deck: carried with its turn and spin, let go of once they leave it, steps turn with it, mobs don't hop on it, moves against a hull finish. | valkyrienskies |  |
-| `vs_dimension_moves` | Ships changing dimension keep their blocks and heightmaps, ship chunks stay in their own world, and worlds made while the server runs get ships. | valkyrienskies |  |
-| `antixray_ship_moves` | AntiXray's chunk hooks are told which chunk Valkyrien Skies is emptying when a ship changes dimension (they read it from a thread-local only a chunk's constructor sets, and the server stopped with a NullPointerException as a ship flew into space). | antixray valkyrienskies |  |
-| `vs_ship_physics` | Ship physics: the contact governor, scaled ships' drag, unfrozen ships woken and at rest, moving pistons and light blocks pass through, spectators and respawns. | valkyrienskies |  |
-| `vs_hanging_entities` | Item frames, paintings and other hanging things stay on a turning ship: their overlap with the ones beside them is judged on the ship, not on the turned box in the world. | valkyrienskies |  |
-| `vs_client_ships` | Client ships: a resent ship replaces the loaded one, an unloading ship keeps the world's chunks, faster chunk lookups, upright GUI portraits, the world's biome on ships. | valkyrienskies |  |
-| `ship_sky_light` | A Valkyrien Skies ship is lit by the sky only as much as the world round it is: a ship taken into a cave or under the ground goes dark (its blocks live in the shipyard under an open sky, so it was drawn at full daylight anywhere), one half out of a cave mouth between; its torches and the night as before (0.1.134). `-Dcamafy.shipSkyLight=false`. | valkyrienskies |  |
-| `vs_instanced_ships` | Ships of one design drawn as instances of one model while they are unchanged (Embeddium and Flywheel). | valkyrienskies |  |
-| `clockwork_fixes` | Clockwork: its empty balloon and wander controllers come off scaled ships, and its F3 debug lines leave the depth test on. | vs_clockwork |  |
-| `vmod_fixes` | VMod: a second paste within ten ticks lets every pasted ship go, and the schematic preview draws its blocks' textures. | the_vmod | valkyriengarages, gamestart |
-| `ad_astra_ship_gravity` | Ad Astra's planets' gravity applies to Valkyrien Skies ships. | ad_astra |  |
-| `genesis_clock` | VS Genesis: orbits and spins turned in double precision, nearest-star searches cached, /time shows the time of day, each planet its own time. | genesis | spaceevents |
-| `genesis_ground_face` | VS Genesis: a ship leaving a planet comes out over the face its world lies on, and the planet below shows that face. | genesis | spaceevents |
-| `genesis_travel` | VS Genesis: travel keeps ships' and bodies' motion, spin and physgun holds, scales carried bodies' offsets, and ships enter where the body looks as it will. | genesis |  |
-| `star_heat` | VS Genesis: stars heat what comes near them (burning, melting blocks) unless it wears a space suit. | genesis |  |
-| `body_landing` | VS Genesis: entities that fall onto a body in space land on its world. | genesis |  |
-| `genesis_riders` | VS Genesis: whoever stands on a ship travelling between a planet and space arrives on its deck at their own spot with the ship's motion (several players at once), instead of being thrown by the ship's jump between the worlds. | genesis |  |
-| `ad_astra_genesis` | Ad Astra's rockets reach VS Genesis' bodies, and its orbits and planets lead into Genesis' worlds (the default worlds.redirectedDimensions). | ad_astra, genesis |  |
-| `genesis_willow_planks` | VS Genesis' Withering Willow planks get a texture, so other mods' blocks of that wood (Every Compat, Supplementaries) have one. | genesis |  |
-| `genesis_sleep_morning` | VS Genesis: a night slept through ends at the sunrise of the world slept in, the overworld too. The answer to Forge's sleep event is the first Genesis clock after the night at which that world's sun has just risen (`compat.genesis.GenesisLocalTime`); vanilla then sets it as the day time and Genesis as its clock, so the season clock moves by the time slept. Vanilla's wake, the next whole 24000 of the clock, drifts from Genesis' Earth's sunrise, unevenly (hour 23890 at the clock's day 1, 15656 at day 124). `-Dcamafy.genesisSleepMorning=false`. | genesis |  |
-| `serene_seasons_clock` | Serene Seasons counted and driven by Camafy's one season clock (right under VS Genesis' sky clock), its weather timers left to the local weather. | sereneseasons | moreweathers |
-| `serene_seasons_color_cache` | Serene Seasons' grass and foliage colours cached per biome, colour and season. | sereneseasons |  |
-| `out_of_season_bone_meal` | Bone meal that Serene Seasons refuses on a crop out of season tells the player so in the action bar, with the seasons the crop grows in, or that the biome is the cause (0.1.162, `compat.sereneseasons.OutOfSeasonBoneMeal`). Only a use Serene Seasons itself refused: a claim's refusal keeps its own line. | sereneseasons |  |
-| `dh_season_colors` | Distant Horizons' LODs take Serene Seasons' colours. | distanthorizons, sereneseasons |  |
-| `dh_lod_block_colors` | Distant Horizons' LODs take the game's block colours (other mods' block tints). | distanthorizons |  |
-| `dh_lod_near_clip` | Distant Horizons' LODs start where it fades the terrain into them, and hide while the camera is in a liquid. | distanthorizons |  |
-| `dh_lods_follow_changes` | Distant Horizons' LODs take the blocks that change in a loaded chunk (water poured into a waterfall, crops growing), not only the chunk as it arrived: a waterfall no longer vanishes into a dry LOD as you walk away. | distanthorizons |  |
-| `dh_liquid_colors` | Distant Horizons' LODs show other mods' liquids in their own colour, not their texture's grey (through DH's colour override API). | distanthorizons |  |
-| `dh_weather_fog_terrain` | In a weather's fog with Distant Horizons nothing past the fog shows through it: Embeddium draws the chunks out to the render distance (its fog occlusion left a band with no terrain before the LODs), and the LODs fog to the frame's fog colour. | distanthorizons, embeddium |  |
-| `effect_fog_terrain` | Under darkness and blindness Embeddium draws the chunks past the effect's fog, and the game's own fog covers them, as it does without Embeddium: its fog occlusion stopped at the effect's fog (15 blocks under darkness, 5 under blindness), so whatever lay behind showed through the walls (Distant Horizons' LODs in a large cave of the deep dark), and the chunks left out were not built, coming back late when the effect ran out (0.1.151, `client.render.EffectFogTerrain`, mixin `client.embeddium.EmbeddiumEffectFogOcclusionMixin`). | embeddium |  |
-| `chunksfadein_dh` | Chunks Fade In 3.0.25's Distant Horizons support repaired for DH 3.3 and 3.4 (as shipped it crashes either at startup). Chunks Fade In 3.0.30 supports DH 3.4 on its own, and the patch stands aside for it. | chunksfadein |  |
-| `chunksfadein_lod_uniform` | Chunks Fade In's per-LOD fade value goes only to Distant Horizons' own LOD program (0.1.148; part of `chunksfadein_dh` before): where Colorful Lighting's or a shader pack's program draws the LODs, every LOD buffer raised an OpenGL error, half the frame rate. | chunksfadein |  |
-| `zpl_server_ponder` | Zero Point Labs 1.5.0's Ponder mixin is left out on a dedicated server, where it names a client-only class and stopped every Clockwork heat node's tick (gas thrusters, ducts). | zpl |  |
-| `particle_rain_local_weather` | Particle Rain and Pretty Rain show rain or snow by the local weather, not the biome. | particlerain | moreweathers |
-| `particle_rain_sprites` | Particle Rain 4.0's heavy rain and snow sprites start transparent instead of with leftover memory. | particlerain |  |
-| `particle_rain_weather_pass` | Particle Rain 4.0.4's cancel of the whole weather pass is taken out: the local weather's sheets and the dimensions' weather renderers still draw, vanilla's rain and snow stay off. | particlerain | moreweathers |
-| `lightning_blend` | Lightning is drawn additive, as the game means it: after another mod's shader without a blend mode of its own (VS Genesis' planets, drawn in the sky every frame; Wakes, The Sift, Clockwork) the next shader of the game switched the plain see-through blend back on over the lightning's, and bolts by day were drawn dark grey against the sky (0.1.146, `client.weather.LightningBlend`, mixins `client.weather.ShaderInstanceLightningBlendMixin`, `BlendModeAccessor`). | minecraft |  |
-| `thirst_local_rain` | Thirst Was Taken's rain drinking follows the local weather. | thirst | moreweathers |
-| `carry_on_third_person` | Carry On 2.1 with Gravity Unbound: a carried mob is drawn in the carrier's arms in third person (Carry On zeroes its copy's old position and Gravity Unbound's ship-ride shift then moved it by minus its own place, far above and behind the camera; 0.1.138). `-Dcamafy.carryOnThirdPerson=false`. | carryon gravityunbound |  |
-| `thirst_carry_on` | Thirst Was Taken: a player carrying a block or a mob with Carry On doesn't drink water by hand (both arms are full). | thirst (with carryon) | |
-| `stream_splashes` | Streams Reflowing's splash particles end when they fall into a solid block (no black squares in riverbeds; 2.14 by its particle class, 2.17 by its particle type). | streamsreflowing |  |
-| `jei_delete_click` | JEI 15: a click with an item on the cursor deletes it in cheat mode instead of giving another. | jei |  |
-| `petrolpark_jei_plugin` | Petrolpark's Library 1.4 with JEI 15.75: its JEI mixin, which no longer fits JEI and stopped JEI (and the game with it) from starting, is left out, and its JEI plugin (Petrol's Parts' recipe categories) is handed to JEI with the others; with an older JEI Petrolpark's mixin applies as shipped (0.1.145, a MixinSquared canceller and mixin `client.jei.ForgePluginFinderPetrolparkMixin`). `-Dcamafy.petrolparkJeiPlugin=false`. | petrolpark jei |  |
-| `twilight_indicator_blend` | Twilight Forest's quest ram indicator puts the HUD's blend function back. | twilightforest |  |
-| `spiffy_hud_order` | Spiffy x Gnetum draws Spiffy HUD's elements over the vignette while Gnetum isn't caching the HUD. | spiffyxgnetum |  |
-| `spear_icons` | Backported Spears' spear icons drawn once with Flerovium (not the long spear under the icon). | flerovium, spears |  |
-| `irons_mana_hud` | Iron's Spells 'n Spellbooks: its mana shown as ten orbs above the hunger row (or a ring by the crosshair, or a bar in the experience bar's place: `[manaHud]` in camafy-client.toml) instead of its own bar. | irons_spellbooks |  |
-| `heracles_tutorial_off` | Heracles' "Discover Quests" toast off on a fresh install. | heracles |  |
-| `nerb_recipe_collections` | Other mods' recipe-book screens (Biomancy's Bio-Forge) keep their recipes under Not Enough Recipe Book. | nerb |  |
-| `stellar_view_skies` | Stellar View gives a world without a sky of its own its kind's sky. | stellarview |  |
-| `flywheel_far_plane` | Flywheel 1.0's translucent pass works without a far plane (Create contraptions' glass under VS Genesis). | flywheel |  |
-| `flywheel_light_sections` | Flywheel 1.0 collects light sections a section at a time and refreshes only their changed borders. | flywheel |  |
-| `create_flywheels` | Create's flywheel stores energy and coasts, overruns and reverses like a real flywheel. | create |  |
-| `create_smooth_speeds` | Create's turning parts keep their drawn angle through a speed change. | create |  |
-| `c2me_storage_wake` | C2ME 0.2.0-alpha.13's storage thread is woken after every request (chunks no longer wait up to a second). | c2me |  |
-| `twilight_worldgen_threads` | Twilight Forest 4.3.2508 on C2ME's parallel worldgen: the labyrinth's maze piece lays one chunk at a time (its one random, drawn for the torches in every chunk it covers, stopped the server with "Accessing LegacyRandomSource from multiple threads"), and each thread gets its own copy of the stone picker of lich towers and strongholds. `compat.twilightforest.TwilightWorldgenThreads`; `-Dcamafy.twilightWorldgenThreads=false`, `-Dcamafy.twilightWorldgenTrace=true` logs every 50 maze chunks and the waits. | twilightforest |  |
-| `fantasy_worlds` | Nucleoid Fantasy (Multiworld): its worlds get Forge's load and unload events, are ticked from the start, and keep their own data (/planet create needs it). | multiworld |  |
-| `multiworld_list_per_save` | Multiworld opens a world of its list only in the save that has it. | multiworld |  |
-| `multimine_guard` | Multimine's server takes digging progress only for a loaded block in reach, no faster than by hand. | multimine |  |
-| `multimine_digging` | Digging a block that stays when broken (HT's TreeChop's chopped logs): every dig of it starts afresh (Jade shows its progress), Multimine's record of it ends when it is broken or chopped and a refused record leaves no crack behind, a resumed dig counts what Multimine held, and a dig another break ended breaks nothing more (no chop before the dig is finished; 0.1.138). `-Dcamafy.digSync=false`. | multimine, treechop |  |
-| `backpack_nesting` | No backpack inside a backpack by way of a shulker box or a bundle (Useful Backpacks). | usefulbackpacks |  |
-| `prone_view_pose` | A player lying on land (Go Prone) looks and aims along their view. | goprone |  |
-| `match_rule_hooks` | A minigame host can switch other mods' mechanics off per player: Carry On, Vein Mining, Multimine, Waystones, Go Prone, Combat Roll, Ping Wheel, Iron's Spells' allies. | carryon, veinmining, multimine, waystones, goprone, combatroll, pingwheel, irons_spellbooks | gamestart |
-| `ping_wheel_circle` | Ping Wheel: a ping in the default channel is shown to the pinger's party, faction and friends (in a match, their team) instead of to everyone on the server; `[pingWheel] circle` says who counts. | pingwheel |  |
-| `waystones_prices` | Waystones' list shows the price of each trip, as the server's economy priced it. | waystones | camaeconomy |
-| `champion_stages` | Champions makes champions by the nearest player's Majrusz's Progressive Difficulty stage. | champions, majruszsdifficulty |  |
-| `warzone_graves` | Enigmatic Graves: a grave in CamaCraft Frontiers' Warzone can be robbed of part of its materials after a day. | enigmaticgraves |  |
-| `grave_finder_new_graves` | Enigmatic Graves gives a grave finder after a respawn only when that death made a grave: with `keepInventory` on, after a match's own death or a death whose items another mod took, it handed out a finder to an old, often emptied grave (0.1.143, `compat.enigmaticgraves.GraveFinders`, mixin `enigmaticgraves.GraveFinderRespawnMixin`). | enigmaticgraves |  |
-| `world_border_far_plane` | The game's world border is drawn with VS Genesis: its walls reach from the far plane's distance below the camera to the same distance above it, and Genesis makes that distance infinite, so the quads were dropped and the border was never seen, only the red vignette near it (0.1.143, `client.worldborder.WorldBorderHeight`, mixin `client.worldborder.WorldBorderHeightMixin`: the game's own height, four times the view distance, where the far plane is not finite). | genesis |  |
-| `grave_tooltips` | Jade says whose a grave is ("Your grave" or "<name>'s grave"), how old it is, how to get the items back (right-click it or sneak onto it; only the owner can) and, in CamaCraft Frontiers' Warzone, when it can be robbed (0.1.143, `compat.enigmaticgraves.GraveTooltips` and the Jade plugin `GraveJadePlugin`; Jade's own switch "Camafy: grave info"). | enigmaticgraves jade |  |
-| `darkness_pinning` | True Darkness's settings held to the server's on every client while connected. | darkness |  |
-| `vanilla_backport_dry_foliage` | Vanilla Backport's leaf litter takes its dry foliage colour without a new tint cache per block (each left a kilobyte behind in the chunk builder that drew it). | vanillabackport |  |
-| `dimdoors_packet_direction` | Dimensional Doors' clientbound packets (the Monoliths' particles, pocket syncs, Limbo's decay cracks, item slot updates) are sent from a dedicated server instead of failing with an error line each. | dimdoors |  |
-| `panorama_screens_spin` | Panorama Screens 1.0's panorama turns by the real time between frames: no fast spin on a world's loading screen after a stall (it added the last full frame's timer delta again on every loading frame; at most 5 ticks of turn a frame after a gap). | panorama_screens |  |
-| `panorama_wide_fov` | Panoramas keep their 16:9 width on a wider screen (the game's `CubeMap`, which Panorama Screens draws with, and FancyMenu 3.9 to 3.11's own panorama): an ultrawide monitor sees the 16:9 view with its top and bottom cut off instead of corners stretched into streaks with the cube's seams in view. Nothing changes at 16:9 or narrower. | minecraft, fancymenu |  |
-| `waterframes_links` | WaterFrames 3: the server keeps the list of sites frames, TVs and projectors may show (`[waterframes]` in camafy-common.toml: `enabled`, `blacklistMode`, `hosts`, by default WaterFrames 2's 34 sites; a site covers its subdomains). A new link from another site, a local file or anything that is not a website is refused when a player saves it (the screen's link, every playlist entry, from the block or a bound remote, `/waterframes edit`): the block keeps its old link, the player is told, and the URL box shows such a link as not allowed. Staff with `camafy.waterframes.anylink` (operators) may save any link; links already on blocks are left alone (0.1.144, `compat.waterframes`, `client.compat.waterframes`, channel `camafy:waterframes`). | waterframes |  |
-| `cataclysm_dart_traps` | L_Ender's Cataclysm's poison dart traps hold fire in a chunk whose blocks tick but whose entities don't (the ring beyond the simulation distance, the spawn chunks' edge): a dart shot there never flew, landed or despawned, and they piled up by the thousand. | cataclysm |  |
-| `throwing_disc_materials` | Lloyd's Throwing Disc: a disc the pack makes in another material (its startup script calls `compat.throwingdisc.ThrowingDiscs.define`) hits, enchants and repairs as that material; its speed, bounces and flight stay those of the disc tier it is made on. | throwing_disc |  |
-| `aether_dead_revival` | The Aether: a dead player stays dead. It puts back the health a player logged out with in their first ticks after a login (for its life shards' hearts) without asking whether they are alive, so a player killed in those ticks, or saved dead, was brought back alive after the death screen was sent, and the server then ignored Respawn. | aether |  |
-| `jade_locked_storage` | Jade shows nothing of what a container Locks Reforged keeps locked holds: the server sends Jade's "Inventory is locked" line instead of the chest's, barrel's or shulker box's items, and nothing for a locked furnace, brewing stand, chiseled bookshelf, jukebox or lectern (0.1.134, `compat.jade.JadeLockedStorage`, mixins `jade.`). Locked is Locks' own answer for the player who looks (`LocksUtil.lockedAgainst`: shut, and not their own lock by its Awareness enchantment); a double chest by either half; on a Valkyrien Skies ship at its shipyard block; creative and spectator players still see the contents, as Jade does for a vanilla lock code. Held on the server. `-Dcamafy.jadeLockedStorage=false`. | jade locks |  |
-| `smooth_movement_tick_rate` | Smooth Movement 3.x judges the server's lag against the rate `/tick` set and stands down while the game is frozen, stepped or sprinting (it took every tick over 50 ms for lag: at `/tick rate 5` mobs, items and projectiles covered four times a tick's distance a tick, and so did `/tick step`); its client takes the server for normal again right after a `/tick sprint`. `-Dcamafy.smoothMovementTickRate=false`. | smoothmovement |  |
-| `smooth_movement_item_gravity` | With Smooth Movement 3.x, a dropped item under a turned gravity (a gravity core, plating) takes the velocity the server sends in its own frame on the client, as every other entity does. `-Dcamafy.smoothMovementItemGravity=false`. | smoothmovement gravityunbound |  |
-| `smooth_movement_fast_ticks` | With Smooth Movement 3.x, mobs and other players are drawn in step while the server ticks faster than 20 a second (`/tick rate` above 20, `/tick sprint`): its client took the server's packets, which come early then, for a server up to ten times too slow and drew every body gliding up to 30 ticks behind (at rate 40 a walking player 5 blocks behind, a hop 0.55 high instead of 1.25); the count of early packets is put back to zero each client tick while the server has the mod or the rate is above 20 (0.1.161, `client.compat.smoothmovement.SmoothMovementFastTicks`). `-Dcamafy.smoothMovementFastTicks=false`. | smoothmovement |  |
-| `local_chat` | Local text chat: players' chat reaches only who is near, with shout, faction and team channels (/ch) and a channel key. | minecraft |  |
-| `chat_routing` | Player chat is delivered through Camafy, so a mod's chat rules (Game Start's matches) keep vanilla's signed messages. | minecraft | gamestart, camasocial |
-| `combat_logging` | Combat tags: a player who logs out in a fight leaves a body that can be killed, and some commands wait out the fight. | minecraft |  |
-| `kill_credit` | A kill by a hazard a player made (lava, fire, falling blocks, TNT, traps, the ground broken under someone) counts as that player's, with its own death message (config/camafy-killcredit.json). | minecraft | gamestart |
-| `ore_rates` | Chosen ores generate more or less often (config/camafy-oregen.json: a factor per placed feature id or ore block, with wildcards, judged per vein from the world seed; new chunks only). | minecraft | |
-| `text_filters` | The chat filter's word lists also judge sign lines, book pages, anvil item names (name tags), waystone names and Open Parties and Claims party and claim names (a blocked line is emptied or starred, masked words stay masked). | minecraft waystones openpartiesandclaims | camasocial |
-| `team_voice` | Team voice over Simple Voice Chat: a key that talks to the player's faction or team only. | voicechat | gamestart |
-| `liquid_coatings` | Bodies and ships stay covered in the liquid they were in for a while (wet from water: fire goes out, drips). | minecraft | flowfun |
-| `herd_panic` | Herd animals panic together: a hurt cow, pig, sheep or horse alarms its herd, which runs away from the attacker behind a leader, one after another (config/camafy-herds.json). | minecraft |  |
-| `herd_fight_back` | A hurt herd animal, or one beside it, sometimes turns on its attacker for a blow or two instead of running (config/camafy-herds.json). | minecraft |  |
-| `herd_baby_carry` | A baby herd animal picked up with Carry On counts as an attack on it by the player (`compat.carryon.CarryOnHerds` on Carry On's `EntityPickupEvent`, `Herds.babyTaken`): each adult of its herd within `defendRadius` turns on the player with the herd's `fightBack.babyTaken` chance (default 1), at most `maxChargers`, in herds that fight back at all; the rest run. Not for creative or spectator players, adults, babies with no adult near, or where the herd may not harm the player. `-Dcamafy.herdBabyCarry=false`. | carryon |  |
-| `summon_multiples` | /summon takes a count and lists (pig 12, zombie,spider 5). | minecraft |  |
-| `refused_use_resync` | A block placed or an item used where the server refuses it (another player's claim, spawn protection) is put back in the player's hand at once, instead of looking used up until the slot is clicked. | minecraft |  |
-| `sift_time_names` | The Sift's tides (thrive_tide, flow_tide, endure_tide) are taken out of /time set and its suggestions; the tides and The Sift's beds keep working. | the_sift |  |
-| `generated_waystones` | Waystones a structure placed (Towns and Towers, Integrated Dungeons and Structures, Integrated Stronghold) count as generated: with Waystones' generatedWaystonesUnbreakable on, a waystone nobody owns can't be mined out of creative. | waystones |  |
-| `multiworld_wand_staff` | Multiworld's portal wand (the wooden axe) works only for players who may make portals (multiworld.portal or multiworld.admin): no more "position 1 set" lines for players chopping with a wooden axe. | multiworld |  |
-| `camera_fluid_cache` | The camera's fluid worked out once per frame instead of on every question. | minecraft |  |
-| `skin_lookup_retries` | A skin lookup that failed is asked for again. | minecraft |  |
-| `loading_error_screen` | A boot where a mod failed to construct shows Forge's error screen instead of vanilla's resource pack rollback. | forge |  |
-| `tab_list_rule` | Vanilla's tab list rule in single player again (Forge 1.20.1 counts unlisted entries such as player NPCs'). | forge | camafynpcs |
-| `login_read_repair` | A login that connects and then hears nothing ("Timed out") is repaired: the race in the game's connect. | minecraft |  |
-| `rate_limit_by_clock` | server.properties' rate-limit counts packets per second of the clock, not per 20 ticks (no kicks after a freeze). | minecraft |  |
-| `join_timeout_grace` | A client that has just joined and is busy loading is not timed out by the keep-alive. | minecraft |  |
-| `serverbound_limits` | What a client may send a server is held to the game's own packet sizes and a byte rate. | minecraft |  |
-| `client_worlds_released` | A world the client leaves is let go: Valkyrien Skies 2.4.11's client listeners, Point Blank 2.2's recipe memos and Sound Physics Perfected 1.17's sound maps kept every world left (a server, a hop between a network's servers, a dimension) reachable with its player and connection for the rest of the session. | valkyrienskies pointblank sound_physics_perfected |  |
-| `mob_equipment` | Staff deny or replace the items and armour mobs spawn with: rules in `config/camafy-mobequipment.json` (an item by id, `#tag` or pattern, optionally a mob, a slot and a dimension; `replace` with another item, keeping the count, the NBT, the wear in proportion and the slot's drop chance, or `deny`; a chance; an id winning over a tag over a pattern), `/mobequipment list|reload|test <entity>` (node `camafy.command.mobequipment`, level 2; also `/camafy mobequipment`). Once per mob, after its spawn is finalized with its own equipment, as it is put into the world (`ServerLevel` and `WorldGenRegion.addFreshEntity`); nothing with no rules. The pack replaces Caverns and Chasms' copper gear with Vanilla Backport's (0.1.134, `mobequipment`, mixins `mobequipment.`; staff guide `DOCS\guides\MOB_EQUIPMENT_GUIDE.md` in the workspace). | minecraft |  |
-| `item_stats` | Staff change a tool's, weapon's or armour piece's values while the server runs: `/itemstats set|multiply <item|#tag|hand|pattern "..."> <stat> <value>`, `reset`, `info`, `list`, `reload`, `network on|off` (node `camafy.command.itemstats`, level 2; also `/camafy itemstats`), kept in `config/camafy-itemstats.json`. Stats: attack damage, speed and knockback, armour, toughness, knockback resistance, durability, mining speed, mining level, enchantability; set or multiplied, an id winning over a tag over a pattern. In force at once for every player and mob holding or wearing the item, sent to every client on `camafy:itemstats`, optionally shared with the network through the shared storage (0.1.134, `itemstats`, mixin `itemstats.ItemStackStatsMixin`; staff guide `DOCS\guides\ITEM_STATS_GUIDE.md` in the workspace). | minecraft |  |
-| `dyed_portals` | Nether portals can be dyed: a creative player, or staff with `camafy.portal.dye`, right-clicks one with a dye and the whole portal takes its colour (sneaking with a dye clears it); every client with Camafy draws it, particles too, the swirl over the screen of a player standing in it (0.1.133), and with Colorful Lighting 2.14.4 or newer the light it casts (0.1.131). `/camafy portal color <dye\|clear> [<pos>]`. | minecraft colorful_lighting |  |
-| `bedrock_fog` | Bedrock fog: deep down near the bottom of an overworld-kind world, away from the sky light, a dark fog closes the view in, as the old void fog did: from about 28 blocks above the bottom to some 11 blocks standing on the bedrock; a shaft open to the sky thins it; not in creative or spectator, not on superflat worlds; Distant Horizons' LODs close in with it (0.1.142). The sky closes in with the fog and is not drawn once the fog is whole, as under blindness, so no bright sky shows past it in a large cave (0.1.151, mixin `client.LevelRendererBedrockSkyMixin`). Client option `render.bedrockFog`. | minecraft |  |
-| `login_protection` | A player who logs in (a hop between a network's servers is a login on the next server), or changes dimension, can't be hurt (except by what ignores invulnerability: `/kill`, the void), targeted by mobs or knocked back until they are in control: until they act on the server, press a movement, jump, sneak, attack or use key once every loading screen is gone, walk off, or stand idle for `idleGraceSeconds` with the world drawn; at most `maxSeconds`. `[loginProtection]`, `/camafy protection`. | minecraft |  |
-| `pointblank_shown_guns` | Point Blank 2.2's guns and grenades are drawn where no player holds them: on a pedestal (Supplementaries', Iron's Spells'; Vanilla Tweaks' showed them already), in an item frame, on an armor stand, in a mob's or an NPC's hand. Point Blank draws a gun only for a player and takes the last living entity drawn for anything but first person and the ground, so there they were invisible (breaking the pedestal still dropped them); this client's player is taken where it finds none, as for a dropped gun (0.1.143). `-Dcamafy.pointBlankShownGuns=false`. | pointblank |  |
-| `pointblank_player_look` | Players holding a Point Blank 2.2 gun (other players, player NPCs) are drawn looking where they look, whatever this client's player holds: with Player Animator, Point Blank put the view's pitch and yaw back on a gun holder's head and arms only while the watching player held a gun and no screen was open, so otherwise every gun holder's head pointed along its body, level (0.1.144, mixin `client.pointblankpose.PlayerAnimationLookMixin`). `-Dcamafy.pointBlankPlayerLook=false`. | pointblank playeranimator | camafynpcs |
-| `emoji_shortcodes` | Modern UI's emoji shortcodes work in every text box, not only the chat: `:fire:` typed in an anvil's name box (Easy Anvils' too), on a sign, in a book, a name field or a server screen's input turns into the emoji when its closing colon is typed, from Modern UI's own table and only while its `emojiShortcodes` option is on; a code it doesn't know, or one right after a letter or digit (an id such as `minecraft:fire:` in a config box), stays as typed, command blocks are left alone (0.1.143, `client.emoji.EmojiShortcodes`, mixins `client.emoji.KeyboardHandlerEmojiMixin`, `TextFieldHelperEmojiMixin`). In the chat box, a command's message text takes its codes as a chat line does (Modern UI leaves lines starting with "/" alone): every code in the text of a `minecraft:message` or greedy string argument (`/msg`, `/r`, `/p`, `/g`, `/me`, a report's reason) becomes its emoji as the line changes, and a code begun there is completed from Modern UI's list; the message's start comes from the client's parse of the command, so names, ids and selectors before it stay (0.1.146, `ChatScreenEmojiMixin`, `CommandSuggestionsEmojiMixin`). `-Dcamafy.emojiShortcodes=false`. | modernui |  |
-| `cursor_shapes` | The mouse cursor takes the newer shapes: a hand over buttons, tabs, sliders and the chat's and books' links, a text cursor over text boxes, a sideways arrow while a slider is dragged, the arrow elsewhere and whenever a screen closes. GLFW's standard cursors, set only when the shape changes; Modern UI's own screens keep their own cursors (0.1.143, `client.cursor.CursorShapes`, accessor `client.cursor.EditBoxEditableAccessor`). Widgets a screen doesn't list as its own count too (JEI's search box, ingredient list and bookmarks; CreativeCore's screens), and a dashboard's header titles get the hand (0.1.144 to 0.1.146). `-Dcamafy.cursorShapes=false`. | minecraft |  |
-| `text_selection` | Text boxes select as newer versions' do: dragging the mouse over the text selects it, a double click selects the word under the mouse, a shift-click extends the selection by the shift key held at the click (the game read the last key typed into the box, so a click after a capital letter selected). A click in a multi-line box moves its cursor, and clicks land on the character clicked under Modern UI too. In the chat box, anvils, command blocks, the recipe book, JEI's search box and other mods' boxes built on the game's; books already did this, signs take no mouse. A drag released outside JEI's search box keeps the box's focus (0.1.146, 0.1.149; `client.text.TextSelection`, mixins `client.text.`). `-Dcamafy.textSelection=false`. | minecraft |  |
-| `chat_history` | The chat keeps more than the game's 100 messages: `[chat] historyLines` in camafy-client.toml (1000 by default, 100 to 16384) (0.1.143, `client.chat.ChatView`, mixin `client.chat.ChatComponentHistoryMixin`, a `@ModifyConstant` at priority 1100 with `require = 0`: no mod of the pack touches that constant). `-Dcamafy.chatHistory=false`. | minecraft |  |
-| `chat_smooth_scroll` | The open chat scrolls smoothly: a notch of the mouse wheel glides to its line instead of jumping (`[chat] smoothScroll`, `smoothScrollMillis` 150), the lines cut cleanly at the chat's top and bottom (0.1.143, `client.chat.ChatView`, mixin `client.chat.ChatComponentSmoothScrollMixin`, injects only). `-Dcamafy.chatSmoothScroll=false`. | minecraft |  |
-| `chat_control` | Staff clear the chat and switch it off: `/chat clear [players]`, `/chat off [time] [reason]`, `/chat on`, `/chat slow <seconds>|off`, `/chat status` (nodes `camafy.command.chat.clear`, `camafy.command.chat.off`; `camafy.chat.bypass` lets staff chat through both) (0.1.143, `chat.ChatControl`, channel `camafy:chatcontrol`). | minecraft |  |
-| `browser_links` | Web links open in an in-game browser over the game instead of the system browser: links in the chat, books and signs after the confirm screen, server screens, FancyMenu's buttons and other mods' menus that open links through the game. The page is Rinku's Chromium (the pack starts it with the game for FancyMenu's browser elements), with back, forward, reload, an address line with a padlock, Open in my browser and close; one page is kept and let go `keepAliveSeconds` after its screen closes. The confirm screen still asks first and gets a third button, Open in my browser. Client options `[browser]` in camafy-client.toml: `openLinksInGame`, `systemBrowserSites` (payment and sign-in pages, also when a page leads there), `blockedSites` (opened nowhere), `keepAliveSeconds`; mailto:, discord: and file links go where they always went. Nothing without Rinku (0.1.147, `client.browser`, `client.browser.rinku`). `-Dcamafy.browserLinks=false`. | rinku |  |
-| `rinku_downloads` | Rinku's pages refuse every download, the in-game browser's and FancyMenu's browser elements' alike: Rinku answers a download with Chromium's Save dialog, which a page drawn inside the game can't show, and the game crashed. The in-game browser names a refused file on its bottom line, and its own page refuses downloads with this patch off too; if another mod's download handler reached Rinku first, the log says so and nothing is refused (0.1.150, `client.browser.rinku.RinkuDownloads`). `-Dcamafy.rinkuDownloads=false`. | rinku |  |
+A patch turns itself on when one of your mods needs it. The last column of the list shows which mods those are. `disabledPatches` turns it off even then. `match_rule_hooks` and `waystones_prices` are on in every client by default, but only do something on servers that use them.
+
+`/camafy patches` shows which patches are on and why. `/camafy patches <id>` shows a single one.
+
+For a test you can override the file with JVM arguments: `-Dcamafy.disablePatches=false`, `-Dcamafy.enabledPatches=a,b` and `-Dcamafy.disabledPatches=a,b`.
+
+## Patches with more settings
+
+The sections in the second column are in `config/camafy-common.toml`, unless it says client. That means `config/camafy-client.toml`. The JSON files are in `config`. [COMMANDS.md](COMMANDS.md) has more on the files and the commands.
+
+| Patches | Settings | Command |
+|---|---|---|
+| Valkyrien Skies patches | `[valkyrienSkies]` in both files | |
+| VS Genesis patches | `[genesis]` | `/planet` |
+| Distant Horizons patches | `[render]` (client) | |
+| `ship_shadows`, `bedrock_fog` | `[render]` (client) | |
+| `serene_seasons_clock` | `[seasons]` | `/seasons` |
+| `create_flywheels` | `[create]` | |
+| `champion_stages` | `[champions]` | |
+| `warzone_graves` | `[graves]` | |
+| `darkness_pinning` | `[darkness]` | |
+| `ping_wheel_circle` | `[pingWheel]` | |
+| `waterframes_links` | `[waterframes]` | |
+| `irons_mana_hud` | `[manaHud]` (client) | |
+| `browser_links` | `[browser]` (client) | |
+| `update_notices_hidden` | `[updateNotices]` (client) | |
+| `chat_history`, `chat_smooth_scroll` | `[chat]` (client) | |
+| `local_chat` | `[chat]` | `/ch` |
+| `chat_control` | | `/chat` |
+| `team_voice` | `[voice]` in both files | `/teamvoice` |
+| `combat_logging` | `[combat]` | `/combat` |
+| `login_protection` | `[loginProtection]` | `/camafy protection` |
+| `serverbound_limits`, `rate_limit_by_clock`, `join_timeout_grace` | `[network]` | |
+| `summon_multiples` | `[commands]` | `/summon` |
+| `kill_credit` | `camafy-killcredit.json` | `/killcredit` |
+| `herd_panic`, `herd_fight_back`, `herd_baby_carry` | `camafy-herds.json` | `/herds` |
+| `mob_equipment` | `camafy-mobequipment.json` | `/mobequipment` |
+| `item_stats` | `camafy-itemstats.json` | `/itemstats` |
+| `ore_rates` | `camafy-oregen.json` | |
+| `dimension_tickets` | `camafy-portals.json` | `/portalticket` |
+| `water_purity_by_place` | `camafy-waterpurity.json` | `/waterpurity` |
+| `ship_cushions` | entity type tag `camafy:ship_furniture` | |
+
+`throwing_disc_materials` needs a KubeJS startup script. Create the disc item first, then call `ThrowingDiscs.define(item, damage, enchantability, repairTag)` from `net.camacraft.camafy.compat.throwingdisc`.
+
+## Adding a patch
+
+1. Add a `p(...)` entry to `Patches.ALL`. It has the id, a description, the mods it acts on, its mixins, its older switches and the mods that need it. Keep the description short, because `/camafy patches <id>` shows it in the game.
+2. In code that isn't a mixin, check `Patches.isOn("<id>")`. Mixins listed in the entry are left out while the patch is off.
+3. Run `python tools/patch_table.py --write` to update the list below. `--check` tells you if it is out of date.
+
+## All patches
+
+<!-- patches:start -->
+
+This list is generated from `patch/Patches.java`. Don't edit it here.
+
+*Acts on* is the mod a patch changes. `minecraft` is the game itself. *Older switch* is a JVM argument from earlier versions. Most of them turn off the patch or a part of it with `-D<name>=false`, but `disabledPatches` always works. *Needed by* lists the mods that turn it on by themselves.
+
+### Valkyrien Skies (25)
+
+| Patch | What it does | Acts on | Older switch | Needed by |
+|---|---|---|---|---|
+| `ship_redstone` | Redstone signals cross between ships and the world, and from ship to ship. | `valkyrienskies` | `camafy.locksRedstone` |  |
+| `ship_fire` | Ships can catch fire, spread it and smother flames under them. | `valkyrienskies` |  |  |
+| `ship_jukebox` | A jukebox keeps playing when it becomes part of a ship. | `valkyrienskies` |  |  |
+| `ship_currents` | Ships drift with the current of the water. | `valkyrienskies` |  |  |
+| `ship_shadows` | Ships cast a soft shadow on the ground, and entities cast theirs on the deck. | `valkyrienskies` |  |  |
+| `ship_placement_rotation` | Cushions, sign posts, hat stands and similar items face the right way when you place them on a turned ship. | `valkyrienskies` |  |  |
+| `ship_cushions` | Vanilla Backport's cushions stay on the deck and move with the ship. Riders keep their seat when VS Genesis moves the ship between a planet and space. | `valkyrienskies` `vanillabackport` `genesis` |  |  |
+| `vs_terrain_scan` | Valkyrien Skies checks fewer chunks each tick, so many loaded chunks cost less. | `valkyrienskies` | `camafy.vsTerrainScanTrace` |  |
+| `vs_shipyard_chunks` | Making a new ship holds the server up much less. Light on ships is right at chunk borders. | `valkyrienskies` | `camafy.shipyardGenTrace` |  |
+| `vs_ship_carry` | Players and mobs turn with the ship they stand on and are let go when they leave it. Boats on deck stay put when someone touches them. Mobs no longer keep jumping on deck. Works over slow connections too. | `valkyrienskies` | `camafy.wallContactFinishesTheMove` |  |
+| `vs_getting_out` | Getting out of a vehicle or a seat on a moving ship leaves you right there, not blocks ahead of it or behind. | `valkyrienskies` |  | `fullstop` |
+| `vs_vehicles_aboard` | Boats on a moving ship no longer shake, and on a turned ship they face the right way. | `valkyrienskies` |  |  |
+| `vs_reach_aboard` | On a fast ship you can use its doors and levers, break its blocks, reach the mobs on deck and pick up what lies at your feet. | `valkyrienskies` |  |  |
+| `vs_dimension_moves` | Ships keep their blocks when they change dimension. Worlds made while the server runs can have ships. | `valkyrienskies` |  |  |
+| `antixray_ship_moves` | AntiXray no longer crashes the server when a ship changes dimension. | `antixray` `valkyrienskies` | `camafy.antiXrayShipMoves` |  |
+| `vs_packets_on_game_threads` | Players on moving ships no longer crash the server now and then with a ConcurrentModificationException. | `valkyrienskies` |  | `gravityunbound` |
+| `vs_ship_physics` | Fixes for ship physics: collisions, air drag on scaled ships, unfrozen ships and moving pistons. Ships stay visible after you respawn. | `valkyrienskies` |  |  |
+| `vs_hanging_entities` | Item frames and paintings stay on a turning ship. | `valkyrienskies` |  |  |
+| `vs_client_ships` | Client fixes for ships: reloading, faster chunk lookups, upright players in the inventory and the right biome. | `valkyrienskies` | `camafy.blockEntityVisualRenderOrigin` |  |
+| `ship_sky_light` | Ships in caves and underground are dark instead of lit by the sky. | `valkyrienskies` | `camafy.shipSkyLight` |  |
+| `vs_instanced_ships` | Many ships of the same design are drawn faster. | `valkyrienskies` |  |  |
+| `ship_graphics_memory` | Each ship takes much less graphics memory. | `embeddium` `valkyrienskies` | `camafy.shipGraphicsMemory` |  |
+| `clockwork_fixes` | Empty Clockwork controllers no longer spin small scaled ships, and Clockwork's F3 lines no longer break the clouds. | `vs_clockwork` |  |  |
+| `vmod_fixes` | Two quick pastes in VMod both release their ships, and the schematic preview has textures. | `the_vmod` |  | `valkyriengarages` `gamestart` |
+| `ad_astra_ship_gravity` | Ships follow the gravity of Ad Astra's planets. | `ad_astra` |  |  |
+
+### VS Genesis (10)
+
+| Patch | What it does | Acts on | Older switch | Needed by |
+|---|---|---|---|---|
+| `genesis_clock` | Smooth orbits, faster star lookups, and /time works with the time of day on each planet. | `genesis` | `camafy.genesisNearestStarCache` | `spaceevents` |
+| `genesis_ground_face` | Ships leave a planet on the side their world is on, and the planet below shows that side. | `genesis` | `camafy.genesisGroundFace` | `spaceevents` |
+| `genesis_travel` | Ships and entities keep their speed and spin when they travel between a planet and space. | `genesis` |  |  |
+| `star_heat` | Stars burn everything that comes close. Space suits and heat-resistant armor lower the damage. | `genesis` |  |  |
+| `space_suit_air` | You don't drown in a complete space suit while it has air. | `minecraft` |  |  |
+| `body_landing` | Entities that fall onto a planet in space arrive in the sky of its world. | `genesis` |  |  |
+| `genesis_riders` | Experimental. Meant to keep players on the deck when a ship travels between a planet and space. | `genesis` | `camafy.genesisRiders` |  |
+| `ad_astra_genesis` | Ad Astra's rockets fly to the planets of VS Genesis. | `ad_astra` `genesis` |  |  |
+| `genesis_willow_planks` | Withering Willow planks have a texture that other mods can use. | `genesis` | `camafy.genesisWillowPlanks` |  |
+| `genesis_sleep_morning` | Sleeping through the night ends at sunrise in the world you sleep in. | `genesis` | `camafy.genesisSleepMorning` |  |
+
+### Seasons and Distant Horizons (21)
+
+| Patch | What it does | Acts on | Older switch | Needed by |
+|---|---|---|---|---|
+| `serene_seasons_clock` | Serene Seasons follows Camafy's season clock and leaves the weather to local weather. | `sereneseasons` | `camafy.driveSereneSeasons` `camafy.sereneSeasonsClientDrive` | `moreweathers` |
+| `serene_seasons_color_cache` | The colors of grass and leaves cost less with Serene Seasons. | `sereneseasons` |  |  |
+| `out_of_season_bone_meal` | When bone meal doesn't work on a crop out of season, a message says which seasons the crop needs. | `sereneseasons` |  |  |
+| `dh_season_colors` | Distant terrain has the colors of the season. | `distanthorizons` `sereneseasons` |  |  |
+| `dh_lod_block_colors` | Distant terrain has the colors other mods give to blocks. | `distanthorizons` | `camafy.dhLodsTakeBlockColors` |  |
+| `dh_lod_near_clip` | Distant terrain starts where the near terrain fades out, and is hidden while you are in a liquid. | `distanthorizons` | `camafy.dhLodsStartAtVanillaFade` `camafy.dhLodsHiddenInFluids` |  |
+| `dh_lods_follow_changes` | Distant terrain updates when blocks change, for example flowing water or crops. | `distanthorizons` | `camafy.dhLodsFollowChanges` |  |
+| `dh_liquid_colors` | Liquids from other mods have their own color in the distance. | `distanthorizons` |  |  |
+| `dh_tint_blocks` | Grass and ferns of some mods no longer turn gray in the distance. | `distanthorizons` | `camafy.dhTintBlocks` |  |
+| `dh_lod_columns` | Floating blocks and treetops no longer stretch down to the ground in the distance. | `distanthorizons` | `camafy.dhLodColumns` `camafy.dhLodColumnGap` |  |
+| `dh_weather_fog_terrain` | Distant terrain no longer shows through the fog of a weather. | `distanthorizons` `embeddium` |  |  |
+| `effect_fog_terrain` | Distant terrain no longer shows through walls during darkness and blindness. | `embeddium` |  |  |
+| `effect_sky_hidden` | The sky is hidden during darkness and blindness, also on the planets of VS Genesis. | `minecraft` |  |  |
+| `chunksfadein_dh` | Chunks Fade In 3.0.25 works with Distant Horizons 3.3 and 3.4. Later versions don't need this. | `chunksfadein` | `camafy.chunksFadeInDhStandDown` `camafy.chunksFadeInDhRepair` |  |
+| `chunksfadein_dh35` | Distant Horizons 3.5 draws its LODs with Chunks Fade In 3.0.30 installed. | `chunksfadein` |  |  |
+| `chunksfadein_lod_uniform` | Better frame rates with Chunks Fade In, Distant Horizons and Colorful Lighting or a shader pack. | `chunksfadein` | `camafy.chunksFadeInLodUniformsOnDhProgramOnly` |  |
+| `renderscale_gui_scale` | Menus have the right size and position with RenderScale and a fractional GUI scale. | `renderscale` | `camafy.renderScaleGuiScale` |  |
+| `renderscale_fabulous` | Water, glass, clouds, particles and dropped items show with RenderScale and Fabulous graphics. | `renderscale` |  |  |
+| `renderscale_opaque_copy` | The sky no longer shows trails of earlier frames with RenderScale. | `renderscale` | `camafy.renderScaleOpaqueCopy` |  |
+| `zpl_server_ponder` | Clockwork's gas thrusters and ducts work on a dedicated server with Zero Point Labs 1.5.0. | `zpl` |  |  |
+| `zps_flames_wait_for_no_chunk` | Flames of Zero Point Systems no longer slow the server down while chunks load. | `zps` |  |  |
+
+### Weather compat (14)
+
+| Patch | What it does | Acts on | Older switch | Needed by |
+|---|---|---|---|---|
+| `particle_rain_local_weather` | Particle Rain and Pretty Rain follow the local weather. | `particlerain` | `camafy.particleRainFollowsLocalWeather` | `moreweathers` |
+| `particle_rain_sprites` | Heavy rain and snow of Particle Rain 4.0 no longer show bits of other textures. | `particlerain` | `camafy.particleRainSpriteMemory` |  |
+| `particle_rain_weather_pass` | Local weather is visible together with Particle Rain 4.0.4. | `particlerain` | `camafy.particleRainWeatherPass` | `moreweathers` |
+| `particle_rain_local_rain` | Only one kind of rain is drawn in local weather with Particle Rain. | `particlerain` | `camafy.particleRainLocalRain` | `moreweathers` |
+| `lightning_blend` | Lightning is bright again when another mod's shader makes it dark gray. | `minecraft` |  |  |
+| `flash_under_clouds` | Lightning doesn't light up the whole world for players above the clouds. | `minecraft` |  |  |
+| `thirst_local_rain` | Drinking rain follows the local weather. | `thirst` |  | `moreweathers` |
+| `carry_on_third_person` | Mobs you carry with Carry On are in your arms in third person with Gravity Unbound. | `carryon` `gravityunbound` | `camafy.carryOnThirdPerson` |  |
+| `carryon_on_ships` | Carry On 2.1.6 works on ships: blocks you set down face the right way, and what you drop when you are hit stays aboard. | `carryon` `valkyrienskies` |  |  |
+| `thirst_carry_on` | You can't drink by hand while you carry something with Carry On. | `thirst` | `camafy.thirstCarryOn` |  |
+| `water_purity_by_place` | Rules for how clean the water is by dimension, biome and height. They are in config/camafy-waterpurity.json. | `thirst` |  |  |
+| `thirst_drink_reach` | The server only lets players drink from water within reach. | `thirst` |  |  |
+| `thirst_untagged_water` | Water buckets from creative mode, kits or shops no longer crash the server in a furnace. | `thirst` |  |  |
+| `thirst_skyroot_bucket` | The Aether's Skyroot bucket keeps the purity of the water you scoop up with it. | `thirst` `aether` |  |  |
+
+### Other mods (62)
+
+| Patch | What it does | Acts on | Older switch | Needed by |
+|---|---|---|---|---|
+| `cataclysm_dart_traps` | Dart traps don't shoot in chunks where darts can't move, so darts no longer pile up. | `cataclysm` | `camafy.cataclysmDartTraps` |  |
+| `throwing_disc_materials` | A startup script can make throwing discs from other materials. | `throwing_disc` | `camafy.throwingDiscMaterials` |  |
+| `aether_dead_revival` | Players who die right after joining stay dead, so the Respawn button works. | `aether` | `camafy.aetherDeadStayDead` |  |
+| `jade_locked_storage` | Jade doesn't show what is inside a container locked with Locks Reforged. | `jade` `locks` | `camafy.jadeLockedStorage` |  |
+| `smooth_movement_tick_rate` | Mobs move at the right speed with Smooth Movement when you change the tick rate. | `smoothmovement` | `camafy.smoothMovementTickRate` |  |
+| `smooth_movement_pull` | Flying mobs no longer sink, and mobs on moons no longer drop too fast, with Smooth Movement on a lagging server. | `smoothmovement` | `camafy.smoothMovementPull` |  |
+| `smooth_movement_item_gravity` | Dropped items no longer fly off sideways under turned gravity with Smooth Movement. | `smoothmovement` `gravityunbound` | `camafy.smoothMovementItemGravity` |  |
+| `smooth_movement_fast_ticks` | Mobs and players no longer lag behind with Smooth Movement when the server runs faster than normal. | `smoothmovement` | `camafy.smoothMovementFastTicks` |  |
+| `stream_splashes` | Splashes of Streams Reflowing no longer leave black squares in riverbeds. | `streamsreflowing` |  |  |
+| `jei_delete_click` | In JEI's cheat mode, a click with an item on the cursor deletes it. | `jei` | `camafy.jeiDeleteClick` |  |
+| `petrolpark_jei_plugin` | JEI 15.75 starts with Petrolpark's Library 1.4 and shows its recipes. | `petrolpark` `jei` | `camafy.petrolparkJeiPlugin` |  |
+| `jei_network_folder` | JEI's bookmarks are the same on every server of a network. | `jei` |  |  |
+| `jei_faster_start` | JEI 15.75 starts faster and uses less memory. | `jei` | `camafy.jeiFasterStart` |  |
+| `jei_background_start` | You can play while JEI 15.75 is still loading. Its recipes appear a few seconds later. | `jei` | `camafy.jeiBackgroundStart` |  |
+| `jer_loot_ahead` | Just Enough Resources loads its data while you connect, so the game doesn't stop for it later. | `jeresources` | `camafy.jerLootAhead` |  |
+| `twilight_indicator_blend` | Twilight Forest's quest ram icon no longer makes the effect icons on the HUD look washed out. | `twilightforest` | `camafy.twilightIndicatorBlend` |  |
+| `spiffy_hud_order` | Spiffy HUD is drawn above the vignette with Spiffy x Gnetum. | `spiffyxgnetum` | `camafy.spiffyHudOrder` |  |
+| `spear_icons` | Spears of Backported Spears have one icon with Flerovium. | `flerovium` `spears` | `camafy.spearIconRepair` |  |
+| `irons_mana_hud` | Iron's Spells' mana is shown as ten orbs above the hunger bar, as a ring or as a bar. | `irons_spellbooks` |  |  |
+| `heracles_tutorial_off` | No "Discover Quests" message on a new install. | `heracles` | `camafy.heraclesTutorialOff` |  |
+| `nerb_recipe_collections` | Recipe books of other mods keep their recipes with Not Enough Recipe Book. | `nerb` | `camafy.nerbRecipeCollections` |  |
+| `stellar_view_skies` | Worlds without a sky of their own get a matching one with Stellar View. | `stellarview` |  |  |
+| `flywheel_far_plane` | Glass on Create contraptions is visible with VS Genesis. | `flywheel` | `camafy.flywheelFarPlane` |  |
+| `flywheel_light_sections` | Flywheel updates light faster. | `flywheel` |  |  |
+| `propulsion_draws_once` | Create: Propulsion no longer has everything Flywheel shows drawn twice in every frame. | `createpropulsion` `flywheel` | `camafy.propulsionDrawsOnce` |  |
+| `create_flywheels` | Create's flywheels store energy and run on after the power stops. | `create` |  |  |
+| `create_smooth_speeds` | Create's turning parts no longer jump when their speed changes. | `create` |  |  |
+| `worldedit_block_states` | WorldEdit 7.2.15 starts in packs with blocks that have thousands of states. | `worldedit` | `camafy.worldEditBlockStates` |  |
+| `c2me_storage_wake` | Chunks no longer wait up to a second to load with C2ME 0.2.0-alpha.13. | `c2me` |  |  |
+| `c2me_chunk_saves` | Chunks keep their last changes, and their containers what is in them, with C2ME 0.2.0-alpha.13, which lost some while it saved chunks on other threads. The threads no longer lock each other up. | `c2me` |  |  |
+| `c2me_spare_time_saves` | C2ME 0.2.0-alpha.13 saves changed chunks in the server's spare time, as it means to, and no longer freezes the server there. | `c2me` |  |  |
+| `twilight_worldgen_threads` | Twilight Forest's labyrinths and towers no longer crash the server or get holes with C2ME. | `twilightforest` | `camafy.twilightWorldgenThreads` |  |
+| `fantasy_worlds` | Worlds made with Multiworld tick from the start and keep their data. /planet create needs this. | `multiworld` |  |  |
+| `multiworld_list_per_save` | Multiworld only opens a world in the save it belongs to. | `multiworld` |  |  |
+| `multimine_guard` | Multimine only accepts digging within reach and at normal speed. | `multimine` | `camafy.multimineGuard` |  |
+| `pneumatic_tube_guard` | A pneumatic tube between a ship and the ground no longer freezes the game, and nobody can stop a server with one. | `petrolpark` | `camafy.pneumaticTubeGuard` |  |
+| `quark_crate_storage` | Quark's crates keep their items beside Locks Reforged and on Supplementaries' ropes, and machines no longer copy items out of them. | `quark` |  |  |
+| `locks_on_ships` | Locks Reforged no longer puts random locks on the filled chests of a ship that was just built or taken out of a garage. | `locks` `valkyrienskies` |  |  |
+| `fallingtrees_treechop` | Falling Trees 1.0 works with TreeChop: a tree is chopped through log by log and falls over at the last chop. | `fallingtrees` `treechop` |  |  |
+| `fallingtrees_damage` | What a tree of Falling Trees 1.0 does to somebody counts as done by whoever felled it, so PvP rules and protected zones apply. | `fallingtrees` |  |  |
+| `multimine_digging` | Multimine and TreeChop work together without broken progress or leftover cracks. | `multimine` `treechop` | `camafy.digSync` |  |
+| `backpack_nesting` | Useful Backpacks can't be put inside each other through a shulker box or a bundle. | `usefulbackpacks` | `camafy.backpackNesting` |  |
+| `prone_view_pose` | Players who lie down with Go Prone aim where they look. | `goprone` | `camafy.proneLooksAlongTheView` |  |
+| `match_rule_hooks` | Minigames can turn off mechanics of other mods for a player, for example Carry On or Waystones. | `carryon` `veinmining` `multimine` `waystones` `goprone` `combatroll` `pingwheel` `irons_spellbooks` | `camafy.carryOnRules` `camafy.veinMiningRules` `camafy.multimineRules` `camafy.waystonesRules` `camafy.goProneRules` `camafy.combatRollRules` `camafy.pingWheelRouting` `camafy.ironsSpellsAllies` | `gamestart` |
+| `ping_wheel_circle` | Pings in the default channel only reach your party, faction, friends or team. | `pingwheel` | `camafy.pingWheelCircle` |  |
+| `ping_wheel_waypoints` | Pings show up on Xaero's Minimap and World Map. | `pingwheel` `xaerominimap` | `camafy.pingWaypoints` |  |
+| `ping_wheel_ships` | A ping on a ship moves with the ship. | `pingwheel` `valkyrienskies` | `camafy.pingsOnShips` |  |
+| `particular_breath_needs_air` | No cold breath where there is no air, such as in space. | `particular` | `camafy.breathNeedsAir` |  |
+| `living_horizon_pack` | Living Horizon doesn't show hidden staff or the inventory of mounts. | `livinghorizon` | `camafy.livingHorizonPack` |  |
+| `waystones_prices` | The Waystones menu shows the price of each trip. | `waystones` | `camafy.waystonesPrices` | `camaeconomy` |
+| `champion_stages` | Champions are fewer and weaker near players at an early stage of Majrusz's Progressive Difficulty. | `champions` `majruszsdifficulty` | `camafy.championStages` |  |
+| `warzone_graves` | Other players can take part of the materials from a grave in the Warzone after a day of real time. | `enigmaticgraves` | `camafy.graveRules` |  |
+| `grave_finder_new_graves` | You only get a grave finder when your death made a grave. | `enigmaticgraves` |  |  |
+| `world_border_far_plane` | The world border is visible with VS Genesis. | `genesis` |  |  |
+| `grave_tooltips` | Jade shows who owns a grave, how old it is and how to open it. | `enigmaticgraves` `jade` |  |  |
+| `darkness_pinning` | Every player has the server's True Darkness settings. | `darkness` |  |  |
+| `vanilla_backport_dry_foliage` | Vanilla Backport's leaf litter uses less memory. | `vanillabackport` |  |  |
+| `vanilla_backport_bundle_packets` | Bundles of Vanilla Backport no longer get players kicked for sending too many packets. | `vanillabackport` |  |  |
+| `dimdoors_packet_direction` | Particles and effects of Dimensional Doors work on dedicated servers. | `dimdoors` | `camafy.dimdoorsPackets` |  |
+| `panorama_screens_spin` | The panorama of Panorama Screens no longer spins fast after a pause in loading. | `panorama_screens` |  |  |
+| `panorama_wide_fov` | Panoramas aren't stretched on ultrawide screens. | `minecraft` `fancymenu` |  |  |
+| `waterframes_links` | Players can only save links from allowed websites in WaterFrames blocks. | `waterframes` |  |  |
+
+### The game itself (36)
+
+| Patch | What it does | Acts on | Older switch | Needed by |
+|---|---|---|---|---|
+| `local_chat` | Chat only reaches players nearby. /ch switches to the shout, faction and team channels. | `minecraft` | `camafy.chatRouting` `camafy.localChat` |  |
+| `chat_routing` | Lets minigames and other mods decide who gets a chat message. | `minecraft` | `camafy.chatRouting` | `gamestart` `camasocial` `camaessentials` `frontiers` |
+| `combat_logging` | Players who log out during a fight leave a body that others can kill. Some commands are blocked during fights. | `minecraft` |  |  |
+| `text_filters` | The chat filter also checks signs, books, name tags, waystones and claim names. | `minecraft` `waystones` `openpartiesandclaims` |  | `camasocial` |
+| `kill_credit` | Kills with lava, fire, TNT, traps and falling blocks count for the player who caused them. | `minecraft` | `camafy.killCredit` | `gamestart` |
+| `ore_rates` | Makes chosen ores more or less common in new chunks. The rates are in config/camafy-oregen.json. | `minecraft` | `camafy.oreRates` |  |
+| `team_voice` | A key to talk only to your faction or team in Simple Voice Chat. | `voicechat` | `camafy.teamVoice` | `gamestart` |
+| `liquid_coatings` | Players, mobs and ships stay wet or covered in a liquid for a while. | `minecraft` |  | `flowfun` |
+| `herd_panic` | When one animal of a herd is hurt, the whole herd runs away. | `minecraft` |  |  |
+| `herd_fight_back` | A hurt herd animal sometimes attacks instead of running. | `minecraft` |  |  |
+| `herd_baby_carry` | Picking up a baby animal with Carry On makes the adults beside it attack. The rest of the herd runs. | `carryon` | `camafy.herdBabyCarry` |  |
+| `dimension_tickets` | New portals to the Nether, Aether, Undergarden and Twilight Forest need a ticket item. Set it in config/camafy-portals.json first. | `minecraft` `aether` `undergarden` `twilightforest` | `camafy.dimensionTickets` |  |
+| `summon_multiples` | /summon can create several mobs at once, for example pig\*12 or zombie,spider\*5. | `minecraft` |  |  |
+| `refused_use_resync` | An item comes back to your hand at once when the server doesn't let you use or place it. | `minecraft` |  |  |
+| `sift_time_names` | Removes The Sift's tides from /time set and its suggestions. | `the_sift` |  |  |
+| `enchant_command` | /enchant can change and remove enchantments and set levels up to 255. | `minecraft` | `camafy.enchantCommand` |  |
+| `generated_waystones` | Waystones in structures of other mods can't be broken if Waystones protects generated ones. | `waystones` | `camafy.generatedWaystones` |  |
+| `multiworld_wand_staff` | Only staff can use Multiworld's portal wand, so chopping with a wooden axe shows no messages. | `multiworld` | `camafy.multiworldWandStaffOnly` |  |
+| `camera_fluid_cache` | The game checks only once per frame which liquid the camera is in. | `minecraft` | `camafy.fluidInCameraOncePerFrame` |  |
+| `skin_lookup_retries` | A skin that failed to load is tried again. | `minecraft` |  |  |
+| `loading_error_screen` | Forge's error screen is shown when a mod fails to load. | `forge` |  |  |
+| `tab_list_rule` | The player list stays closed in singleplayer when there are player NPCs. | `forge` | `camafy.tabListCountsListedPlayers` | `camafynpcs` |
+| `login_read_repair` | Fixes a rare "Timed out" while joining a server. | `minecraft` | `camafy.loginReadRepair` |  |
+| `rate_limit_by_clock` | Players aren't kicked for too many packets after the server froze. | `minecraft` |  |  |
+| `join_timeout_grace` | Players who are still loading after joining get more time before they time out. | `minecraft` |  |  |
+| `serverbound_limits` | Limits how much data a client can send to the server. | `minecraft` |  |  |
+| `watchdog_stuck_tick_only` | The watchdog only stops the server when a single tick is stuck, not after many slow ticks. | `minecraft` |  |  |
+| `client_worlds_released` | Valkyrien Skies, Point Blank and Sound Physics Perfected no longer keep worlds in memory after you leave them. | `valkyrienskies` `pointblank` `sound_physics_perfected` | `camafy.clientWorldsReleased` |  |
+| `mob_equipment` | Rules for the armor and items mobs spawn with. They are in config/camafy-mobequipment.json. | `minecraft` |  |  |
+| `item_stats` | Staff can change the stats of weapons, tools and armor in the game with /itemstats. | `minecraft` |  |  |
+| `dyed_portals` | Creative players and staff can dye Nether portals. | `minecraft` `colorful_lighting` |  |  |
+| `bedrock_fog` | Dark fog near the bottom of the world, as in old versions of the game. | `minecraft` | `camafy.bedrockFogEase` |  |
+| `login_protection` | Players can't be hurt for a short time after joining or changing dimension. It ends when they move or act. | `minecraft` |  |  |
+| `pointblank_shown_guns` | Point Blank's guns are visible in item frames, on armor stands and in the hands of mobs. | `pointblank` | `camafy.pointBlankShownGuns` |  |
+| `pointblank_player_look` | Other players with a Point Blank gun look where they aim. | `pointblank` `playeranimator` | `camafy.pointBlankPlayerLook` | `camafynpcs` |
+| `pointblank_frame_guns` | Point Blank's guns can be put into item frames. | `pointblank` | `camafy.pointBlankFrameGuns` |  |
+
+### Chat and text boxes (10)
+
+| Patch | What it does | Acts on | Older switch | Needed by |
+|---|---|---|---|---|
+| `emoji_shortcodes` | Modern UI's emoji codes such as `:fire:` work in every text box, not only in the chat. | `modernui` | `camafy.emojiShortcodes` |  |
+| `cursor_shapes` | The mouse cursor changes over text fields, buttons and links. | `minecraft` | `camafy.cursorShapes` |  |
+| `text_selection` | You can select text with the mouse in text boxes. | `minecraft` | `camafy.textSelection` |  |
+| `chat_history` | The chat keeps more messages to scroll back through. | `minecraft` | `camafy.chatHistory` |  |
+| `chat_smooth_scroll` | The chat scrolls smoothly. | `minecraft` | `camafy.chatSmoothScroll` |  |
+| `chat_tabs` | On servers with chat channels, the chat has a tab for each one with a count of unread messages. | `minecraft` | `camafy.chatTabs` |  |
+| `chat_shares_local` | Items you share in chat with Quark only reach the players who can read your chat. | `quark` | `camafy.chatSharesLocal` |  |
+| `emoji_presentation` | All emoji have color with Modern UI. | `modernui` | `camafy.emojiPresentation` |  |
+| `update_notices_hidden` | Hides chat messages from mods about new versions. The list is in camafy-client.toml. | `minecraft` | `camafy.hideUpdateNotices` |  |
+| `chat_control` | Staff can clear, turn off and slow down the chat with /chat. | `minecraft` |  |  |
+
+### The in-game browser (2)
+
+| Patch | What it does | Acts on | Older switch | Needed by |
+|---|---|---|---|---|
+| `browser_links` | Web links open in a browser inside the game. Payment and login pages still open in your normal browser. | `rinku` | `camafy.browserLinks` |  |
+| `rinku_downloads` | Downloads in the in-game browser are blocked, because they crash the game. | `rinku` | `camafy.rinkuDownloads` |  |
+
+180 patches.
+
+<!-- patches:end -->

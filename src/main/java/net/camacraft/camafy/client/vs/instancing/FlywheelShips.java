@@ -2,6 +2,7 @@ package net.camacraft.camafy.client.vs.instancing;
 
 import dev.engine_room.flywheel.api.instance.InstanceType;
 import dev.engine_room.flywheel.api.instance.Instancer;
+import dev.engine_room.flywheel.api.model.Model;
 import dev.engine_room.flywheel.api.task.Plan;
 import dev.engine_room.flywheel.api.visual.DynamicVisual;
 import dev.engine_room.flywheel.api.visual.Effect;
@@ -14,24 +15,34 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
+import net.camacraft.camafy.client.render.FlywheelDrawStages;
+import net.camacraft.camafy.compat.ModPresence;
 import net.camacraft.camafy.compat.vs.ShipRef;
+import net.camacraft.camafy.patch.Patches;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.FrustumIntersection;
 import org.joml.Matrix4d;
+import org.joml.Vector3d;
 
 import java.io.BufferedReader;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
  * The Flywheel half of {@link InstancedShips}: one {@link Effect} per level whose visual holds an instance per ship of
  * every instanced family, each from the instancer of its family's model, so a family is one instanced draw per material
- * however many ships it has. With {@link ShipModels} and {@link ShipInstance}, the only classes of the module that name
+ * however many ships it has. Only the translucent models of several ships in view are drawn ship by ship, from the
+ * farthest to the nearest. With {@link ShipModels} and {@link ShipInstance}, the only classes of the module that name
  * Flywheel's classes; they are loaded only when Flywheel is.
  *
  * <p>The instances are lit by {@code camafy:light/shipyard.glsl}, which uses pieces of Flywheel's own
@@ -183,11 +194,17 @@ final class FlywheelShips implements InstancedShips.Renderer {
     private static final class Drawn {
         final @Nullable ShipInstance opaque;
         final @Nullable ShipInstance translucent;
+        final @Nullable Model translucentModel;
         final int family;
+        /** The bias of the instancer the translucent instance is in. */
+        int bias = TRANSLUCENT_BIAS;
+        /** How far the ship's box is from the camera this frame, squared (a translucent ship in view). */
+        double distance;
 
-        Drawn(@Nullable ShipInstance opaque, @Nullable ShipInstance translucent, int family) {
+        Drawn(@Nullable ShipInstance opaque, @Nullable ShipInstance translucent, @Nullable Model translucentModel, int family) {
             this.opaque = opaque;
             this.translucent = translucent;
+            this.translucentModel = translucentModel;
             this.family = family;
         }
 
@@ -213,15 +230,29 @@ final class FlywheelShips implements InstancedShips.Renderer {
     /** The bias of a family's translucent model's instancer: drawn after every family's solid model (bias 0). */
     private static final int TRANSLUCENT_BIAS = 1;
 
+    /** So many of the nearest translucent ships in view are sorted at most: each is a draw of its own. */
+    private static final int MAX_SORTED = 128;
+
+    private static final Comparator<Drawn> FARTHEST_FIRST = (a, b) -> Double.compare(b.distance, a.distance);
+
     /** Draws the families: an instance per ship, moved every frame to the ship's interpolated pose. */
     private static final class FamiliesVisual implements EffectVisual<Families>, DynamicVisual, ShaderLightVisual {
         private final VisualizationContext ctx;
         private final ClientLevel level;
         private final Long2ObjectOpenHashMap<Drawn> drawn = new Long2ObjectOpenHashMap<>();
         private final LongOpenHashSet seen = new LongOpenHashSet();
+        /** The translucent ships in view this frame. */
+        private final List<Drawn> seeThrough = new ArrayList<>();
+        private final int[] places = new int[MAX_SORTED];
+        /** The camera, relative to Flywheel's origin. */
+        private final Vector3d eye = new Vector3d();
+        private final Matrix4d toShip = new Matrix4d();
+        private final Vector3d point = new Vector3d();
         private @Nullable SectionCollector collector;
         private boolean deleted;
         private final InstanceType<ShipInstance> type;
+        /** The see-through models' type: one of their own where Flywheel has a pass after the translucent terrain to draw it in. */
+        private final InstanceType<ShipInstance> seeThroughType;
 
         FamiliesVisual(VisualizationContext ctx, ClientLevel level) {
             this.ctx = ctx;
@@ -229,6 +260,12 @@ final class FlywheelShips implements InstancedShips.Renderer {
             String unusable = shadersUnusable();
             if (unusable != null) InstancedShips.standDown(unusable);
             this.type = instanceType();
+            // with one pass a ship's parts share a type: Flywheel draws the parts of one type in their order (the bias), but the
+            // types in none, and glass drawn before the solid parts hides them
+            boolean secondPass = ModPresence.isLoaded("createpropulsion") && Patches.isOn("propulsion_draws_once")
+                    && !"false".equals(System.getProperty("camafy.propulsionDrawsOnce")) && FlywheelDrawStages.splits();
+            this.seeThroughType = secondPass ? ShipInstance.seeThrough(type) : type;
+            if (secondPass) FlywheelDrawStages.drawLate(seeThroughType);
         }
 
         @Override
@@ -236,7 +273,7 @@ final class FlywheelShips implements InstancedShips.Renderer {
             return RunnablePlan.of(this::frame);
         }
 
-        private synchronized void frame() {
+        private synchronized void frame(DynamicVisual.Context frame) {
             if (deleted || InstancedShips.failed()) return;
             try {
                 InstancedShips.frame();
@@ -246,9 +283,12 @@ final class FlywheelShips implements InstancedShips.Renderer {
                     return;
                 }
                 Vec3i origin = ctx.renderOrigin();
+                Vec3 camera = frame.camera().getPosition();
+                eye.set(camera.x - origin.getX(), camera.y - origin.getY(), camera.z - origin.getZ());
                 long now = InstancedShips.ticks();
                 int delay = InstancedShips.showDelayTicks();
                 seen.clear();
+                seeThrough.clear();
                 for (InstancedShips.FamilyView family : view.families()) {
                     ShipModels.Baked baked = (ShipModels.Baked) family.model();
                     Instancer<ShipInstance> opaque = null, translucent = null;
@@ -275,9 +315,10 @@ final class FlywheelShips implements InstancedShips.Renderer {
                                 opaque = ctx.instancerProvider().instancer(type, baked.opaque());
                             }
                             if (translucent == null && baked.translucent() != null) {
-                                translucent = ctx.instancerProvider().instancer(type, baked.translucent(), TRANSLUCENT_BIAS);
+                                translucent = ctx.instancerProvider().instancer(seeThroughType, baked.translucent(), TRANSLUCENT_BIAS);
                             }
-                            d = new Drawn(opaque == null ? null : opaque.createInstance(), translucent == null ? null : translucent.createInstance(), family.id());
+                            d = new Drawn(opaque == null ? null : opaque.createInstance(), translucent == null ? null : translucent.createInstance(),
+                                    baked.translucent(), family.id());
                             // where the ship's box starts in the shipyard: its light is read there
                             for (ShipInstance instance : new ShipInstance[]{d.opaque, d.translucent}) {
                                 if (instance == null) continue;
@@ -296,9 +337,18 @@ final class FlywheelShips implements InstancedShips.Renderer {
                         pose.m31(pose.m31() - origin.getY());
                         pose.m32(pose.m32() - origin.getZ());
                         d.place(pose, tints[i * 3], tints[i * 3 + 1], tints[i * 3 + 2]);
+                        if (d.translucent != null) {
+                            if (inView(pose, family, frame.frustum())) {
+                                d.distance = distanceSqr(pose, family);
+                                seeThrough.add(d);
+                            } else {
+                                drawAt(d, TRANSLUCENT_BIAS);
+                            }
+                        }
                         seen.add(id);
                     }
                 }
+                sortSeeThrough();
                 if (drawn.size() != seen.size()) {
                     var it = drawn.long2ObjectEntrySet().fastIterator();
                     while (it.hasNext()) {
@@ -313,6 +363,46 @@ final class FlywheelShips implements InstancedShips.Renderer {
                 clear();
                 InstancedShips.fail(t);
             }
+        }
+
+        /**
+         * Draws the translucent models of the ships in view from the farthest to the nearest: they write depth, so one drawn
+         * before what is behind it hides that. Flywheel keeps no order within an instancer, but it draws instancers by their
+         * bias: each of these ships goes to an instancer of its own, a nearer ship's with a higher bias. A single one in view,
+         * the ones past {@link #MAX_SORTED} (the farthest) and the ones out of view are in the one they share, drawn first.
+         */
+        private void sortSeeThrough() {
+            int n = seeThrough.size();
+            int sorted = n < 2 ? 0 : Math.min(n, MAX_SORTED);
+            if (sorted > 0) seeThrough.sort(FARTHEST_FIRST);
+            int first = n - sorted;
+            for (int i = 0; i < first; i++) drawAt(seeThrough.get(i), TRANSLUCENT_BIAS);
+            for (int i = 0; i < sorted; i++) places[i] = seeThrough.get(first + i).bias;
+            DrawOrder.arrange(places, sorted, TRANSLUCENT_BIAS);
+            for (int i = 0; i < sorted; i++) drawAt(seeThrough.get(first + i), places[i]);
+        }
+
+        /** Moves a ship's translucent instance to its model's instancer of this bias (Flywheel drops one left empty). */
+        private void drawAt(Drawn d, int bias) {
+            if (d.bias == bias) return;
+            ctx.instancerProvider().instancer(seeThroughType, d.translucentModel, bias).stealInstance(d.translucent);
+            d.bias = bias;
+        }
+
+        /** Whether the sphere round a ship's box is in the camera's view. {@code pose}: the box's lowest corner to Flywheel's origin. */
+        private boolean inView(Matrix4d pose, InstancedShips.FamilyView box, FrustumIntersection frustum) {
+            pose.transformPosition(point.set(box.sizeX() * 0.5, box.sizeY() * 0.5, box.sizeZ() * 0.5));
+            double x = point.x, y = point.y, z = point.z;
+            double radius = pose.transformDirection(point.set(box.sizeX() * 0.5, box.sizeY() * 0.5, box.sizeZ() * 0.5)).length();
+            return frustum.testSphere((float) x, (float) y, (float) z, (float) radius);
+        }
+
+        /** How far the camera is from a ship's box, squared; 0 inside it. */
+        private double distanceSqr(Matrix4d pose, InstancedShips.FamilyView box) {
+            pose.invertAffine(toShip).transformPosition(point.set(eye));
+            point.sub(Math.max(0.0, Math.min(box.sizeX(), point.x)), Math.max(0.0, Math.min(box.sizeY(), point.y)),
+                    Math.max(0.0, Math.min(box.sizeZ(), point.z)));
+            return pose.transformDirection(point).lengthSquared();
         }
 
         private void clear() {

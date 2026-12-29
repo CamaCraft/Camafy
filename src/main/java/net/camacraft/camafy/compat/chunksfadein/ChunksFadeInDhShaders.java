@@ -19,15 +19,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  *       is empty, DH's LODs were drawn at any distance, under the vanilla terrain too, and since DH draws them before the
  *       vanilla terrain, which covers them only where it draws something, an LOD cell (always a whole block) showed
  *       through the air of every non-full block as the block's full cube from a few blocks off: a moss carpet, a slab,
- *       iron bars (the owner, 2026-10-29, the main pack). Measured (harness {@code dh_nonfull}, the main pack, the row in
- *       chunks DH took in, DH's own program): over half of a moss carpet's cell and a third of iron bars' covered by the
- *       LOD from 10 blocks out, the mask never marking it. DH's near clip is put back ({@link #keepsDhClip}): the plain
+ *       iron bars. DH's near clip is put back ({@link #keepsDhClip}): the plain
  *       clip where Chunks Fade In's mask is empty, its mask's dither where it isn't; its LOD faders and the vanilla chunks'
  *       fade from the LODs behind them (beyond the clip, where chunks load) are as before.
  *       {@code -Dcamafy.chunksFadeInKeepsDhClip=false} leaves its terrain patch as it is.</li>
  *   <li>0.1.67: in that clip, translucent LODs (water, ice, glass) keep DH's own dithered start, from a third less than the
  *       clip to the clip ({@link #translucentLodsKeepDhFade}): clipped outright at DH's vanilla-fade start like the opaque
- *       ones, the LOD sea took over the vanilla sea floor at once there, a sharp ring on deep water (the owner, 2026-10-30).
+ *       ones, the LOD sea would take over the vanilla sea floor at once there, a sharp ring on deep water.
  *       {@code -Dcamafy.chunksFadeInTranslucentLodsKeepDhFade=false} clips them with the rest.</li>
  * </ul>
  */
@@ -59,17 +57,17 @@ public final class ChunksFadeInDhShaders {
         return !"false".equalsIgnoreCase(System.getProperty("camafy.chunksFadeInTranslucentLodsKeepDhFade"));
     }
 
-    /** How many terrain sources got the translucent LODs' dithered start (the harness reads it). */
+    /** How many terrain sources got the translucent LODs' dithered start (read by tests). */
     public static int translucentKept() {
         return TRANSLUCENT_KEPT.get();
     }
 
-    /** How many shader sources this has fixed since the game started (the harness reads it). */
+    /** How many shader sources this has fixed since the game started (read by tests). */
     public static int fixedSources() {
         return FIXED.get();
     }
 
-    /** How many terrain sources got DH's near clip back since the game started (the harness reads it). */
+    /** How many terrain sources got DH's near clip back since the game started (read by tests). */
     public static int clipsKept() {
         return CLIPS_KEPT.get();
     }
@@ -98,8 +96,8 @@ public final class ChunksFadeInDhShaders {
         // outside the mask then takes the plain clip; with it off, Chunks Fade In dithers everywhere, as it did.
         if (count(out, CFI_CLIP_OFF) == 1) out = out.replace(CFI_CLIP_OFF, DH_CLIP);
         // 0.1.67: translucent LODs (the sea's surface) keep DH's own dithered start; clipped outright at the vanilla fade
-        // like the opaque ones, the LOD sea took over the vanilla sea floor at once there (DH's vanilla fade counts that
-        // floor as far away): a sharp ring on deep water (the owner, 2026-10-30)
+        // like the opaque ones, the LOD sea would take over the vanilla sea floor at once there (DH's vanilla fade counts
+        // that floor as far away), leaving a sharp ring on deep water.
         if (translucentLodsKeepDhFade() && count(out, DH_CLIP) == 1 && out.contains("bayerMatrix4x4(") && out.contains("fragColor")) {
             out = out.replace(DH_CLIP, DH_CLIP_TRANSLUCENT_DITHERED);
             if (TRANSLUCENT_KEPT.getAndIncrement() == 0) {

@@ -49,9 +49,7 @@ import org.joml.Vector3f;
  * <p>Since 0.1.36 it falls on everything under it at once ({@code render.entityShadowsAcrossShips}): the
  * ground and every ship whose blocks are under the disc, on each of their faces that faces up, laid
  * straight down from the disc, so standing where four one-block ships meet shades all four, and the
- * edge of a ship tilted 45 degrees shades both faces under the feet, as one round shadow. "If I have
- * like 4 single block ships and stand in the center so I'm on all 4 at a time, the shadow only shows on
- * one of the ships" (the owner, 2026-10-08): one ship was chosen, and on it one axis.
+ * edge of a ship tilted 45 degrees shades both faces under the feet, as one round shadow.
  *
  * @since 0.1.16
  */
@@ -149,11 +147,10 @@ public final class BlobShadow {
         boolean held = pulled != null && pulled.y > -0.999;
         if (ship == null) {
             if (held) {
-                // a body a gravity mod holds to a wall or a ceiling of the WORLD: its shadow is a contact shadow at its
+                // A body a gravity mod holds to a wall or a ceiling of the world: its shadow is a contact shadow at its
                 // feet along its own down, like the one on a ship's wall (the world as a ship with the identity
-                // transform), not vanilla's disc on the ground under its lowest point (the owner, 2026-10-27: a shadow
-                // doesn't need the sun, it is there at night and under a torch; it should be there upside down too,
-                // the right size and shape)
+                // transform), not vanilla's disc on the ground under its lowest point. It needs no sun, so it is there at
+                // night and upside down too.
                 ship = WORLD;
             } else {
                 shadowDrawn(entity, "world", blob.centreX(), blob.lowestY(), blob.centreZ(), 0.0, -1.0, 0.0, blob.longRadius(), blob.shortRadius());
@@ -216,10 +213,10 @@ public final class BlobShadow {
             lv = 0.0;
         }
         double pu = -lv, pv = lu;
-        // a held body's contact shadow is a circle of the renderer's radius on the face its feet stand on, however
-        // the face is tilted in the world (Gravity Unbound's blob stretches its long radius as the model tips in the
-        // world, a sun's shadow on the ground: the owner's player on a plated ship turned by arbitrary angles had an
-        // oval, 2026-10-27); the short radius is the renderer's in every blob
+        // A held body's contact shadow is a circle of the renderer's radius on the face its feet stand on, however
+        // the face is tilted in the world (Gravity Unbound's blob stretches its long radius as the model tips, like a
+        // sun's shadow on the ground, which would make an oval on a tilted plate); the short radius is the renderer's
+        // in every blob.
         float longRadius = (float) Math.min(MAX_SHIP_REACH, (sideways ? blob.shortRadius() : blob.longRadius()) / scale);
         float shortRadius = (float) Math.min(MAX_SHIP_REACH, blob.shortRadius() / scale);
         float reach = Math.max(longRadius, shortRadius);
@@ -279,7 +276,7 @@ public final class BlobShadow {
     /** The world as a ship: the identity transform, for a held body's contact shadow on the world's own blocks. */
     private static final ShipShadowContext WORLD = new ShipShadowContext(null, new org.joml.Matrix4d(), new org.joml.Matrix4d(), 1.0);
 
-    // ---- what was drawn, for the pack harness --------------------------------------------------------------------
+    // ---- what was drawn, for tests -------------------------------------------------------------------------------
 
     /**
      * The last shadow drawn for an entity: the path it took ({@code world}: vanilla's disc on the ground under the
@@ -301,7 +298,7 @@ public final class BlobShadow {
     private static int drawingQuads;
     private static double bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ;
 
-    /** What was last drawn for the entity with this id, or null (the pack harness). */
+    /** What was last drawn for the entity with this id, or null (for tests). */
     @Nullable
     public static Drawn lastDrawnFor(int entityId) {
         return DRAWN.get(entityId);
@@ -465,12 +462,12 @@ public final class BlobShadow {
         poseStack.popPose();
     }
 
-    /** Where the last seated shadow was drawn from (world; the pack harness), or null. */
+    /** Where the last seated shadow was drawn from (world; for tests), or null. */
     @Nullable
     private static volatile net.minecraft.world.phys.Vec3 lastDrawnAt;
 
     /**
-     * Where {@link #renderDrawnAt} last drew a seated body's shadow from (world), or null (the pack harness).
+     * Where {@link #renderDrawnAt} last drew a seated body's shadow from (world), or null (for tests).
      *
      * @since 0.1.36
      */

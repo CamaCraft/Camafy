@@ -12,9 +12,9 @@ import java.util.function.Function;
 
 /**
  * Who hears one microphone packet, decided from plain data (no Simple Voice Chat classes, no server): the one place the
- * owner's team voice rules live, so gametests can drive it with players at set places. Since 0.1.65.
+ * team voice rules live, so gametests can drive it with players at set places. Since 0.1.65.
  *
- * <p>The rules (the owner's decisions, {@code COMMS_PLAN.md}, 2026-10-30):
+ * <p>The rules:
  * <ul>
  *   <li>A packet that isn't team voice is left to Simple Voice Chat's own proximity voice ({@link Outcome#SVC}): talk 48,
  *       whisper 24, for everyone; radios and sculk hear it as before.</li>
@@ -81,7 +81,7 @@ public final class VoiceRouting {
         POSITIONAL
     }
 
-    /** What happens to one packet; {@code reason} names the rule that decided it (for logs and the harness). */
+    /** What happens to one packet; {@code reason} names the rule that decided it (for logs and tests). */
     public record Decision(Outcome outcome, How how, float distance, List<UUID> receivers, String reason) {
         static Decision svc(String reason) {
             return new Decision(Outcome.SVC, How.STATIC, 0, List.of(), reason);

@@ -22,7 +22,7 @@ public final class ChatClearClient {
         if (notice != null && !notice.getString().isEmpty()) mc.gui.getChat().addMessage(notice);
     }
 
-    /** How many times a server cleared this client's chat (for the pack harness). */
+    /** How many times a server cleared this client's chat (for tests). */
     public static int cleared() {
         return cleared;
     }

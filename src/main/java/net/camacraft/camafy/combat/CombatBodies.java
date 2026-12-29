@@ -50,15 +50,15 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The body a player leaves when they log out in combat (the owner's choice, 2026-10-24): a figure of them where they stood
+ * The body a player leaves when they log out in combat: a figure of them where they stood
  * (their skin and name, their armor and held items, "(logged out)" over it), for the rest of their tag. It takes hits as the
  * player would (their health and armor when they left; hitting it puts the attacker in combat and keeps the body there).
  * Killed, that is the player's death: everyone hears the death message, it drops what they carried and their experience,
  * and the player comes back already dead, on the death screen, and respawns as after any death; when the tag runs out
  * first it goes away and the player comes back with everything.
  *
- * <p>On the server it is what the {@link BodyCarrier} makes: Camafy NPCs' player NPC when that mod is installed (the
- * owner's choice, 2026-10-25), else Camafy's own armor stand ({@link StandBodies}); either is shown to every client as a
+ * <p>On the server it is what the {@link BodyCarrier} makes: Camafy NPCs' player NPC when that mod is installed,
+ * else Camafy's own armor stand ({@link StandBodies}); either is shown to every client as a
  * player ({@link NpcLooks}: a client without Camafy sees it too). What it wears are display copies, marked so that they
  * can never drop as items; nobody can click anything off it.
  * The bodies are saved with the overworld ({@code camafy_combat_bodies}): a body's end and a killed body's news last
@@ -340,8 +340,8 @@ public final class CombatBodies {
     }
 
     /**
-     * A player whose body was killed comes back dead, within the login itself (the owner, 2026-10-25: "if they join back
-     * they should be met with the death screen ... no frame where they're alive"): what they carried is gone (the body
+     * A player whose body was killed comes back dead, within the login itself, so they are never seen alive: what they
+     * carried is gone (the body
      * dropped it), health 0, and vanilla's own death (Forge's death and drop events run: other mods' slots drop where
      * the body fell) without a second death message, the body's having gone out already. The death screen packet with
      * that message reaches the client before it has drawn the world, so the loading screen turns straight into the death

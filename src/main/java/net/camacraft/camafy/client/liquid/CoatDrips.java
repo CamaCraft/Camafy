@@ -152,21 +152,21 @@ public final class CoatDrips {
         }
     }
 
-    /** How many entities this client knows to be coated (for the harness). */
+    /** How many entities this client knows to be coated (for tests). */
     public static int count() {
         synchronized (COATS) {
             return COATS.size();
         }
     }
 
-    /** Drips drawn off entities since the game started (for the harness). */
+    /** Drips drawn off entities since the game started (for tests). */
     public static long drips() {
         return drips;
     }
 
     /**
      * Drips left out since the game started because the body was in a liquid, or a ship's drip would have started
-     * under one (for the harness).
+     * under one (for tests).
      *
      * @since 0.1.119
      */
@@ -175,7 +175,7 @@ public final class CoatDrips {
     }
 
     /**
-     * How many ships this client knows to be coated (for the harness).
+     * How many ships this client knows to be coated (for tests).
      *
      * @since 0.1.35
      */
@@ -186,7 +186,7 @@ public final class CoatDrips {
     }
 
     /**
-     * Drips drawn off ships since the game started (for the harness).
+     * Drips drawn off ships since the game started (for tests).
      *
      * @since 0.1.35
      */
@@ -195,7 +195,7 @@ public final class CoatDrips {
     }
 
     /**
-     * Drips drawn off one ship since the game started (for the harness).
+     * Drips drawn off one ship since the game started (for tests).
      *
      * @since 0.1.35
      */

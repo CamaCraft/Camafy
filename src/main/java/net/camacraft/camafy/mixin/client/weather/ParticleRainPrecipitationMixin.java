@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Particle Rain 4.x (pigcart, the main pack's) asks {@code VersionUtil.getPrecipitationAt} whether a particle is a rain
+ * Particle Rain 4.x (pigcart) asks {@code VersionUtil.getPrecipitationAt} whether a particle is a rain
  * drop or a snow flake: answered with what falls there by Camafy's local weather ({@link ParticleRainCompat}). By name
  * ({@code @Pseudo}), plain Mixin, optional; applied only when that class is in the pack ({@code CamafyMixinPlugin}).
  */

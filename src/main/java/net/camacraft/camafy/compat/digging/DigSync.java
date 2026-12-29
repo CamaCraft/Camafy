@@ -50,7 +50,7 @@ public final class DigSync {
     private static boolean multimine;
     /** Progress a dig resumed from Multimine, as ticks of the player's digging, until its stop packet. */
     private static final Map<ServerPlayer, Credit> CREDITS = new WeakHashMap<>();
-    /** Counts for {@code /camafy patches} and the harness: Multimine records ended, digs ended, owed breaks dropped, resumed digs credited. */
+    /** Counts for {@code /camafy patches} and tests: Multimine records ended, digs ended, owed breaks dropped, resumed digs credited. */
     public static int recordsEnded, digsEnded, delayedDropped, credited;
     private static Method chopLevel, chopPos;
 

@@ -10,9 +10,8 @@ import org.joml.Matrix4f;
  * Things drawn in the world behind Distant Horizons' LOD terrain ({@code render.weatherEffectsBehindDistantHorizons}).
  * DH draws its LODs into a framebuffer of its own and only copies their colour onto Minecraft's, so Minecraft's depth
  * buffer is empty wherever the LODs are and anything drawn afterwards out there (More Weathers' distant lightning
- * and the glow it lights the cloud with, drawn nearer than the far plane along its line of sight) came out on top of
- * LOD mountains that were nearer than it (the owner: "More Weathers appears to draw its lightning and flashes in
- * front of Distant Horizon's LODs instead of behind them"). Between {@link #begin} and {@link #end} the LODs' depth
+ * and the glow it lights the cloud with, drawn nearer than the far plane along its line of sight) would come out on
+ * top of LOD mountains that are nearer than it. Between {@link #begin} and {@link #end} the LODs' depth
  * (taken from DH's projection into the caller's) is written into the depth buffer, colour untouched, so a depth-tested
  * draw there is hidden behind LODs that are nearer and stays in front of those that are farther; Minecraft's own depth
  * is put back by {@code end}, so nothing after sees it. Backported Clouds does the same round the clouds, with no
@@ -69,7 +68,7 @@ public final class DistantHorizonsDepth {
         }
     }
 
-    /** For the harness: the last pass's state ("no-dh", "off", "no-lods", "no-texture", "written", "failed"). */
+    /** For tests: the last pass's state ("no-dh", "off", "no-lods", "no-texture", "written", "failed"). */
     public static String lastPass() {
         if (!ready) return "no-dh";
         if (!active()) return "off";

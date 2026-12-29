@@ -84,7 +84,7 @@ public final class FieldsClient {
     }
 
     /**
-     * For the harness: what the client holds and what it drew last ({@code fields}, {@code here}, {@code received},
+     * For tests: what the client holds and what it drew last ({@code fields}, {@code here}, {@code received},
      * {@code field.<id>} as "kind x z halfX halfZ", {@code field.<id>.moving}, the renderer's {@code columns},
      * {@code sheetQuads}, {@code stripeQuads}, {@code drawMicros}, {@code target}, {@code frames},
      * and the tint's {@code tint}, {@code tintWant}, {@code tintColor}).

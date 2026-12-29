@@ -18,13 +18,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Rinku's pages refuse every download (0.1.150, patch {@code rinku_downloads}). Rinku 3.0.4 answers a download no
  * handler takes with Chromium's Save dialog ({@code Continue("", true)}), which a page drawn off-screen can't show: the
- * game died in native code on the next pump of Chromium's message loop (2026-12-09, a spark profile's "download" in the
- * in-game browser; {@code EXCEPTION_ACCESS_VIOLATION} on the {@code JCEF-Lifecycle} thread, the file's path in the
- * registers). Rinku keeps one download handler for all its pages (the first one added), so this one serves the in-game
- * browser and FancyMenu's browser elements alike: {@code canDownload} says no before a download starts, a download that
- * reaches {@code onBeforeDownload} is never continued (Chromium cancels it when the callback is let go), and one that is
- * under way anyway is cancelled. A download refused in the in-game browser's page names its file on the screen's
- * bottom line.
+ * game dies in native code on the next pump of Chromium's message loop ({@code EXCEPTION_ACCESS_VIOLATION} on the
+ * {@code JCEF-Lifecycle} thread). Rinku keeps one download handler for all its pages (the first one added), so this one
+ * serves the in-game browser and FancyMenu's browser elements alike: {@code canDownload} says no before a download
+ * starts, a download that reaches {@code onBeforeDownload} is never continued (Chromium cancels it when the callback is
+ * let go), and one that is under way anyway is cancelled. A download refused in the in-game browser's page names its
+ * file on the screen's bottom line.
  */
 public final class RinkuDownloads {
     private static final AtomicInteger REFUSED = new AtomicInteger();
@@ -81,7 +80,7 @@ public final class RinkuDownloads {
         }
     }
 
-    /** Downloads refused so far (the harness reads it). */
+    /** Downloads refused so far (read by tests). */
     public static int refused() {
         return REFUSED.get();
     }

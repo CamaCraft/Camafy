@@ -193,7 +193,7 @@ public final class InstancedShips {
         /** The light sections the instances read: the shipyard sections of the ships drawn. */
         void lightSections(LongSet sections);
 
-        /** A family's models, mesh by mesh in draw order (debug, harness). */
+        /** A family's models, mesh by mesh in draw order (for debugging and tests). */
         String describe(Object model);
     }
 
@@ -346,7 +346,7 @@ public final class InstancedShips {
         return SHIPS.size();
     }
 
-    /** Per instanced family: its ship count and its models' meshes in draw order (debug, harness). */
+    /** Per instanced family: its ship count and its models' meshes in draw order (for debugging and tests). */
     public static List<String> debugFamilyModels() {
         List<String> out = new ArrayList<>();
         Renderer r = renderer;
@@ -746,7 +746,7 @@ public final class InstancedShips {
         }
     }
 
-    /** A ship's tints as drawn now (grass, foliage, water as 0xRRGGBB), or null when it isn't in a family (harness). */
+    /** A ship's tints as drawn now (grass, foliage, water as 0xRRGGBB), or null when it isn't in a family (for tests). */
     public static @Nullable int[] debugTint(long shipId) {
         Tracked t = SHIPS.get(shipId);
         if (t == null || t.tint == null) return null;

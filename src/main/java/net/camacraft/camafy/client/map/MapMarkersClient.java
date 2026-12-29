@@ -84,7 +84,7 @@ public final class MapMarkersClient {
         PLACED.clear();
     }
 
-    /** What the client has of a group: the markers and how many are on Xaero's lists (tests, the harness). */
+    /** What the client has of a group: the markers and how many are on Xaero's lists (for tests). */
     public static String describe(ResourceLocation group) {
         Map<String, MapMarkers.Marker> m = GROUPS.getOrDefault(group, Map.of());
         return m.size() + " marker(s), " + PLACED.getOrDefault(group, Set.of()).size() + " on Xaero's lists";

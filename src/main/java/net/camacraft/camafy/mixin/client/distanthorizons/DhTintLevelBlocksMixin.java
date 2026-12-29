@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * level, from a worker thread: a block read there while the client thread changes the chunk can throw, and DH then
  * leaves that block state untinted for the rest of the session. A block or a fluid asked of it comes from the LOD data
  * being coloured instead (patch {@code dh_tint_blocks}, {@link DhTintBlocks}); what else a colour asks still goes to
- * the level. By name ({@code @Pseudo}); applied only with DH 3.4 ({@code CamafyMixinPlugin}).
+ * the level. By name ({@code @Pseudo}); applied only with DH 3.4 and 3.5 ({@code CamafyMixinPlugin}).
  */
 @Pseudo
 @Mixin(targets = "com.seibel.distanthorizons.common.wrappers.block.TintGetterOverride_forge", remap = false)

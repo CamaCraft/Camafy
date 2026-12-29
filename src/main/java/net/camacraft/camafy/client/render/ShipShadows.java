@@ -157,14 +157,14 @@ public final class ShipShadows {
     private static ClientLevel shapesLevel;
     private static long nextHousekeeping;
 
-    // what the last frame drew, for the pack harness and debugging
+    // what the last frame drew, for tests and debugging
     private static final Long2IntOpenHashMap LAST_QUADS = new Long2IntOpenHashMap();
     private static final Long2IntOpenHashMap LAST_COLUMNS = new Long2IntOpenHashMap();
     private static final it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap LAST_PEAK = new it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap();
     private static final Long2ObjectOpenHashMap<double[]> LAST_BLOBS = new Long2ObjectOpenHashMap<>();
     /** Entity shadow quads drawn on ships during the current frame (BlobShadow counts them). */
     static int entityQuadsOnShips;
-    /** The ships entity shadows were drawn on this frame and last frame (the pack harness). */
+    /** The ships entity shadows were drawn on this frame and last frame (for tests). */
     static final LongOpenHashSet ENTITY_SHADOW_SHIPS = new LongOpenHashSet();
     private static long[] lastEntityShadowShips = new long[0];
     private static int lastEntityQuadsOnShips;
@@ -191,8 +191,8 @@ public final class ShipShadows {
         ShipRef ship = ShipEntities.standingOn(entity, COYOTE_TICKS);
         if (ship == null) ship = ShipEntities.shipUnderfoot(entity);
         if (ship == null || !ship.isLoaded()) {
-            // a body a gravity mod holds to a wall or a ceiling stands on the ship along its own down, not the world's
-            // (the plated deck face of a ship upside down, 2026-10-27): the ship whose blocks lie just past its feet that way
+            // A body a gravity mod holds to a wall or a ceiling stands on the ship along its own down, not the world's
+            // (a plated deck face of a ship upside down): take the ship whose blocks lie just past its feet that way.
             net.minecraft.world.phys.Vec3 pull = net.camacraft.camafy.compat.gravity.Gravity.pullDirection(entity);
             if (pull != null && pull.y > -0.999) {
                 double x = net.minecraft.util.Mth.lerp(partialTick, entity.xOld, entity.getX());
@@ -268,7 +268,7 @@ public final class ShipShadows {
     }
 
     /**
-     * Debug (the pack harness): how many quads the ship's shadow drew last frame (0 when none),
+     * Debug (for tests): how many quads the ship's shadow drew last frame (0 when none),
      * how many ground columns they covered, and the darkest vertex alpha among them. And how many
      * entity shadow quads were drawn on ships in the last frame.
      *
@@ -299,7 +299,7 @@ public final class ShipShadows {
     }
 
     /**
-     * Debug (the pack harness): how long the last frame's ship-shadow pass took on the render thread
+     * Debug (for tests): how long the last frame's ship-shadow pass took on the render thread
      * (every ship's regrouping, if any, and its blobs), in nanoseconds.
      *
      * @since 0.1.27
@@ -309,7 +309,7 @@ public final class ShipShadows {
     }
 
     /**
-     * Debug (the pack harness): the blobs the ship's shadow was drawn as last frame, five numbers
+     * Debug (for tests): the blobs the ship's shadow was drawn as last frame, five numbers
      * each: the centre's world X and Z, the long radius, the short radius and the long axis' angle
      * from world X (radians). Empty when none was drawn.
      *

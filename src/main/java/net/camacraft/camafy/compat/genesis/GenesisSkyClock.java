@@ -10,8 +10,8 @@ import net.minecraft.server.level.ServerLevel;
  * <p><b>The sky past 2^24 ticks</b> ({@code genesis.preciseSkyClock}). Genesis' clock is the game time plus an offset
  * that {@code /time} moves, and its orbits turn by {@code (double) ((float) ticks + partialTick)}: through a float, which
  * holds whole ticks only to 2^24 (about 700 days of its clock) and 256-tick steps at 2^31. Past the first, the sun, moon
- * and planets moved a tick at a time instead of every frame; after the owner's {@code /time add 10000d} a few times
- * (2.4 billion ticks) the whole sky stood still for 13 seconds and then jumped four degrees. Here the turn is worked out
+ * and planets moved a tick at a time instead of every frame; at 2.4 billion ticks (a few {@code /time add 10000d})
+ * the whole sky stood still for 13 seconds and then jumped four degrees. Here the turn is worked out
  * in doubles from the long tick, and only its fraction of a turn is used, so it is as smooth at any clock.</p>
  *
  * <p><b>{@code /time add}'s answer</b> ({@code genesis.timeCommandShowsTimeOfDay}). Genesis makes the time command's day

@@ -20,8 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * VMod 1.9's toolgun pastes every ship static and sets it moving ten ticks later, from a table keyed by the pasting
- * player's id ({@code SchematicActionsQueue.queueShipsUnfreezeEvent}). A second paste within those ten ticks (the
- * owner duplicating single-block ships one after another) replaced the first paste's entry, so its ships were never
+ * player's id ({@code SchematicActionsQueue.queueShipsUnfreezeEvent}). A second paste within those ten ticks (duplicating
+ * single-block ships one after another) replaced the first paste's entry, so its ships were never
  * set moving: they stayed static until the physgun grabbed them. Here a new entry for the same id takes the ships of
  * the one it replaces along (the earlier paste's ships wait the new ten ticks), so every pasted ship is let go
  * ({@code valkyrienSkies.vmodPastesAllLetGo}). By name ({@code @Pseudo}) and plain Mixin; applied only with VMod 1.9
@@ -41,7 +41,7 @@ public abstract class VModUnfreezeMergeMixin {
     private static Constructor<?> camafy$newEntry;
     @Unique
     private static boolean camafy$broken;
-    /** -Dcamafy.vmodPastesAllLetGo=false turns it off for a run (the harness's before/after). */
+    /** -Dcamafy.vmodPastesAllLetGo=false turns it off for a run (before/after tests). */
     @Unique
     private static final boolean camafy$FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.vmodPastesAllLetGo"));
 

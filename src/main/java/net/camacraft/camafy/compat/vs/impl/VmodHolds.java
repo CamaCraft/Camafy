@@ -19,10 +19,9 @@ import java.util.concurrent.locks.ReentrantLock;
  * <p><b>Why:</b> VMod's hold ({@code PlayerPhysgunState}) keeps, in world terms, where the held ship should be (the
  * player's eye plus their look times a distance) and how it should be turned ({@code idealRotation}, moved each tick by
  * the player's change of look). Genesis turns a travelling ship so the planet is under it and moves it into a world at
- * 1/16 (or 16 times back), but the hold kept the old world's orientation and distance: measured in harness
- * {@code spacespin_launch} (main pack, the owner's JVM, 2026-10-30), a raft lifted into space by the physgun with the
- * player on it was whirled round 0.6 s after arriving, 14.05 rad/s about one axis and nearly two turns in a second and a
- * half, until it faced the way it had faced in the overworld, and it was then held 16 times too far from the now
+ * 1/16 (or 16 times back), but the hold kept the old world's orientation and distance: a raft lifted into space by the
+ * physgun with the player on it was whirled round 0.6 s after arriving, 14 rad/s about one axis, until it faced the
+ * way it had faced in the overworld, and it was then held 16 times too far from the now
  * 1/16-size player (a standing player lost the deck).
  *
  * <p><b>How:</b> at the end of each Genesis travel ({@code GenesisTravelMotion.travelEnds}), every hold on one of the
@@ -37,7 +36,7 @@ public final class VmodHolds {
 
     private VmodHolds() {}
 
-    /** How many holds were carried since the start (for the harness). */
+    /** How many holds were carried since the start (for tests). */
     public static int carriedCount() {
         return carried;
     }
@@ -70,9 +69,9 @@ public final class VmodHolds {
         static void carry(Collection<Long> shipIds, Quaterniondc rotation, double scale) {
             for (PlayerPhysgunState state : ServerPhysgunState.INSTANCE.getPlayerStates().values()) {
                 // the ReentrantLock only: VMod's physics-thread controller reads the hold under it (tryLock), and nothing
-                // holds it while waiting for this thread. Never the same object's MONITOR here: VMod's packet handler
-                // holds that on the network thread and can wait for the server thread while it does (the owner's server
-                // froze for good that way, 2026-10-30; Physgun Unbound moves the handler to this thread)
+                // holds it while waiting for this thread. Never the same object's monitor here: VMod's packet handler
+                // holds that on the network thread and can wait for the server thread while it does, which deadlocks the
+                // server (Physgun Unbound moves the handler to this thread)
                 ReentrantLock lock = state.getLock();
                 lock.lock();
                 try {

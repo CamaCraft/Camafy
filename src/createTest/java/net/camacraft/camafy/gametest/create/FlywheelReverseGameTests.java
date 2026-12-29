@@ -27,17 +27,10 @@ import org.slf4j.Logger;
 import java.util.Locale;
 
 /**
- * Lines of real flywheels reversed, joined to a network turning the other way, run down under load, and coasting as a
- * bank (the owner, 2026-10-18: "I had multiple flywheels set up in series and when I started a creative motor going
- * fast, and then flipped the direction to the other way, some of the flywheels in series started stuttering and one
- * started spinning the wrong way then broke"; "When a flywheel is spinning one way and placed on a network spinning
- * another way, it should apply some stress to the network as it's slowed down and then ramped up to speed"; "I had 21
- * flywheels hooked up in series with a create mechanical bearing at the end turning some wool ... broke the creative
- * motor, the available network stress started dropping immediately"; "I put 5 flywheels in series and powered one
- * side then removed the creative motor. They all slowed down but the one I attached the creative motor to started
- * slowly increasing its speed after the others stopped"). A creative motor turns a line east: motor, shaft, then
- * flywheel and shaft n times, then machines. Lanes of their own, far from the plots. Opt-in: {@code gradlew
- * runGameTestServer -Pcreate}.
+ * Lines of real flywheels reversed, joined to a network turning the other way (the wheel loads it while slowed and spun
+ * back up), run down under load, and coasting as a bank: no stuttering, no wheel spinning the wrong way or climbing
+ * after the others stop, nothing breaks. A creative motor turns a line east: motor, shaft, then flywheel and shaft n
+ * times, then machines. Lanes of their own, far from the plots. Opt-in: {@code gradlew runGameTestServer -Pcreate}.
  */
 @GameTestHolder(Camafy.MODID)
 @PrefixGameTestTemplate(false)
@@ -77,9 +70,8 @@ public final class FlywheelReverseGameTests {
 
     /**
      * A coasting line (three wheels spun up to 128 and the motor stopped, one wheel driving the others) whose motor is
-     * started the other way: the owner's "flywheel spinning one way placed on a network spinning another way". The
-     * coasting wheel yields, the motor takes the line, and the wheels load the motor's network as they are braked (the
-     * network's stress rises above what three idle wheels cost) before they spin up to -128 and lock.
+     * started the other way. The coasting wheel yields, the motor takes the line, and the wheels load the motor's network as
+     * they are braked (the network's stress rises above what three idle wheels cost) before they spin up to -128 and lock.
      */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = 3000)
     public static void aCoastingLineJoinedToAMotorTheOtherWayIsBrakedAsALoad(GameTestHelper helper) {
@@ -130,10 +122,10 @@ public final class FlywheelReverseGameTests {
     }
 
     /**
-     * Twenty-one wheels and a mechanical bearing turning a wool block, all at 256, the motor broken (the owner's bank):
-     * the line is one body from the first tick (its capacity the torque of all 21 wheels at its speed), the bearing
-     * keeps turning, nothing overstresses, and the capacity falls only with the speed over 20 s (the energy going by the
-     * bearing's draw and the bearings' friction), never in a step.
+     * Twenty-one wheels and a mechanical bearing turning a wool block, all at 256, the motor broken: the line is one body
+     * from the first tick (its capacity the torque of all 21 wheels at its speed), the bearing keeps turning, nothing
+     * overstresses, and the capacity falls only with the speed over 20 s (the energy going by the bearing's draw and the
+     * bearings' friction), never in a step.
      */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = 3000)
     public static void aBankOf21WheelsKeepsItsCapacityAsItCoasts(GameTestHelper helper) {
@@ -268,9 +260,9 @@ public final class FlywheelReverseGameTests {
     }
 
     /**
-     * Five wheels and four presses, the motor broken at 128: the line runs down under the presses and stops; no wheel
-     * ever gains spin while its shaft stands still or its network is overstressed (the owner's wheel "slowly increasing
-     * its speed after the others stopped ... only itself"), and once the end shaft has stopped every wheel is at rest.
+     * Five wheels and four presses, the motor broken at 128: the line runs down under the presses and stops. No wheel ever
+     * gains spin while its shaft stands still or its network is overstressed, and once the end shaft has stopped every
+     * wheel is at rest.
      */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = 3000)
     public static void aLineRunDownUnderLoadStopsWithoutAWheelClimbing(GameTestHelper helper) {
@@ -311,11 +303,10 @@ public final class FlywheelReverseGameTests {
     }
 
     /**
-     * The owner's five wheels with nothing on them, powered from one end at 64 RPM and the motor broken: the line coasts
-     * down to rest on its bearings' friction and stays there; no wheel ever gains spin while its shaft is still, and once
-     * every wheel is at rest, what the server last sent its clients for each (the spin it draws and the rate it draws
-     * on by) is 0 and 0, so no client runs a wheel on from rest (the owner: "the one I attached the creative motor to
-     * started slowly increasing its speed after the others stopped").
+     * Five free wheels, powered from one end at 64 RPM and the motor broken: the line coasts down to rest on its bearings'
+     * friction and stays there. No wheel ever gains spin while its shaft is still, and once every wheel is at rest, what the
+     * server last sent its clients for each (the spin it draws and the rate it draws on by) is 0 and 0, so no client runs a
+     * wheel on from rest.
      */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = 3000)
     public static void fiveFreeWheelsCoastToRestAndStayThere(GameTestHelper helper) {
@@ -487,7 +478,7 @@ public final class FlywheelReverseGameTests {
 
     private static final java.util.Map<BlockPos, Double> LAST_SPIN = new java.util.HashMap<>();
 
-    /** No wheel gains spin while its shaft stands still or its network is overstressed (the owner's climbing wheel). */
+    /** No wheel gains spin while its shaft stands still or its network is overstressed. */
     private static void noGhosts(GameTestHelper helper, ServerLevel level, Chain c, long t) {
         for (BlockPos w : c.wheels()) {
             KineticBlockEntity k = kinetic(level, w);

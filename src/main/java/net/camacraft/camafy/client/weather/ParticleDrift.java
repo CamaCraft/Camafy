@@ -27,15 +27,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * particles, several threads with AsyncParticles: everything here is lock-free), so the cost is a few hash lookups
  * per particle. Particles that steer themselves (portal and enchantment particles, vibrations) set their position
  * outright and never move through {@code move}, so they are untouched; {@code weather.particleDriftExcluded} names more.
- * The owner (2026-10-17): "More Weathers wind should have an influence on particles movement."
  *
  * <p>Since 0.1.43 a particle that is placed rather than thrown never drifts ({@link #placed}): one that enters its
  * first move with no motion of its own and no gravity (vanilla's block markers, the picture of a barrier or a light
  * block drawn for a creative player holding the item, which do pass through {@code move} with a zero step every tick;
- * the elder guardian's face; a firework's flash), and the marker classes by name whatever their motion. 0.1.42 eased
- * those toward the wind like smoke, so the markers of light blocks and barriers blew away (the owner, 2026-10-18:
- * "every type of particle is being pushed, even the light block and barrier block particles which is hilarious but
- * not intentional"). {@code -Dcamafy.particleDriftPlaced=false} puts the 0.1.42 behaviour back for a run.
+ * the elder guardian's face; a firework's flash), and the marker classes by name whatever their motion. Do not ease
+ * these toward the wind: the markers of light blocks and barriers would blow away.
+ * {@code -Dcamafy.particleDriftPlaced=false} puts the 0.1.42 behaviour back for a run.
  *
  * @since 0.1.42
  */
@@ -154,7 +152,7 @@ public final class ParticleDrift {
         return s;
     }
 
-    /** For the harness: cells sampled this session. */
+    /** For tests: cells sampled this session. */
     public static int cachedCells() {
         return CACHE.size();
     }

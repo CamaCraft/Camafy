@@ -11,7 +11,7 @@ import java.util.Arrays;
 import java.util.Map;
 
 /**
- * Who owns which part of an entity's physics — the contract that keeps Camawama's movement mods
+ * Who owns which part of an entity's physics — the contract that keeps the movement mods
  * from fighting each other in one pack.
  *
  * <p>Two kinds of claim:

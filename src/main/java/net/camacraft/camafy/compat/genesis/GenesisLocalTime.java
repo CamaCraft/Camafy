@@ -26,9 +26,8 @@ import java.lang.invoke.MethodType;
  * <p><b>Why:</b> Genesis 0.7 has one clock for every planet (the game time plus an offset that {@code /time} moves) and
  * works out each planet's time of day from where that planet stands on its orbit and how far it has turned. Its
  * {@code setDayTime} only moves the clock for the overworld, so {@code /time set} sets the clock itself: Earth's hour
- * (near enough, by Genesis' choice of Earth's orbit), and on any other planet whatever hour that clock is there. The owner's
- * {@code /time set midnight} on a Multiworld planet (2026-10-23) gave dawn there: clock 18000 is 23994 on that planet
- * (Earth: 16958). And a planet other than the overworld never moved the clock when its players slept, so they woke
+ * (near enough, by Genesis' choice of Earth's orbit), and on any other planet whatever hour that clock is there, so
+ * {@code /time set midnight} can give dawn. And a planet other than the overworld never moved the clock when its players slept, so they woke
  * to the same night.
  *
  * <p><b>How:</b> after {@code /time set} has run ({@code mixin.genesis.TimeCommandLocalTimeMixin}) and when a night is
@@ -91,8 +90,8 @@ public final class GenesisLocalTime {
      * Patch {@code genesis_sleep_morning} (0.1.152): a night slept through in the overworld under Genesis wakes everyone at
      * the overworld's own sunrise. Vanilla wakes at the next whole 24000 of the day time, which is Genesis' clock; Genesis
      * works Earth's hour out from its orbit and turn, and that hour drifts from the clock's 24000s, unevenly (the hour at
-     * a whole day of the clock: 23890 on day 1, 16023 on day 123, 15656 on day 124): on the live server a night slept
-     * through ended at hour 12125, with night coming again. Other planets go the same way, by this patch or by {@code genesis.localTimeOnPlanets} (0.1.47).
+     * a whole day of the clock: 23890 on day 1, 16023 on day 123, 15656 on day 124). A night slept through could end
+     * with the next one coming. Other planets go the same way, by this patch or by {@code genesis.localTimeOnPlanets} (0.1.47).
      * {@code -Dcamafy.genesisSleepMorning=false} turns it off for a run.
      */
     public static final String SLEEP_PATCH = "genesis_sleep_morning";
@@ -168,7 +167,7 @@ public final class GenesisLocalTime {
 
     /**
      * The time of day Genesis gives the level at {@code clock} ({@code Level.getDayTime} as Genesis answers it then), or -1
-     * when the level isn't on a planet. For the harness.
+     * when the level isn't on a planet. For tests.
      */
     public static long timeOfDayAt(Level level, long clock) {
         Vector3d toStar = handles() ? sun(level, clock) : null;

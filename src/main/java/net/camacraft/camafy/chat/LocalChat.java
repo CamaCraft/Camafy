@@ -69,7 +69,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public final class LocalChat {
     private record Entry(ResourceLocation id, int priority, ChatRouter router) {}
 
-    /** One message as Camafy delivered (or refused) it: for the pack harness and {@code /ch debug}. */
+    /** One message as Camafy delivered (or refused) it: for tests and {@code /ch debug}. */
     public record Delivered(String kind, String sender, String channel, String label, List<String> recipients, String text,
                             @Nullable String refusal, long millis) {}
 
@@ -684,7 +684,7 @@ public final class LocalChat {
         return sel.refusal() != null ? out : sel.recipients();
     }
 
-    /** Records an item shown in chat (for {@code /ch debug} and the harness). */
+    /** Records an item shown in chat (for {@code /ch debug} and tests). */
     static void recordShare(ServerPlayer sender, String tab, Collection<ServerPlayer> to) {
         record("share", sender, tab, "share", to, "", null);
     }

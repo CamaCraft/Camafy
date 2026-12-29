@@ -88,7 +88,7 @@ public final class UpdateNotices {
         return drop;
     }
 
-    /** How many lines were kept out of the chat in this run (for the pack harness). */
+    /** How many lines were kept out of the chat in this run (for tests). */
     public static int hiddenCount() {
         return hidden;
     }

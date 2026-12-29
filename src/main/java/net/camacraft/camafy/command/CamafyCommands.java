@@ -14,8 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * {@code /camafy}: every command Camafy (and a mod built on it) has, in one place to tab through. The owner (2026-10-24):
- * "there are a lot of commands to keep track of ... someone who forgot camafy commands can do /camafy". Each
+ * {@code /camafy}: every command Camafy (and a mod built on it) has, in one place to tab through. Each
  * {@code /camafy <name> ...} is the command {@code /<name> ...} itself (a Brigadier redirect, with its permission), so the
  * short forms stay and the two can't drift apart; {@code /camafy} alone lists them with a line each.
  *

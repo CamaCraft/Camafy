@@ -21,8 +21,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * for each call and asks it once. Each of those caches allocates a 1,024-slot map (about 20 KB) that is garbage at
  * once, and leaves its per-thread entry behind in the thread that asked: a {@code ThreadLocal}'s value is held by the
  * thread's own map until a later lookup happens to clear the slot, so every chunk builder kept a {@code CacheData},
- * its lock and a 256-colour layer per leaf litter block it had drawn. In the main pack after a flight over new land
- * (harness {@code harden_soak}, 2026-11-21) that was 733,000 of each, about 1 GB of the client's 6 GB live heap.
+ * its lock and a 256-colour layer per leaf litter block it had drawn. After a long flight over new land
+ * that can be 733,000 of each, about 1 GB of a 6 GB client heap.
  * A fresh cache always misses, so its answer is {@code calculateBlockTint(pos, resolver)} on the same level: that is
  * what this returns, at the point where Vanilla Backport would build the cache (after its own per-biome colour),
  * with the same level it reads. No colour changes.

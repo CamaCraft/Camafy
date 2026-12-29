@@ -20,10 +20,9 @@ import java.util.Set;
  * ({@code vs$shipChunks}) and looks every client {@code getChunk} up there first. Netty hashes a long key as
  * {@code (int) (key ^ key >>> 32)}, which for a chunk key is {@code x ^ z}, and probes linearly: a ship's chunks (a small
  * rectangle at aligned shipyard coordinates) hash to a handful of slots and pile up in long runs, and a lookup of an
- * ordinary world chunk, which is a miss, walks through any run it lands in. In the owner's world (138 ship chunks in
- * 512 slots, a run of 70) a world chunk lookup probed 29 slots on average and a client {@code getChunk} cost 77 ns;
- * it is called for every block a light engine, Flywheel's light collection or a renderer reads, and it was the
- * largest single cost on the render thread and on Flywheel's workers in the owner's profile.
+ * ordinary world chunk, which is a miss, walks through any run it lands in. With a hundred or so ship chunks a world
+ * chunk lookup can probe dozens of slots; {@code getChunk} is called for every block a light engine, Flywheel's light
+ * collection or a renderer reads, so this can be the largest single cost on the render thread and Flywheel's workers.
  *
  * <p>The fix wraps VS's map without changing what it holds: {@link Bounded} remembers the box of chunk coordinates of
  * every key VS ever put there (ships live in the shipyard, millions of blocks out) and answers a lookup outside it
@@ -33,8 +32,8 @@ import java.util.Set;
  * <p>0.1.37: a lookup inside the box (a ship chunk, or a miss next to one) is remembered per thread, sixteen chunks a
  * thread, until VS's map next changes. The ship chunks themselves are the probed runs: reading a shipyard section block
  * by block (Flywheel's light collection with Starlight, which looks the chunk up for every block it reads, 11,664
- * times a section) cost 2.5 ms a section, and a held light walked among instanced ships asked for 280 sections a
- * second (the owner, 2026-10-11: "the fps drops to such a horrible level that it's unplayable").
+ * times a section) costs milliseconds a section, and a held light walked among instanced ships asks for hundreds of
+ * sections a second.
  */
 public final class ShipChunkLookups {
     private static final Logger LOGGER = LoggerFactory.getLogger("Camafy");

@@ -33,7 +33,7 @@ import java.util.function.Supplier;
  * {@code ClientPacketHandler.init()}, which runs in the client's setup. On a dedicated server the channel never learns
  * them, so every send of one ends in {@code NetworkChannel.toPacket}'s {@code requireNonNull}: "Unknown message type!",
  * caught and logged as an error by {@code ServerPacketHandler.sendPacket}, and the packet is never sent. A Monolith that
- * targets a player in Limbo sends its aggro packet every tick (4,117 error lines in one session of the owner's server),
+ * targets a player in Limbo sends its aggro packet every tick (thousands of error lines a session),
  * and players there never saw the Monoliths' particles, the pockets' synced addons, Limbo's decay cracks or the slot
  * updates of Dimensional Doors' items. In single player the client's registrations are in the same JVM and the same
  * static channel, so the integrated server sends them and nothing shows.

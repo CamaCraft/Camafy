@@ -17,7 +17,7 @@ import java.lang.invoke.MethodType;
 import java.util.Map;
 
 /**
- * The gravity Valkyrien Skies, and the mods layered on it in the user's pack, actually apply to
+ * The gravity Valkyrien Skies, and the mods layered on it, actually apply to
  * a ship, m/s² on world axes. Every writer of ship gravity is consulted, most specific first:
  * <ol>
  * <li><b>VMod</b>'s per-ship {@code GravityController}, when a player gave the ship its own

@@ -71,8 +71,8 @@ import java.util.stream.Stream;
  *
  * <p><b>For an economy mod taking over:</b> {@link #balances()} reads every balance (a map of player to balance) and
  * {@link #imported()} / {@link #markImported(String)} keep a note so the import happens once (on the shared storage:
- * the record {@code imported} of {@value #META}; else {@code imported.json} in the folder). See Camafy's README,
- * "Economy (for an economy mod)".
+ * the record {@code imported} of {@value #META}; else {@code imported.json} in the folder). See
+ * {@code docs/ECONOMY.md}, "Write an economy mod".
  *
  * @since 0.1.96
  */

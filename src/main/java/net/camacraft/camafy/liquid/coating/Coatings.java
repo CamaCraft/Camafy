@@ -201,7 +201,7 @@ public final class Coatings {
         if (!(e.level() instanceof ServerLevel level)) return;
         boolean look = (e.tickCount + e.getId()) % LOOK_EVERY == 0;
         // nothing is coated anywhere and this isn't one of the entity's look ticks: nothing to do, and no hashed map
-        // lookup for it (this ran a WeakHashMap get for every living entity every tick, 2026-10-17)
+        // lookup for it (otherwise a WeakHashMap get for every living entity every tick)
         if (!look && STATES.isEmpty()) return;
         State s = STATES.get(e);
         if (s == null && !look) return;

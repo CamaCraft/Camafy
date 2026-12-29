@@ -22,9 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.ToDoubleBiFunction;
 
 /**
- * Whether there is air at a place, for every mod that needs to know (the owner, 2026-10-12: a supersonic ship's shock
- * cone "was still visible on my ship even in space where there is no atmosphere/air"; Flow Fun! already judged a vacuum
- * for its liquids on its own).
+ * Whether there is air at a place, for every mod that needs to know (shock cones, liquids in a vacuum).
  *
  * <p>Two questions, because they differ:</p>
  * <ul>

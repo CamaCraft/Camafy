@@ -372,7 +372,7 @@ public final class ChunksFadeInDhLods {
         }
     }
 
-    /** How many LOD sections got a fader, LOD section binds, copies for fading chunks and SSAO passes (the harness reads it). */
+    /** How many LOD sections got a fader, LOD section binds, copies for fading chunks and SSAO passes (read by tests). */
     public static long[] counts() {
         return new long[]{sections, binds, blits, ssaoPasses};
     }

@@ -47,7 +47,7 @@ import java.util.regex.Pattern;
  * {@code panel}, {@code list} (scrolls on its own), {@code tabs} (of {@code tab}s), {@code spacer}, {@code separator}.
  * Actions: {@code submit}, {@code close}, {@code open}, {@code command}, {@code suggest}, {@code copy}, {@code url},
  * {@code sound}. A Minecraft 1.21.6 dialog ({@code "type": "minecraft:notice"} and the others) is read as well:
- * {@link #fromDialog}. The README's "New in 0.1.95" lists every field.
+ * {@link #fromDialog}. {@code docs/SERVER_SCREENS.md} lists every field.
  *
  * @since 0.1.95
  */

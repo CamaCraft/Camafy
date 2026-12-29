@@ -62,6 +62,7 @@ public final class CamafyClient {
         net.camacraft.camafy.client.sereneseasons.SeasonColorCache.init(forgeBus); // Serene Seasons' colours cached per biome, colour and season (0.1.72)
         net.camacraft.camafy.client.vs.ShipBiomes.bootstrap(forgeBus);
         net.camacraft.camafy.client.vs.ShipSkyLight.bootstrap(forgeBus); // ships lit by the sky round them, not the shipyard's (0.1.134, patch ship_sky_light)
+        net.camacraft.camafy.client.vs.AboardPlaceClient.bootstrap(); // out of a vehicle on a moving ship: the place on the ship (0.1.170, patch vs_getting_out)
         net.camacraft.camafy.client.vs.ShipPathRidersClient.bootstrap(forgeBus); // a restart path's jump leaves its riders where they are (0.1.138)
         net.camacraft.camafy.client.compat.smoothmovement.SmoothMovementSprints.init(forgeBus); // Smooth Movement's client takes the server for normal again right after a /tick sprint (0.1.134, patch smooth_movement_tick_rate)
         net.camacraft.camafy.client.compat.pingwheel.ShipPingsClient.init(forgeBus); // a ping on a ship moves with it (0.1.167, patch ping_wheel_ships)

@@ -25,8 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -53,7 +51,9 @@ public final class LocalBackend implements StorageBackend {
 
     private final Path root;
     private final boolean shared;
-    private final ExecutorService io;
+    private final Lanes files = new Lanes(4, "Camafy storage files", THREADS);
+    /** Lists read a whole folder: no record waits for one. */
+    private final Lanes lists = new Lanes(1, "Camafy storage lists", THREADS);
 
     /**
      * @param root   the folder that holds a folder per namespace
@@ -63,11 +63,6 @@ public final class LocalBackend implements StorageBackend {
     public LocalBackend(Path root, boolean shared) {
         this.root = root.toAbsolutePath().normalize();
         this.shared = shared;
-        this.io = Executors.newFixedThreadPool(2, r -> {
-            Thread t = new Thread(r, "Camafy storage files #" + THREADS.incrementAndGet());
-            t.setDaemon(true);
-            return t;
-        });
     }
 
     public Path root() {
@@ -111,7 +106,7 @@ public final class LocalBackend implements StorageBackend {
                 } catch (IOException | RuntimeException e) {
                     return StorageResult.of(StorageResult.Status.FAILED, ns, key, message(e));
                 }
-            }, io);
+            }, files.of(ns, key));
         } catch (java.util.concurrent.RejectedExecutionException e) {
             return CompletableFuture.completedFuture(StorageResult.of(StorageResult.Status.UNAVAILABLE, ns, key, "the storage folder was closed"));
         }
@@ -165,7 +160,7 @@ public final class LocalBackend implements StorageBackend {
                 } catch (IOException | RuntimeException e) {
                     return StorageKeys.failed(StorageResult.Status.FAILED, message(e));
                 }
-            }, io);
+            }, lists.of(ns, ""));
         } catch (java.util.concurrent.RejectedExecutionException e) {
             return CompletableFuture.completedFuture(StorageKeys.failed(StorageResult.Status.UNAVAILABLE, "the storage folder was closed"));
         }
@@ -232,7 +227,7 @@ public final class LocalBackend implements StorageBackend {
                 } catch (IOException | RuntimeException e) {
                     return StorageInfo.failed(StorageResult.Status.FAILED, describe(), message(e));
                 }
-            }, io);
+            }, lists.of("", ""));
         } catch (java.util.concurrent.RejectedExecutionException e) {
             return CompletableFuture.completedFuture(StorageInfo.failed(StorageResult.Status.UNAVAILABLE, describe(), "the storage folder was closed"));
         }
@@ -240,12 +235,8 @@ public final class LocalBackend implements StorageBackend {
 
     @Override
     public void close() {
-        io.shutdown();
-        try {
-            io.awaitTermination(5, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        files.close(5);
+        lists.close(1);
     }
 
     // ------------------------------------------------------------------ files

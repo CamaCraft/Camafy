@@ -16,11 +16,11 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * is redirected to the same call with the rule applied to its answer (an {@code @Inject} would make a callback object
  * per call); Forge's {@code getEnchantmentValue}, an interface default {@code ItemStack} gets an override of here, asks
  * the item as Forge's default does. With no rule naming durability or enchantability each reads one array slot.
- * Plain Mixin; the redirects at priority 1100 with {@code require = 0}, so another mod's redirect of the same call wins
- * and these stand down (logged by Mixin) rather than crash. Left out while the patch is off ({@code CamafyMixinPlugin}).
+ * Plain Mixin; the redirects at priority 900 with {@code require = 0}: another mod's redirect of the same call has the
+ * higher priority, so Mixin keeps it and leaves these out (it logs so). Left out while the patch is off ({@code CamafyMixinPlugin}).
  * Mining speed and level go through Forge's {@code BreakSpeed} and {@code HarvestCheck} events instead.
  */
-@Mixin(value = ItemStack.class, priority = 1100)
+@Mixin(value = ItemStack.class, priority = 900)
 public abstract class ItemStackStatsMixin implements IForgeItemStack {
 
     @Redirect(method = "getMaxDamage()I",

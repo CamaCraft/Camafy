@@ -31,17 +31,15 @@ import java.util.function.Consumer;
  * never ticked a world made after the first tick until a restart. Multiworld's Forge port ticks those worlds itself
  * instead, from a server tick handler ({@code FantasyInitializer}, over {@code RuntimeWorldManager.worldss}), with
  * {@code ServerLevel.tick} alone: no {@code LevelTickEvent} (VS Genesis lifts ships into space from that event and never
- * did, 2026-10-23), no time packets, and a deleted world stays in that map and goes on being ticked. Here Forge is told
+ * did), no time packets, and a deleted world stays in that map and goes on being ticked. Here Forge is told
  * after Fantasy adds a world and after it deletes one, and the world leaves the port's own map, so Forge ticks it once,
- * with its events. 0.1.46 did only the first, so every world made mid-session was ticked twice a server tick: mobs,
- * crops and the player's tick count ran at double speed, and Full Stop, reading the doubled tick count as skipped ticks,
- * blacked out a player walking about there (the owner, 2026-10-23; fixed in 0.1.47). {@code -Dcamafy.fantasyWorldsTick=false}
- * forces it off for a run.
+ * with its events. Both steps are needed: a world Forge ticks while it is still in the port's map is ticked twice a
+ * server tick, at double speed. {@code -Dcamafy.fantasyWorldsTick=false} forces it off for a run.
  *
  * <p><b>{@code fantasyWorldEvents}:</b> Fantasy adds a world to the server and deletes it again without Forge's
  * {@link LevelEvent.Load} and {@link LevelEvent.Unload}, so a mod that learns of worlds from those events knew nothing of
  * a world made after the server started until it restarted: Distant Horizons threw a NullPointerException on every
- * change of world into or out of one (its level was never registered, 2026-10-23) and drew no LODs there. Here the
+ * change of world into or out of one (its level was never registered) and drew no LODs there. Here the
  * events are posted when Fantasy has added a world ({@code mixin.fantasy.FantasyWorldEventsMixin}, at the return of
  * {@code RuntimeWorldManager.add}) and before it deletes one; a world some mod already posted a load for is left alone.
  * {@code -Dcamafy.fantasyWorldEvents=false} forces it off for a run. Camafy's own modules that follow such worlds
@@ -93,8 +91,8 @@ public final class FantasyWorlds {
     /**
      * Whether a world mod made the level, in this session or an earlier one: one of Fantasy's ({@link #isRuntimeWorld}),
      * or a world in Multiworld's world list ({@link #multiworldLists}). Fantasy saves a world it made into the save's
-     * dimensions, so from the next start vanilla opens it as an ordinary level before Multiworld looks for it (the owner's
-     * {@code camacraft:overworld}, 2026-10-23: a plain {@code ServerLevel}, and never made a Genesis planet). Since 0.1.47.
+     * dimensions, so from the next start vanilla opens it as an ordinary level (a plain {@code ServerLevel}) before
+     * Multiworld looks for it. Since 0.1.47.
      */
     public static boolean madeByWorldMod(Level level) {
         return isRuntimeWorld(level) || multiworldLists(level.dimension().location());
@@ -122,8 +120,8 @@ public final class FantasyWorlds {
     /**
      * Whether Multiworld should leave the world {@code id} of its list closed in this save ({@code worlds.multiworldListPerSave}):
      * the save has no folder for it ({@code dimensions/<namespace>/<path>}), so it was made in another save. Multiworld keeps
-     * one list for the whole instance (its config folder) and opened every world on it in every save: the owner's test
-     * worlds from one save turned up in a brand new one (2026-10-24). Called by {@code mixin.fantasy.MultiworldReopenPerSaveMixin}
+     * one list for the whole instance (its config folder) and opens every world on it in every save, so worlds of one save
+     * turn up in a new one. Called by {@code mixin.fantasy.MultiworldReopenPerSaveMixin}
      * for each world Multiworld reopens at start. Since 0.1.50.
      */
     public static boolean leaveClosedInThisSave(net.minecraft.server.MinecraftServer server, String id) {

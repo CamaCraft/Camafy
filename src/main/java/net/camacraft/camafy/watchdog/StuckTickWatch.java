@@ -13,7 +13,7 @@ import org.slf4j.LoggerFactory;
  * seconds behind and fifteen seconds of schedule (300 ticks) have passed since the last skip. A server whose ticks
  * take more than a quarter of a second each for those 300 ticks is therefore 60 s behind its schedule before it may
  * skip, and the watchdog reports "a single server tick took 60 seconds" and stops it, although every tick ended and
- * the server was answering (the live server on 2026-12-13: about 300 ticks of 270 ms).
+ * the server was answering (about 300 ticks of 270 ms are enough).
  *
  * <p>With the patch the watchdog compares the clock with the later of the schedule and the moment the tick in hand
  * began. On a server that keeps up that is the schedule, as before, so a tick that never ends is stopped at the same

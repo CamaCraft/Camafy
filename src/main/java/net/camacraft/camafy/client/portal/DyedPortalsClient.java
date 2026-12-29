@@ -224,7 +224,7 @@ public final class DyedPortalsClient {
     }
 
     /**
-     * For the harness: what the client holds ({@code dimension}, {@code blocks}, {@code received}, {@code dye.<name>}
+     * For tests: what the client holds ({@code dimension}, {@code blocks}, {@code received}, {@code dye.<name>}
      * blocks per dye, {@code textures} made at the last reload, {@code overlay} the swirl's colour: a dye's name or
      * {@code purple}, {@code overlay.dyedFrames} how often it was drawn dyed).
      */

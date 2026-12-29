@@ -742,7 +742,7 @@ public final class ShipPaths {
         p.settleTicks = 0;
     }
 
-    /** For tests and the harness: restart jumps made, bodies let go of and seated riders put down by them, clients told and answering. */
+    /** For tests: restart jumps made, bodies let go of and seated riders put down by them, clients told and answering. */
     public static int[] jumpCounts() {
         return new int[]{jumps, ShipPathJump.released, ShipPathJump.unseated, ShipPathJump.told, ShipPathJump.answered};
     }

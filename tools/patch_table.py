@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Writes the README's patch table from patch/Patches.java, the source of truth for Camafy's patches.
+"""Writes the patch table in docs/PATCHES.md from patch/Patches.java, the source of truth for Camafy's patches.
 
     python tools/patch_table.py            prints the table (Markdown)
-    python tools/patch_table.py --write    replaces the table in README.md
-    python tools/patch_table.py --check    exits 1 when the README's table differs from the code
+    python tools/patch_table.py --write    replaces the table in docs/PATCHES.md
+    python tools/patch_table.py --check    exits 1 when that table differs from the code
 
-The table is the block between the markers `<!-- patches:start -->` and `<!-- patches:end -->` in README.md.
+The table is the block between the markers `<!-- patches:start -->` and `<!-- patches:end -->` in docs/PATCHES.md.
 Every `p("id", "description", "targets", "mixins", "switches", "neededBy")` in `Patches.ALL` is one row; a
 `// ---- Group ----` comment in the list starts a new sub-table.
 """
@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PATCHES = ROOT / "src/main/java/net/camacraft/camafy/patch/Patches.java"
-README = ROOT / "README.md"
+DOC = ROOT / "docs/PATCHES.md"
 START, END = "<!-- patches:start -->", "<!-- patches:end -->"
 
 STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
@@ -89,7 +89,7 @@ def patches(source=None):
     rows, group = [], "Other"
     for m in re.finditer(r"//\s*-{2,}\s*(.+?)\s*-{2,}\s*$|(?<![\w.])p\(", block, re.M):
         if m.group(1):
-            group = m.group(1).strip()
+            group = re.sub(r"\s*\(\d+(\.\d+)+\)$", "", m.group(1).strip())  # without the version some carry
             group = group[:1].upper() + group[1:]
             continue
         end = matching_close(block, m.end())
@@ -101,7 +101,9 @@ def patches(source=None):
 
 
 def cell(s):
-    return s.replace("|", "\\|").replace("\n", " ").strip()
+    """A table cell in which Markdown leaves pipes, asterisks and :emoji: codes as they are."""
+    s = s.replace("\n", " ").strip().replace("|", "\\|").replace("*", "\\*")
+    return re.sub(r":[a-z_]+:", r"`\g<0>`", s)
 
 
 def codes(s):
@@ -110,8 +112,9 @@ def codes(s):
 
 def table(rows):
     out = [START, "",
-           "Generated from `patch/Patches.java` by `tools/patch_table.py` (`--write` replaces this block, `--check` compares it): edit the code, then run the script.",
-           "*Acts on* is the mod a patch needs loaded (`minecraft`: the game itself); *Older switch* a system property (`-D<name>=false`) or config key that also turns it off; *Needed by* the mods that have it on whatever the master switch says.",
+           "This list is generated from `patch/Patches.java`. Don't edit it here.",
+           "",
+           "*Acts on* is the mod a patch changes. `minecraft` is the game itself. *Older switch* is a JVM argument from earlier versions. Most of them turn off the patch or a part of it with `-D<name>=false`, but `disabledPatches` always works. *Needed by* lists the mods that turn it on by themselves.",
            ""]
     groups = []
     for r in rows:
@@ -136,20 +139,20 @@ def main(argv):
     rows = patches()
     text = table(rows)
     if "--check" in argv or "--write" in argv:
-        readme = README.read_text(encoding="utf-8")
-        if START not in readme or END not in readme:
-            print("README.md has no patch table markers")
+        doc = DOC.read_text(encoding="utf-8")
+        if START not in doc or END not in doc:
+            print("docs/PATCHES.md has no patch table markers")
             return 1
         if "--check" in argv:
-            current = readme[readme.index(START):readme.index(END) + len(END)]
+            current = doc[doc.index(START):doc.index(END) + len(END)]
             if current.strip() != text.strip():
-                print("README.md's patch table is out of date: run python tools/patch_table.py --write")
+                print("The patch table in docs/PATCHES.md is out of date: run python tools/patch_table.py --write")
                 return 1
-            print(f"README.md's patch table matches the code ({len(rows)} patches)")
+            print(f"The patch table in docs/PATCHES.md matches the code ({len(rows)} patches)")
             return 0
-        new = readme[:readme.index(START)] + text + readme[readme.index(END) + len(END):]
-        README.write_text(new, encoding="utf-8", newline="\n")
-        print(f"README.md: patch table written ({len(rows)} patches)")
+        new = doc[:doc.index(START)] + text + doc[doc.index(END) + len(END):]
+        DOC.write_text(new, encoding="utf-8", newline="\n")
+        print(f"docs/PATCHES.md: patch table written ({len(rows)} patches)")
         return 0
     print(text)
     return 0

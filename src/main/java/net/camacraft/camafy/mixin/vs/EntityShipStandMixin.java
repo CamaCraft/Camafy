@@ -5,6 +5,7 @@ import net.camacraft.camafy.compat.vs.impl.ShipCarryVs;
 import net.camacraft.camafy.compat.vs.impl.ShipStandJudge;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -31,11 +32,17 @@ public abstract class EntityShipStandMixin implements ShipStandJudge {
     @Unique
     private boolean camafy$impulseBefore;
     @Unique
+    private AABB camafy$boxBefore;
+    @Unique
     private double camafy$spinRate;
     @Unique
     private int camafy$spinLeft;
     @Unique
     private double camafy$carryYawAvg = Double.NaN;
+    @Unique
+    private int camafy$movesSinceWord = NO_WORD;
+    @Unique
+    private boolean camafy$onBodyAboard;
 
     @Inject(method = "baseTick", at = @At("HEAD"))
     private void camafy$beforeBaseTick(CallbackInfo ci) {
@@ -44,17 +51,21 @@ public abstract class EntityShipStandMixin implements ShipStandJudge {
 
     @Inject(method = "baseTick", at = @At("TAIL"))
     private void camafy$afterBaseTick(CallbackInfo ci) {
-        camafy$judge();
+        camafy$judge(false);
     }
 
     @Inject(method = "move", at = @At("HEAD"))
     private void camafy$beforeMove(MoverType type, Vec3 movement, CallbackInfo ci) {
+        if (camafy$onBodyAboard) {
+            camafy$onBodyAboard = false; // (the move finds out again)
+            ShipCarryVs.backOnTop((Entity) (Object) this);
+        }
         camafy$note();
     }
 
     @Inject(method = "move", at = @At("RETURN"))
     private void camafy$afterMove(MoverType type, Vec3 movement, CallbackInfo ci) {
-        camafy$judge();
+        camafy$judge(true);
     }
 
     @Unique
@@ -66,6 +77,7 @@ public abstract class EntityShipStandMixin implements ShipStandJudge {
         camafy$shipBefore = info.getLastShipStoodOn();
         camafy$ticksBefore = info.getTicksSinceStoodOnShip();
         camafy$impulseBefore = info.getShouldImpulseMovement();
+        camafy$boxBefore = ((Entity) (Object) this).getBoundingBox();
         camafy$watching = true;
     }
 
@@ -95,16 +107,36 @@ public abstract class EntityShipStandMixin implements ShipStandJudge {
         camafy$carryYawAvg = degreesPerTick;
     }
 
+    @Override
+    public int camafy$movesSinceWord() {
+        return camafy$movesSinceWord;
+    }
+
+    @Override
+    public void camafy$setMovesSinceWord(int moves) {
+        camafy$movesSinceWord = moves;
+    }
+
+    @Override
+    public boolean camafy$onBodyAboard() {
+        return camafy$onBodyAboard;
+    }
+
+    @Override
+    public void camafy$setOnBodyAboard(boolean on) {
+        camafy$onBodyAboard = on;
+    }
+
     /** {@code EntityShipStandWallMixin}: where VS ends a move early, the move's own end is never reached. */
     @Override
     public void camafy$judgeStandNow() {
-        camafy$judge();
+        camafy$judge(true);
     }
 
     @Unique
-    private void camafy$judge() {
+    private void camafy$judge(boolean moved) {
         if (!camafy$watching) return;
         camafy$watching = false;
-        ShipCarryVs.afterStand((Entity) (Object) this, camafy$shipBefore, camafy$ticksBefore, camafy$impulseBefore);
+        ShipCarryVs.afterStand((Entity) (Object) this, camafy$shipBefore, camafy$ticksBefore, camafy$impulseBefore, moved ? camafy$boxBefore : null);
     }
 }

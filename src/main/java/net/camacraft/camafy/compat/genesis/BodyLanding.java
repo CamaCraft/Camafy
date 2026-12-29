@@ -29,8 +29,8 @@ import java.util.List;
  * ({@link GenesisEntryWindow}), comes
  * into that body's world as Genesis brings a landing ship in: at Genesis' atmosphere entry height (its common config,
  * 1440 by default), at a place near the world's origin (within 128 blocks of 0, 0), with its own velocity turned so the
- * body's centre is down and scaled as Genesis scales a ship's coming down (by 2). The owner (2026-10-24): "It should
- * teleport me in the sky just like ships do". It then falls the whole way: an elytra, water or a parachute saves a player.
+ * body's centre is down and scaled as Genesis scales a ship's coming down (by 2), so it arrives in the sky as a ship
+ * does. It then falls the whole way: an elytra, water or a parachute saves a player.
  * Only bodies that are worlds here and not {@link ClosedDimensions closed}; never a star (its heat deals with what falls
  * in). Its departure record is cleared. Since 0.1.50.</p>
  */

@@ -331,7 +331,7 @@ public final class AudioEffects {
     }
 
     /**
-     * For the pack harness: what the sound thread sees of the muffle. Keys: {@code filtering}, {@code standDown},
+     * For tests: what the sound thread sees of the muffle. Keys: {@code filtering}, {@code standDown},
      * {@code efxMissing}, {@code slotFactor}, {@code slotOverwrites}, {@code playing}, {@code attached} (sources
      * carrying Camafy's filter) and {@code slots} (by id: {@code gain}, and Camafy's {@code base} and {@code written}
      * for a held slot, else -1).

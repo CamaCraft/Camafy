@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * Petrolpark's Library 1.4 hands JEI its recipe plugin ({@code com.petrolpark.compat.jei.PetrolparkJEI}: the categories of
- * Petrolpark's add-ons, Petrol's Parts in the main pack) from a mixin into JEI's client start
+ * Petrolpark's add-ons, such as Petrol's Parts) from a mixin into JEI's client start
  * ({@code compat.jei.client.JustEnoughItemsClientMixin}, at the constructor's return), which captures the constructor's
  * local variables to reach the plugin list. JEI 15.75 added a local ahead of them (its config data, the class file
  * {@code mezz/jei/library/config/JeiConfigData}), the capture no longer matches, and the mixin is required: JEI failed to

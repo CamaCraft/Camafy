@@ -34,8 +34,8 @@ import java.util.BitSet;
  * frame waits on. The light levels come straight from vanilla's light arrays, but the solid bits came from
  * {@code level.getBlockState} for each of the 5,832 blocks, one chunk lookup (through every mod's hooks on
  * {@code getChunk}) per block: most of a collection's time. A moving light by a contraption (a torch held with
- * Lively Lighting, which moves real light blocks) changes light every tick, and the owner's game lagged badly
- * by Create parts (2026-10-03). Here the box's blocks are read a section at a time: the nine chunk columns it
+ * Lively Lighting, which moves real light blocks) changes light every tick, which lags the game badly
+ * near Create parts. Here the box's blocks are read a section at a time: the nine chunk columns it
  * touches are looked up once, an all-air section is skipped whole, and each block comes straight from its
  * section's palette. The bits are the same as Flywheel's: {@code canOcclude() && isCollisionShapeFullBlock}, with
  * void air (not solid) outside the build height and in unloaded columns, as {@code Level.getBlockState} gives.
@@ -235,9 +235,9 @@ public final class FlywheelLightSections {
     /**
      * Flywheel's {@code LightDataCollector.collectSection} for a section only instanced ships read: the solid bits and
      * the block and sky light of just the cells they read, from the light engine as Flywheel's slow collector reads them
-     * (with Starlight it reads every block through the light engine, which looks the chunk up each time: 2.5 ms for a
-     * shipyard section, the whole of the owner's lag walking a held light past instanced ships). The rest of the
-     * section's box stays zero; nothing reads it. Returns false to leave the section to Flywheel.
+     * (with Starlight it reads every block through the light engine, which looks the chunk up each time: milliseconds for a
+     * shipyard section, enough to lag a held light moving past instanced ships). The rest of the section's box stays zero;
+     * nothing reads it. Returns false to leave the section to Flywheel.
      */
     public static boolean collectShipCells(LevelAccessor accessor, LayerLightEventListener skyLight, LayerLightEventListener blockLight, long ptr, long section) {
         Long2LongMap boxes = partialBoxes;

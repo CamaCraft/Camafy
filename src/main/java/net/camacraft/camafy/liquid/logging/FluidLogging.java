@@ -72,10 +72,16 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>{@link #holdsLiquid} lets liquid mods leave such blocks alone where a change would replace the block
  * ({@link #removeLiquid} and {@link #setLiquid} change the liquid in place).
  *
+ * <p><b>With the mod Fluidlogged</b>, which does the same for more blocks at the same calls, all of this is left to it:
+ * nothing is recorded, no liquid is loggable, and the questions and changes above reach the liquids it keeps.
+ *
  * @since 0.1.22
  */
 public final class FluidLogging {
     private FluidLogging() {}
+
+    /** Whether chunks carry the record: not with Fluidlogged, whose presence keeps this package's mixins out (CamafyMixinPlugin). */
+    private static final boolean RECORDS = FluidLogChunk.class.isAssignableFrom(LevelChunk.class);
 
     /** Chunk NBT key of the record. */
     static final String NBT_KEY = "camafy_fluid_logs";
@@ -85,6 +91,7 @@ public final class FluidLogging {
     /** Called once from Camafy's mod constructor. */
     public static void init() {
         FluidLogNet.register();
+        if (!RECORDS) return;
         // saved as a chunk capability: Forge writes those inside the chunk serializer itself, which C2ME's
         // asynchronous saving still runs (it skips ChunkMap.save and with it ChunkDataEvent.Save)
         MinecraftForge.EVENT_BUS.addGenericListener(LevelChunk.class, FluidLogging::onAttachChunk);
@@ -112,7 +119,7 @@ public final class FluidLogging {
      * and the {@code liquids.fluidLogging} setting on.
      */
     public static boolean canLog(@Nullable Fluid fluid) {
-        if (!(fluid instanceof FlowingFluid flowing)) return false;
+        if (!RECORDS || !(fluid instanceof FlowingFluid flowing)) return false;
         Fluid source = flowing.getSource();
         if (source.isSame(Fluids.WATER) || source.isSame(Fluids.LAVA) || EXCLUDED.contains(source)) return false;
         LiquidProperties p = Liquids.of(source).orElse(null);
@@ -125,7 +132,7 @@ public final class FluidLogging {
      * Whether any chunk, on either side, has held a record since the game started (never reset). Until one
      * has, every lookup below answers "not logged" without reading a chunk: liquid ticks and liquid meshing
      * ask once per neighbour, and a gravity field that woke a whole sea of water made those reads 2.3% of
-     * the server thread (spark profile 2026-10-12, a world with no fluid-logged block at all).
+     * the server thread (in a world with no fluid-logged block at all).
      */
     private static volatile boolean anyRecords;
 
@@ -165,7 +172,8 @@ public final class FluidLogging {
      */
     public static boolean holdsLiquid(BlockGetter getter, BlockPos pos) {
         BlockState state = getter.getBlockState(pos);
-        return !(state.getBlock() instanceof LiquidBlock) && !state.getFluidState().isEmpty();
+        if (state.getBlock() instanceof LiquidBlock) return false;
+        return !(RECORDS ? state.getFluidState() : getter.getFluidState(pos)).isEmpty();
     }
 
     /**
@@ -208,7 +216,7 @@ public final class FluidLogging {
      * nothing on a client.
      */
     public static void setHostedFluid(Level level, BlockPos pos, @Nullable Fluid fluid) {
-        if (level.isClientSide()) return;
+        if (!RECORDS || level.isClientSide()) return;
         Fluid source = fluid instanceof FlowingFluid flowing ? flowing.getSource() : fluid;
         if (source != null && source.isSame(Fluids.WATER)) source = null;
         LevelChunk chunk = level.getChunkAt(pos);
@@ -260,7 +268,8 @@ public final class FluidLogging {
      */
     public static boolean removeLiquid(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        if (state.getBlock() instanceof LiquidBlock || state.getFluidState().isEmpty()) return false;
+        if (state.getBlock() instanceof LiquidBlock) return false;
+        if (state.getFluidState().isEmpty()) return !RECORDS && FluidloggedMod.change(level, pos, Fluids.EMPTY.defaultFluidState(), 3);
         if (state.getBlock() instanceof FluidLogHost host) {
             BlockState next = host.withLoggedFluid(state, Fluids.EMPTY.defaultFluidState());
             return next != null && level.setBlock(pos, next, 3);
@@ -287,6 +296,10 @@ public final class FluidLogging {
      */
     public static boolean setLiquid(Level level, BlockPos pos, FluidState fluid, int flags) {
         BlockState state = level.getBlockState(pos);
+        if (!RECORDS && !(state.getBlock() instanceof LiquidBlock) && state.getFluidState().isEmpty()
+                && FluidloggedMod.change(level, pos, fluid, flags)) {
+            return true;
+        }
         if (state.getBlock() instanceof FluidLogHost host && !(state.getBlock() instanceof LiquidBlock)) {
             BlockState next = host.withLoggedFluid(state, fluid);
             if (next != null) {
@@ -385,12 +398,12 @@ public final class FluidLogging {
      * {@code replace} all of a chunk's records at once.
      */
     public static void putRecord(LevelChunk chunk, long key, @Nullable Fluid fluid) {
-        put(chunk, key, fluid);
+        if (RECORDS) put(chunk, key, fluid);
     }
 
     /** Replaces all of a chunk's records (client side: a chunk's records as the server sent them). */
     public static void putRecords(LevelChunk chunk, @Nullable Long2ObjectMap<Fluid> logs) {
-        ((FluidLogChunk) chunk).camafy$setFluidLogs(logs == null || logs.isEmpty() ? null : logs);
+        if (RECORDS) ((FluidLogChunk) chunk).camafy$setFluidLogs(logs == null || logs.isEmpty() ? null : logs);
     }
 
     /** The chunk's block at {@code pos} stopped holding water-type liquid: the record goes (both sides). */

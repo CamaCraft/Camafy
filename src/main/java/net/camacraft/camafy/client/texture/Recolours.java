@@ -40,8 +40,7 @@ import java.util.Set;
  * Weaponworks' and the Aether's own, in each material's colours: this makes them, on every resource reload, from the
  * textures in the installed jars, so the pack carries a table and no copies of anyone's art.</p>
  *
- * <p>The table is {@code config/camafy-recolours.json} (written by the pack's generator,
- * {@code TESTING/tools/weaponry/generate.py}):</p>
+ * <p>The table is {@code config/camafy-recolours.json}, supplied by the pack:</p>
  * <ul>
  *   <li>{@code sets}: name to a list of pairs {@code [picture, the same picture in another material]}; the colours of
  *       the first that change between the two are the material's (see {@link Recolouring#materialColours}).</li>

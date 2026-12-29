@@ -18,8 +18,8 @@ import net.minecraft.world.entity.LivingEntity;
  */
 public final class EffectFogTerrain {
     public static final String PATCH = "effect_fog_terrain";
-    /** The harness's live override (null: the patch decides). */
-    public static volatile Boolean harness;
+    /** A test's live override (null: the patch decides). */
+    public static volatile Boolean override;
     private static Boolean on;
     private static int keptFrames;
 
@@ -37,7 +37,7 @@ public final class EffectFogTerrain {
      * it does not leave out).
      */
     public static boolean keepTerrainPastFog() {
-        Boolean h = harness;
+        Boolean h = override;
         if (!(h != null ? h : patchOn())) return false;
         if (!(Minecraft.getInstance().getCameraEntity() instanceof LivingEntity living)) return false;
         if (!living.hasEffect(MobEffects.DARKNESS) && !living.hasEffect(MobEffects.BLINDNESS)) return false;
@@ -45,7 +45,7 @@ public final class EffectFogTerrain {
         return true;
     }
 
-    /** For the harness: how many section searches went out to the render distance under the effects. */
+    /** For tests: how many section searches went out to the render distance under the effects. */
     public static int keptFrames() {
         return keptFrames;
     }

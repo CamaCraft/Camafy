@@ -18,8 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * block's shape where the world has none: the ship block found at the mob's whole world block position, which lies
  * inside the deck the mob stands on whenever the deck's top isn't at a whole world height (any ship that has moved or
  * turned). The test then compares that shape against the world block's height, reads "stuck" and jumps, every time the
- * jump cooldown runs out, for as long as the mob walks (the owner, 2026-10-18: "as it tries to pathfind it just
- * constantly jumps over and over on the ship"). Here, right where the jump would start: when vanilla's own reason (the
+ * jump cooldown runs out, for as long as the mob walks. Here, right where the jump would start: when vanilla's own reason (the
  * next path node a step up and close) doesn't hold and the world block at the mob's position has no shape, the jump
  * stands only if the mob's feet really are inside a ship block, judged in the ship's own frame
  * ({@link ShipCarry#feetInsideShipBlock}); otherwise it is refused, and the control waits for the next tick's node as it

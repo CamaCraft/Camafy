@@ -207,7 +207,8 @@ public final class StorageGameTests {
         h.succeed();
     }
 
-    @GameTest(template = FLOOR, batch = "camafy_storage", timeoutTicks = 200)
+    /** The limit is long: the changes are made on the storage's own thread, and the test server ticks far faster than 20 a second. */
+    @GameTest(template = FLOOR, batch = "camafy_storage", timeoutTicks = 6000)
     public static void listenersHearChangesOnTheServerThread(GameTestHelper h) {
         String k = key();
         List<StorageChange> heard = new CopyOnWriteArrayList<>();
@@ -223,6 +224,34 @@ public final class StorageGameTests {
             if (heard.size() < 2) throw new net.minecraft.gametest.framework.GameTestAssertException("heard " + heard.size() + " of 2 changes");
             if (!onServerThread[0]) throw new net.minecraft.gametest.framework.GameTestAssertException("a listener ran off the server thread");
             if (!heard.get(0).here() || heard.get(1).record().getLong("a", -1) != 2) throw new net.minecraft.gametest.framework.GameTestAssertException("the changes heard are wrong: " + heard);
+        });
+    }
+
+    /** Each change says which one it is; nobody waits for an answer in between. */
+    @GameTest(template = FLOOR, batch = "camafy_storage", timeoutTicks = 6000)
+    public static void changesOfOneRecordAreHeardInTheirOrder(GameTestHelper h) {
+        List<String> records = new ArrayList<>();
+        java.util.Map<String, List<Long>> heard = new java.util.concurrent.ConcurrentHashMap<>();
+        for (int i = 0; i < 12; i++) {
+            String k = key();
+            records.add(k);
+            heard.put(k, new CopyOnWriteArrayList<>());
+        }
+        Storage.listen(NS, c -> {
+            List<Long> of = heard.get(c.key());
+            if (of != null) of.add(c.record().getLong("n", -1));
+        });
+        List<Long> made = new ArrayList<>();
+        for (long n = 0; n < 40; n++) {
+            made.add(n);
+            for (String k : records) Storage.put(NS, k, value("n", n), Storage.ANY_VERSION);
+        }
+        h.succeedWhen(() -> {
+            for (String k : records) {
+                List<Long> of = heard.get(k);
+                if (of.size() < made.size()) throw new net.minecraft.gametest.framework.GameTestAssertException("heard " + of.size() + " of " + made.size() + " changes");
+                if (!of.equals(made)) throw new net.minecraft.gametest.framework.GameTestAssertException("the changes were heard in another order: " + of);
+            }
         });
     }
 
@@ -267,6 +296,7 @@ public final class StorageGameTests {
         LocalBackend a = new LocalBackend(sharedFolder("contract"), false);
         try {
             contract(h, a, "contract.local");
+            contractOrder(h, a, "order.local");
         } finally {
             a.close();
         }
@@ -374,6 +404,7 @@ public final class StorageGameTests {
         }
         try {
             contract(h, db, "contract.db" + Long.toHexString(System.nanoTime() & 0xffffff));
+            contractOrder(h, db, "order.db" + Long.toHexString(System.nanoTime() & 0xffffff));
         } finally {
             db.close();
         }
@@ -456,6 +487,22 @@ public final class StorageGameTests {
         if (!page.ok() || !page.keys().equals(List.of("p10", "p11", "v", "w")) || page.more()) h.fail(s.kind() + ": the last page (p10, p11, v, w): " + page);
         var info = s.info().join();
         if (!info.ok() || info.counts().getOrDefault(ns, 0L) != 15) h.fail(s.kind() + ": the info should count 15 records in " + ns + ": " + info.counts() + " " + info.message());
+    }
+
+    /** 60 changes of one record made at once, with a read behind them: each comes after the one before, and the read sees the last. */
+    static void contractOrder(GameTestHelper h, StorageBackend s, String ns) {
+        List<CompletableFuture<StorageResult>> all = new ArrayList<>();
+        for (int i = 0; i < 60; i++) {
+            all.add(s.put(ns, "a", value("x", i), Storage.ANY_VERSION, 0, 0));
+            all.add(s.put(ns, "b" + i % 7, value("x", i), Storage.ANY_VERSION, 0, 0));   // others at the same time
+        }
+        CompletableFuture<StorageResult> last = s.get(ns, "a");
+        for (int i = 0; i < 60; i++) {
+            StorageResult r = get(all.get(2 * i));
+            if (!r.ok() || r.record().version() != i + 1 || r.record().getLong("x", -1) != i) h.fail(s.kind() + ": change " + i + " of one record was carried out as number " + (r.record() == null ? "?" : r.record().version() - 1) + ": " + r);
+        }
+        StorageResult r = get(last);
+        if (!r.ok() || r.record().getLong("x", -1) != 59) h.fail(s.kind() + ": a read made after 60 changes should see the last: " + r);
     }
 
     /**

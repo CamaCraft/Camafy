@@ -35,7 +35,7 @@ public final class LodFog {
         return System.nanoTime() - setAt > LASTS_NANOS ? 0F : thin;
     }
 
-    /** Frames whose fog was thinned (for the harness). */
+    /** Frames whose fog was thinned (for tests). */
     public static long thinnedFrames() {
         return thinned;
     }

@@ -58,8 +58,7 @@ public enum Precipitation {
      * below {@code snowLine}, as rain at or above it (it still falls in a dry biome, as a forced kind always has);
      * {@link #BIOME} and {@link #NONE} as {@link #resolve(Level, Holder, BlockPos)}. A NaN line, or the switch
      * {@code weather.forcedPrecipitationFollowsTheSnowLine} off, keeps the forced kind at every temperature (Camafy before
-     * 0.1.64). The owner, 2026-10-30: "If rain tries falling during a snow season, it just becomes snow, and if snow
-     * tries falling in summer, it just becomes rain".
+     * 0.1.64).
      *
      * @since 0.1.64
      */

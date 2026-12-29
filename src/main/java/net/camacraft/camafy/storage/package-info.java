@@ -7,6 +7,6 @@
  * {@link net.camacraft.camafy.servers.ServerNetwork}'s requests).
  *
  * <p>Switch: {@code [storage] enabled} in camafy-common.toml, or {@code -Dcamafy.storage=false}. Commands:
- * {@code /camafy storage status|test|migrate}. See Camafy's README, "Shared storage (for server owners and for mods)".
+ * {@code /camafy storage status|test|migrate}. See {@code docs/SHARED_STORAGE.md}.
  */
 package net.camacraft.camafy.storage;

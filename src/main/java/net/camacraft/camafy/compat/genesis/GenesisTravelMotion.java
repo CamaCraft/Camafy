@@ -57,7 +57,7 @@ public final class GenesisTravelMotion {
     private GenesisTravelMotion() {
     }
 
-    /** {@code -Dcamafy.genesisTravelKeepsMotion=false} forces it off for a run (the harness's A/B). */
+    /** {@code -Dcamafy.genesisTravelKeepsMotion=false} forces it off for a run (A/B tests). */
     private static final boolean FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.genesisTravelKeepsMotion"));
 
     public static boolean enabled() {
@@ -187,7 +187,7 @@ public final class GenesisTravelMotion {
     private static final ThreadLocal<java.util.List<Long>> TRAVEL_SHIPS = new ThreadLocal<>();
     private static final ThreadLocal<org.joml.Quaterniond> TRAVEL_ROTATION = new ThreadLocal<>();
 
-    /** {@code -Dcamafy.genesisTravelCarriesPhysgunHolds=false} forces it off for a run (read live, the harness's A/B). */
+    /** {@code -Dcamafy.genesisTravelCarriesPhysgunHolds=false} forces it off for a run (read live, for A/B tests). */
     static boolean carriesPhysgunHolds() {
         return !"false".equalsIgnoreCase(System.getProperty("camafy.genesisTravelCarriesPhysgunHolds"))
                 && CamafyConfig.genesisTravelCarriesPhysgunHolds();

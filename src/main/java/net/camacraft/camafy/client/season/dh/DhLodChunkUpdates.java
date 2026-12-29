@@ -28,20 +28,18 @@ import net.minecraftforge.eventbus.api.IEventBus;
  * {@code -Dcamafy.dhLodsFollowChanges=false}). On a dedicated server DH's client makes a chunk's LOD when the chunk
  * arrives and again only after the player clicks a block in it; in single player when the server saves the chunk. What
  * changes by itself after that, water pouring from a bucket into a waterfall, a farm growing, a fire burning out, never
- * reached the LOD, and DH fades the vanilla terrain into its LODs from a little past half the render distance (89 blocks
- * at 8 chunks on a 21:9 window): a waterfall built and then walked away from faded out from there, and was gone beyond
- * the render distance, until its chunk was loaded again (the owner, 2026-11-27; harness {@code waterfall_far}: score 35
- * at 16 blocks, 19 at 112, 0 from 128 out, the LOD's tower dry, the floor's pool missing).
+ * would never reach the LOD, and DH fades the vanilla terrain into its LODs from a little past half the render distance:
+ * a waterfall built and then walked away from would fade out from there, and be gone beyond the render distance, until
+ * its chunk was loaded again.
  *
- * <p><b>When a chunk is handed over (since the performance pass of 2026-11-28).</b> The first rule handed a changed chunk
- * over 3 s after its last change wherever it was; in a natural world blocks change all the time (random ticks, leaves,
- * fluids), and DH's threads ran hot standing still ({@code perf_explore} at night: DH-Render Loader 69 to 157% of a core
- * against 5 to 9%, 130 to 280 MB/s more allocated, about 5% fewer frames). Now:
+ * <p><b>When a chunk is handed over.</b> Do not hand a changed chunk over shortly after each change wherever it is: in a
+ * natural world blocks change all the time (random ticks, leaves, fluids), and DH's threads then run hot standing still,
+ * allocating heavily and costing frames. Instead:
  * <ul>
  *   <li><b>Marking</b> is one set insert per changed chunk, and only for a change DH can draw: a block replaced by another
  *       block, or its fluid changing (a change of a block's own properties, leaves' distance, a crop's age, power, is
  *       skipped: DH draws the same LOD for it); not when both blocks are air or blocks without collision and without
- *       fluid while DH leaves those out ({@code blocksToIgnore NON_COLLIDING}, the pack's: it then draws them only as a
+ *       fluid while DH leaves those out ({@code blocksToIgnore NON_COLLIDING}: it then draws them only as a
  *       tint of the block under them); not under DH's cave culling height with no sky light where DH culls caves.</li>
  *   <li><b>Handing over</b>: a marked chunk waits while the camera is nearer to it than where DH's LODs begin to be seen
  *       (with Camafy's {@code dh_lod_near_clip} on, DH's vanilla fade start, {@link DhLodNearClip#fadeStart}; else DH's near
@@ -262,7 +260,7 @@ public final class DhLodChunkUpdates {
         }
     }
 
-    /** For the harness and {@code /camafy}: what was handed to DH and what was left. */
+    /** For tests and {@code /camafy}: what was handed to DH and what was left. */
     public static String describe() {
         return ready ? "sent " + sent + " (" + onUnload + " as they unloaded, " + UNLOADED.size() + " unloaded waiting, " + droppedOnUnload
                 + " unloaded dropped), failed " + failed + ", marked " + MARKED.size() + ", skipped " + skippedSame + " same-block and "

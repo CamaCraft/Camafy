@@ -68,7 +68,7 @@ public final class WeatherCommands {
 
     /**
      * A cell's duration: TimeArgument's own completion (the units after a number), and with nothing typed yet a few
-     * examples, so the slot after a type shows that a duration goes there (only {@code all | here} did, 2026-10-10).
+     * examples, so the slot after a type shows that a duration goes there, not only {@code all | here}.
      */
     private static final SuggestionProvider<CommandSourceStack> DURATIONS = (ctx, builder) ->
             builder.getRemaining().isEmpty() ? SharedSuggestionProvider.suggest(new String[]{"60s", "300s", "600s", "1d"}, builder)

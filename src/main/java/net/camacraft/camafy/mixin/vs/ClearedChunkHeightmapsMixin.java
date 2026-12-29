@@ -17,8 +17,8 @@ import java.util.EnumSet;
  * and nothing primes the heightmaps again (its sibling {@code copyChunkFromOtherDimension} does). The
  * chunk stays loaded until it unloads, and every {@code setBlock} into it throws a
  * NullPointerException inside {@code LevelChunk.setBlockState}, which updates four heightmaps on each
- * write. Lively Lighting, projecting a light from the ship into its old chunks, crashed the owner's
- * server twice that way on 2026-10-01.
+ * write. Lively Lighting, projecting a light from the ship into its old chunks, crashed a
+ * server that way.
  *
  * <p>This primes the four heightmaps a full chunk keeps (the ones {@code setBlockState} updates) at
  * the end of {@code clearChunk}, over the now empty sections, so the chunk is an ordinary empty chunk

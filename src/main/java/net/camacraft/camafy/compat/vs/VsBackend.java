@@ -1,9 +1,11 @@
 package net.camacraft.camafy.compat.vs;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -21,6 +23,7 @@ import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
+import java.util.function.Supplier;
 
 /**
  * <b>Internal, not API.</b> The seam between Camafy's ship facade and Valkyrien Skies,
@@ -61,6 +64,8 @@ public interface VsBackend {
     void forEachShipPointNear(Level level, double x, double y, double z, double radius, Ships.PointConsumer out);
 
     BlockHitResult clip(Level level, ClipContext context, long skipShipId);
+
+    <T> T inShipFrame(Player player, BlockPos pos, Supplier<T> what);
 
     OptionalDouble blockMassKg(BlockState state);
 
@@ -168,6 +173,10 @@ public interface VsBackend {
     long lastShipId(Entity entity);
 
     boolean keepRiding(Entity entity, long shipId);
+
+    boolean stepOff(Entity entity, long shipId);
+
+    void setReportedOnShip(Entity entity, @Nullable Vec3 place);
 
     void releaseRiding(Entity entity);
 

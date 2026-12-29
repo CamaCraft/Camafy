@@ -62,7 +62,7 @@ public final class ChatView {
         return shown;
     }
 
-    /** The shown position (for the pack harness). */
+    /** The shown position (for tests). */
     public static double shown() {
         return shown;
     }

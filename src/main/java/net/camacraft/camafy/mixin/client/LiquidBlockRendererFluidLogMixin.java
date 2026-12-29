@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * per thread: meshing runs on worker threads), so a liquid and a block logged with it share one surface
  * and no face is drawn between them. Without Embeddium only.
  */
-@Mixin(LiquidBlockRenderer.class)
+@Mixin(value = LiquidBlockRenderer.class, priority = 900)
 public abstract class LiquidBlockRendererFluidLogMixin {
     @Unique
     private static final ThreadLocal<Object[]> camafy$last = ThreadLocal.withInitial(() -> new Object[2]);

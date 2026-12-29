@@ -33,7 +33,7 @@ public final class PhysicsWatch {
     private static volatile long steps;
     private static volatile long longest;
     private static Thread watcher;
-    /** The last whole second's steps and its longest step in ms (the pack harness). */
+    /** The last whole second's steps and its longest step in ms (for tests). */
     public static volatile int lastSteps = -1;
     public static volatile double lastLongestMs;
 

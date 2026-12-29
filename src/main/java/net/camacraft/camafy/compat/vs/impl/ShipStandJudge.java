@@ -24,4 +24,17 @@ public interface ShipStandJudge {
     double camafy$carryYawAvg();
 
     void camafy$setCarryYawAvg(double degreesPerTick);
+
+    /** Nobody said this body is aboard a ship. */
+    int NO_WORD = Integer.MAX_VALUE;
+
+    /** Server: how many moves a player's client sent since it last said which ship it is aboard ({@link ShipCarryVs#told}), or {@link #NO_WORD}. */
+    int camafy$movesSinceWord();
+
+    void camafy$setMovesSinceWord(int moves);
+
+    /** Whether another body its ship carries (a boat, a car's roof) held this one up when it last moved. */
+    boolean camafy$onBodyAboard();
+
+    void camafy$setOnBodyAboard(boolean on);
 }

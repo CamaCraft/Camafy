@@ -14,8 +14,8 @@ import java.lang.invoke.MethodType;
  * in 4.3) that passes every value {@code Level.isRainingAt} returns through {@code twilightforest.ASMHooks.cloud(boolean,
  * Level, BlockPos)}: a no becomes a yes with such a cloud within its configured distance above. A mixin that answers
  * {@code isRainingAt} at HEAD returns before those hooks (Camafy's local weather does since 0.1.59, Serene Seasons
- * always does), so Camafy hands its own answer to the same hook ({@link #rainingAt}). Found by the main pack's profile
- * (2026-10-28): with Serene Seasons in, Twilight Forest's per-entity check stopped running. By reflection, only with
+ * always does), so Camafy hands its own answer to the same hook ({@link #rainingAt}); without that, Twilight Forest's
+ * per-entity check never runs with Serene Seasons in. By reflection, only with
  * Twilight Forest loaded; {@code -Dcamafy.twilightCloudRain=false} turns it off. To remove it: this package and its call
  * in {@code mixin.weather.LevelRainingAtMixin}.
  */

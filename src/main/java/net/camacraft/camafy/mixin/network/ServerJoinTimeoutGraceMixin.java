@@ -15,9 +15,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * A client that has just joined is busy on its main thread and silent: JEI and the pack's other mods load there when the
- * recipes arrive (12 to 19 s on a first join in the main pack, 31 to 52 s after a dozen rejoins in one game session,
- * 2026-11-12). The game drops a connection that sends nothing for 30 s (the read timeout) or leaves a keep-alive
+ * A client that has just joined is busy on its main thread and silent: JEI and other mods load there when the
+ * recipes arrive (in a large modpack 12 to 19 s on a first join, 31 to 52 s after a dozen rejoins in one game
+ * session). The game drops a connection that sends nothing for 30 s (the read timeout) or leaves a keep-alive
  * unanswered for 15 s, so such a client is kicked "Timed out" while it loads. For {@code [network]
  * joinTimeoutGraceSeconds} after a join the keep-alive check is put off while one is pending and the connection's read
  * timeout is the grace; after it the game's own values hold again. Plain injection at the head of the tick; nothing is

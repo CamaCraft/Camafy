@@ -25,11 +25,9 @@ import java.util.function.Supplier;
  * {@code getRecipeFor}, {@code getRecipesFor}, {@code getAllRecipesFor} and {@code getRemainingItemsFor};
  * {@code byKey} behind the recipe book's click and {@code /recipe}; {@code getRecipes} behind the client's recipe book
  * and Create's recipe finder) leaves out the recipes whose result is a banned item, on both sides (the client filters by
- * the list its server sent). Nothing is resent, so JEI (which starts over on every recipes update, nine seconds on the
- * client thread in the main pack, twenty on the owner's machine) is left alone; its own copy of the recipes is hidden
- * through its runtime API instead ({@code client.compat.jei.JeiBans}). Until 0.1.70 the manager was rewritten and the
- * recipes packet resent on every change: the owner, 2026-11-02, "everytime I ban or unban an item on the server, the
- * clients lag extremely bad (freezes for like 20 seconds)".
+ * the list its server sent). Nothing is resent, because JEI starts over on every recipes update and freezes the client
+ * for many seconds in a large pack; JEI's own copy of the recipes is hidden through its runtime API instead
+ * ({@code client.compat.jei.JeiBans}). Do not go back to rewriting the manager and resending the recipes packet.
  *
  * <p>Caches: whether a recipe's result is banned, by recipe id, dropped whenever the list changes
  * ({@link ItemBans#revision()}); the filtered maps live on each manager ({@code mixin.bans.RecipeManagerBansMixin}) and

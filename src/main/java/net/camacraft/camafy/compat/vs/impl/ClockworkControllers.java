@@ -24,9 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 10 N m (the gravity's 10 times the tilt, in world axes). On a full-size ship that is nothing; on a ship VS Genesis has
  * scaled to 1/16 for its space, whose inertia is the sixteenth power of 16 smaller, it is about 250 rad/s a step: the ship
  * leaves a planet turned on its side (Genesis puts the planet under it), the torque throws it round, and it tumbles between
- * 0 and 340 rad/s for as long as it stays tilted, held by a physgun or not (the owner's ships 494, 522 and 550 of
- * 2026-11-06 and 07). Camafy 0.1.79's trace showed the torque applied by something outside Camafy with no force; the ship
- * stayed at rest with Clockwork left out, and spun with VMod or Trackwork left out.
+ * 0 and 340 rad/s for as long as it stays tilted, held by a physgun or not.
  *
  * <p><b>How.</b> Every server tick, each loaded ship below scale 1 that carries one of the two controllers with nothing in
  * it has it taken off ({@code setAttachment(class, null)}); one log line per ship. A controller with balloons or wander

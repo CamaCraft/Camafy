@@ -20,7 +20,7 @@ import java.util.function.BooleanSupplier;
  * 1.20.3's tick rate in 1.20.1's server loop, which is left as it is (its catch-up, its task draining between ticks,
  * Forge's hooks and every other mod's injections stay), and without touching any of its constants: Citadel modifies
  * the same {@code 50} milliseconds a tick, and two constant modifiers on one constant are a startup crash for the
- * one applied second (the owner's main pack, 2026-10-27). So: the server carries the {@link ServerTickRateManager};
+ * one applied second. So: the server carries the {@link ServerTickRateManager};
  * each loop iteration's head runs 1.20.3's sprint check and works out this tick's length ({@link
  * TickRates#beginLoopIteration}) and moves the next tick time by that length less the 50 vanilla is about to add (a
  * sprint tick sets it to now, as 1.20.3 does); the delayed-task deadline vanilla sets to 50 ms ahead is set again to

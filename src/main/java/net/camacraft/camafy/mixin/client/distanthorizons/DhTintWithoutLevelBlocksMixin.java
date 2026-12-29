@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * and the fluid come from the LOD data being coloured and there is no block entity (patch {@code dh_tint_blocks},
  * {@link DhTintBlocks}). By name ({@code @Pseudo}): the Forge half of DH's jar, whose methods carry the game's SRG
  * names ({@code m_8055_} getBlockState, {@code m_6425_} getFluidState, {@code m_7702_} getBlockEntity); applied only
- * with DH 3.4 ({@code CamafyMixinPlugin}).
+ * with DH 3.4 and 3.5 ({@code CamafyMixinPlugin}).
  */
 @Pseudo
 @Mixin(targets = "com.seibel.distanthorizons.common.wrappers.block.TintWithoutLevelOverrider_forge", remap = false)

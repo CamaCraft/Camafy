@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * light wants those within 1. One ship chunk coming in therefore pulled hundreds of chunks through the generator or
  * off the disk, for a patch of the void that VS already keeps free of terrain and structures. Sixty-odd ships made
  * tens of thousands: the server thread lost in chunk scheduling, a heap full of half-made chunks and of the futures
- * that tie them together (measured in the pack, 6 GB heap: 64 three-by-three ships assembled at once lost the server
+ * that tie them together (with a 6 GB heap, 64 three-by-three ships assembled at once stalled the server
  * 9.7 s and filled the heap; joining a world saved with 52 ships ran it out).</p>
  *
  * <p><b>Alone.</b> A shipyard chunk's terrain stages run alone. Where vanilla gathers the chunks within 8 of one that
@@ -57,25 +57,19 @@ import java.util.concurrent.atomic.AtomicLong;
  * levels spread and retract exactly as before. What remains round a ship chunk is the 24 full chunks ticking needs
  * and, round those, the ring at level 34: a full chunk only counts as loaded once its eight neighbours are
  * light-initialised ({@code ChunkMap.prepareAccessibleChunk}), and a neighbour without a holder fails that for good;
- * C2ME's no-tick view distance ticks and sends block changes by exactly that future (0.1.32's first build cut the
- * ring too, and a lamp lit on a freshly assembled ship stayed dark on the client). About a hundred holders for that
+ * C2ME's no-tick view distance ticks and sends block changes by exactly that future (without the ring, a lamp
+ * lit on a freshly assembled ship stays dark on the client). About a hundred holders for that
  * small ship. Only holders that were never made are left out: a chunk that has one keeps it and lives on as in
  * vanilla (it is not unloaded a moment earlier than vanilla would), and a chunk with a ticket of its own (anything
  * asking for it by name, at any stage) gets its holder the moment the ticket is added
  * ({@code DistanceManagerShipyardHaloMixin}). Only with "alone" on: neighbours that generation would ask for must
  * exist.</p>
  *
- * <p><b>Worlds made while the server runs</b> (Multiworld's, Fantasy's): 0.1.46 stood both down there, because a ship
- * VS Genesis landed on a Multiworld planet lost its blocks a few ticks after it arrived (the chunk its terrain was copied
- * into replaced by an empty one). The cause was that 0.1.46 had such worlds ticked twice a server tick (Forge's loop and
- * Multiworld's own; {@code compat.fantasy.FantasyWorlds}), so their chunk tickets ran out at twice the speed; with that
- * fixed (0.1.47) the rules applied there too, and the landed ship kept its blocks and its seated rider (harness
- * {@code mw_genesis} with the rules on, a world made that session and one reopened from the save, 2026-10-23). They
- * stand down there again since 2026-10-24: a raft Genesis landed on a moon made with {@code /planet create}, carrying a
- * player who hovered beside it, crashed Valkyrien Skies two seconds later in its chunk watch tracking ("Player not
- * watching chunk that we thought they were", every time with the rules on, never with them off nor on Genesis' own
- * moon; harness {@code cel_unwatch}). {@code -Dcamafy.shipyardChunkRulesInRuntimeWorlds=true} applies them there, for
- * A/B tests.</p>
+ * <p><b>Worlds made while the server runs</b> (Multiworld's, Fantasy's): both rules stand down there. A raft Genesis
+ * lands on a moon made with {@code /planet create}, carrying a player who hovers beside it, crashes Valkyrien Skies
+ * two seconds later in its chunk watch tracking ("Player not watching chunk that we thought they were") with the
+ * rules on, but not with them off or on Genesis' own moon.
+ * {@code -Dcamafy.shipyardChunkRulesInRuntimeWorlds=true} applies them there, for A/B tests.</p>
  *
  * <p>Both switches are read once for each server (a world must not change its mind half-way through a chunk) and can
  * be forced with {@code -Dcamafy.shipyardChunksGenerateAlone=} and {@code -Dcamafy.shipyardChunksWithoutHalo=}
@@ -191,12 +185,12 @@ public final class ShipyardChunkGen {
         return level > NEIGHBOUR_LEVEL && level <= ChunkLevel.MAX_LEVEL;
     }
 
-    /** Counts a level update of a shipyard chunk that kept no holder (for the pack harness). */
+    /** Counts a level update of a shipyard chunk that kept no holder (for tests). */
     public static void spared() {
         HOLDERS.incrementAndGet();
     }
 
-    /** Counts a chunk kept without a holder that got one because a ticket of its own was added (for the pack harness). */
+    /** Counts a chunk kept without a holder that got one because a ticket of its own was added (for tests). */
     public static void givenHolder() {
         GIVEN.incrementAndGet();
     }
@@ -222,22 +216,22 @@ public final class ShipyardChunkGen {
         void camafy$setHaloHere(boolean here);
     }
 
-    /** How many times a shipyard chunk was scheduled without its neighbours (for the pack harness). */
+    /** How many times a shipyard chunk was scheduled without its neighbours (for tests). */
     public static long rangesCut() {
         return RANGES.get();
     }
 
-    /** How many generation stages of shipyard chunks were done alone (for the pack harness). */
+    /** How many generation stages of shipyard chunks were done alone (for tests). */
     public static long stagesAlone() {
         return STAGES.get();
     }
 
-    /** How many level updates of shipyard chunks were answered "not loaded" instead of keeping a holder (for the pack harness). */
+    /** How many level updates of shipyard chunks were answered "not loaded" instead of keeping a holder (for tests). */
     public static long holdersSpared() {
         return HOLDERS.get();
     }
 
-    /** How many chunks kept without a holder got one when a ticket of their own was added (for the pack harness). */
+    /** How many chunks kept without a holder got one when a ticket of their own was added (for tests). */
     public static long holdersGiven() {
         return GIVEN.get();
     }

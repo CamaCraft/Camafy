@@ -1,5 +1,6 @@
 package net.camacraft.camafy.compat.vs;
 
+import net.camacraft.camafy.util.math.Units;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -679,6 +680,19 @@ public final class ShipRef {
         }
         double rx = worldPos.x - c.x, ry = worldPos.y - c.y, rz = worldPos.z - c.z;
         return new Vec3(v.x + (w.y * rz - w.z * ry), v.y + (w.z * rx - w.x * rz), v.z + (w.x * ry - w.y * rx));
+    }
+
+    /**
+     * How far the ship's material at a world point goes in a tick (blocks): by its velocity, or by what its pose did in
+     * the last tick where that is more. The physics runs beside the server, and a tick in which it had nothing new leaves
+     * the pose of a ship in full flight where it was: the pose alone doesn't tell whether a ship rests. 0 without VS.
+     *
+     * @since 0.1.170
+     */
+    public double travelPerTick(Vec3 worldPos) {
+        Vec3 v = velocityAt(worldPos), before = currentToPrevTick(worldPos);
+        double by = v == null ? 0.0 : v.length() / Units.TICKS_PER_SECOND, moved = before == null ? 0.0 : before.distanceTo(worldPos);
+        return Math.max(Double.isFinite(by) ? by : 0.0, Double.isFinite(moved) ? moved : 0.0);
     }
 
     /** Total mass in kg. Server only: NaN on the client (VS doesn't sync it) or when unresolved. */

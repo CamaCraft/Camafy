@@ -11,13 +11,12 @@ import net.minecraftforge.fml.ModLoader;
  *
  * <p>One mod that fails to construct leaves Forge's mod state broken for the rest of the JVM: every mod event after it
  * is refused, the one that adds the mods' resources included, so the first resource reload runs without any mod
- * assets. A mod whose renderers need its own model layers then throws in that reload (Tiny Takeover Backport in the
- * main pack: "No model for layer tiny_takeover_backport:pig_baby#main"), and vanilla rolls the resource packs back
- * (clearing the selected packs) or crashes. Either way Forge's {@code ClientModLoader.completeModLoading}, the one
- * call that shows its loading error screen, runs only on the reload's success path, so the player landed on the title
- * screen with mods missing and no word of it; a world opened there would offer to drop the missing mod's blocks. The
- * main pack hit this about one boot in six (2026-10-27): Create addons building sprite shifts on Forge's parallel
- * construction threads raced on catnip's {@code StitchedSprite} map.
+ * assets. A mod whose renderers need its own model layers then throws in that reload ("No model for layer ..."), and
+ * vanilla rolls the resource packs back (clearing the selected packs) or crashes. Either way Forge's
+ * {@code ClientModLoader.completeModLoading}, the one call that shows its loading error screen, runs only on the
+ * reload's success path, so the player lands on the title screen with mods missing and no word of it; a world opened
+ * there would offer to drop the missing mod's blocks. A construction failure can be a race between mods on Forge's
+ * parallel construction threads, so it may happen on only some boots.
  *
  * <p>Here the failed reload is a consequence, so the rollback is skipped and Forge's screen shown: it names the mod
  * and the cause, writes the {@code crash-*-fml.txt} dump and offers only to quit. Nothing changes while the loading
@@ -37,8 +36,7 @@ public final class LoadingFailures {
      * skipped once Forge's screen is up, not only the first: Remove Reloading Screen (rrls 4.0.6) hands Forge's loading
      * overlay to vanilla's render once Forge's progress bar completes, and vanilla's has its own fade timer, so the same
      * failed reload is finished a second time; vanilla's rollback normally replaces that overlay first, and with it
-     * skipped the second rollback took vanilla's crash branch (harness {@code boot_check} with
-     * {@code -Dpackharness.failConstruct=true}, 2026-10-28).
+     * skipped the second rollback would take vanilla's crash branch.
      */
     public static boolean showForgeScreenInstead(Throwable reloadFailure) {
         if (FORCED_OFF || state == COULD_NOT || ModLoader.isLoadingStateValid()) return false;

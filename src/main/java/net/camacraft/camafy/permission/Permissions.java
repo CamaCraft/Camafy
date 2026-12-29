@@ -29,11 +29,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 /**
- * Staff permissions for the pack's commands (0.1.89). A command that used to ask for an operator level asks here for
+ * Staff permissions for the pack's commands (0.1.89). A command that used to require an operator level asks here for
  * a named permission, {@code <modid>.<name>} (by convention {@code <modid>.command.<command>[.<part>]}), through
  * Forge's permission API. A permissions mod on the server (LuckPerms) answers it, so a moderator can be given
- * {@code /network ban} or {@code /garage owner} without being made an operator. The operator level the command asked
- * for before still opens it, for operators, the console, RCON, command blocks and functions alike: nothing changes
+ * {@code /network ban} or {@code /garage owner} without being made an operator. The operator level the command
+ * required before still opens it, for operators, the console, RCON, command blocks and functions alike: nothing changes
  * on a server that sets nothing up, and a permission only ever adds people. Only a player's own command is judged by
  * that player's permission: one run as a player by something else ({@code /execute as}) goes by its source's level,
  * as in the game, so a command block cannot borrow a moderator's rights.
@@ -42,13 +42,13 @@ import java.util.function.Predicate;
  *         .requires(Permissions.require("valkyriengarages", "command.garage.admin", 2)) ...
  * if (Permissions.has(player, "camafy", "itemban.exempt", 2)) ...
  * }</pre>
- * A permission is made known to Forge the first time it is asked for, and Forge collects the known ones as a server
- * starts, after the commands are registered: ask for a permission while registering commands (as {@link #require}
- * does) or earlier, and the permissions mod lists it. One first asked for later still works by its operator level
+ * A permission is made known to Forge the first time it is asked about, and Forge collects the known ones as a server
+ * starts, after the commands are registered: ask about a permission while registering commands (as {@link #require}
+ * does) or earlier, and the permissions mod lists it. One first asked about later still works by its operator level
  * until the next start. {@link #known()} lists them all ({@code /camafy permissions}).
  *
  * <p><b>The server owner's levels (0.1.143):</b> {@code config/camafy-permissions.json} sets any permission's operator
- * level without a permissions mod, over the level the code asked for: {@code "levels": {"camaeconomy.command.createshop": 4,
+ * level without a permissions mod, over the level in the code: {@code "levels": {"camaeconomy.command.createshop": 4,
  * "camaessentials.command.*": 2, "*": 4}}. An exact name wins over a pattern, a longer pattern over a shorter one;
  * {@code *} alone is every permission. Level 4 (or 5) makes a permissions mod the only way in for players; 0 opens a
  * command to everyone. Read as the server starts and by {@code /camafy permissions reload}; the level a permissions

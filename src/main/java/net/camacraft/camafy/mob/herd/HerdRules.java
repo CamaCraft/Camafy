@@ -260,7 +260,7 @@ public final class HerdRules {
         return Double.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo;
     }
 
-    /** The groups as text (the command and the harness read it). */
+    /** The groups as text (the command and tests read it). */
     public static String describe() {
         Rules r = rules();
         StringBuilder out = new StringBuilder();

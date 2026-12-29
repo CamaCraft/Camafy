@@ -161,7 +161,7 @@ public final class ShipPingsClient {
         position = p;
     }
 
-    /** Frames in which a ping was moved with its ship (for the harness). */
+    /** Frames in which a ping was moved with its ship (for tests). */
     public static long moved() {
         return moved;
     }

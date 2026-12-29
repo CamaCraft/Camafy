@@ -65,8 +65,7 @@ import java.util.Map;
  *   <li>{@code orbit <body> [altitude]}: the player put in Genesis' space beside a body (with what they ride), where
  *   Genesis puts a ship leaving it ({@code size + 20} blocks above its centre) or {@code altitude} blocks above its
  *   surface, or for a star just outside its heat; counted as having left it ({@link Celestials#departure}), so its pull
- *   leaves them be for a while. The owner (2026-10-24): "Surely there has to be an easier way for me to get into orbit of
- *   any planet right?"</li>
+ *   leaves them be for a while.</li>
  *   <li>{@code remove <body>}: a body Camafy made out of space (the sky, its file and settings) with its world kept.</li>
  *   <li>{@code delete <body>}: a body made by Camafy (this command or a world made a planet) out of the sky at once, on
  *   the server and every client, with its file and settings; its world (anyone in it is sent to the overworld's spawn)

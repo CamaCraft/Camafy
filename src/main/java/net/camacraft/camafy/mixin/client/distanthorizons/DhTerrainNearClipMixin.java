@@ -10,10 +10,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Distant Horizons 3.3's and 3.4's terrain program: its LODs start where DH starts fading the vanilla terrain into them, not at
+ * Distant Horizons' terrain program (3.3 to 3.5): its LODs start where DH starts fading the vanilla terrain into them, not at
  * its near clip ({@link DhLodNearClip}, {@code render.distantHorizonsLodsStartAtVanillaFade}). At the end of
  * {@code fillUniformData}, which binds the program and sets its uniforms, the clip uniforms are set again. By name
- * ({@code @Pseudo}): the Forge half of DH's jar; applied only with DH 3.3 or 3.4 and not with
+ * ({@code @Pseudo}): the Forge half of DH's jar; applied only with DH 3.3 to 3.5 and not with
  * {@code -Dcamafy.dhLodsStartAtVanillaFade=false} ({@code CamafyMixinPlugin}).
  */
 @Pseudo

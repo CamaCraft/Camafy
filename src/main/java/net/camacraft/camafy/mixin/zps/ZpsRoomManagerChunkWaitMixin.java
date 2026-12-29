@@ -16,12 +16,12 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * here from the chunks that are there.
  *
  * <p>Plain Mixin, by name ({@code @Pseudo}: nothing here needs Zero Point Systems to compile or to be installed), the target
- * by its runtime name ({@code m_46805_}: the call ZPS makes, as its jar has it), optional, a priority above the default so
+ * by its runtime name ({@code m_46805_}: the call ZPS makes, as its jar has it), optional, a priority below the default so
  * that another mod's redirect of the same call wins, and applied only with Zero Point Systems 2.7.x
  * ({@code CamafyMixinPlugin}).
  */
 @Pseudo
-@Mixin(targets = "g_mungus.zps.room.RoomManager", remap = false, priority = 1500)
+@Mixin(targets = "g_mungus.zps.room.RoomManager", remap = false, priority = 900)
 public abstract class ZpsRoomManagerChunkWaitMixin {
 
     @Redirect(method = {"burnFlames", "leak"},

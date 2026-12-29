@@ -17,7 +17,7 @@ import org.lwjgl.opengl.GL11;
  * <p>Blending is switched off before that copy, as vanilla does ({@code mixin.client.renderscale.RenderScaleCopyMixin}).
  */
 public final class RenderScaleCopy {
-    /** For the harness: leaves blending as RenderScale finds it while true, for a comparison in one session. */
+    /** For tests: leaves blending as RenderScale finds it while true, for a comparison in one session. */
     private static volatile boolean forcedOff;
     private static long copies, foundBlending;
 
@@ -35,7 +35,7 @@ public final class RenderScaleCopy {
         forcedOff = off;
     }
 
-    /** Copies so far, and those that found blending on (for the harness). */
+    /** Copies so far, and those that found blending on (for tests). */
     public static long copies() {
         return copies;
     }

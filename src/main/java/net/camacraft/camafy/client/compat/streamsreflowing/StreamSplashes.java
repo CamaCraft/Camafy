@@ -15,7 +15,7 @@ import net.minecraftforge.registries.ForgeRegistries;
  * {@code compat.streamsSplashesEndInSolidBlocks}, patch {@code stream_splashes}).
  * The splash is the one Streams particle with gravity and no collision, so after a dozen ticks it has fallen into the
  * ground or the riverbed, and a particle inside an opaque block is lit black (vanilla and Colorful Lighting alike,
- * harness {@code cascade_black}: the black ones sat at y -60.05 inside the grass, where the light sample is 0). Particular
+ * since the light sample there is 0). Particular
  * guards its own cascade particles the same way. Nothing of Streams Reflowing is copied or named but its registered
  * particle type.
  *
@@ -66,7 +66,7 @@ public final class StreamSplashes {
         }
     }
 
-    /** How many splashes were ended inside a solid block this session (for the harness). */
+    /** How many splashes were ended inside a solid block this session (for tests). */
     public static int removed() {
         return removed;
     }

@@ -1,9 +1,17 @@
-# Camafy: bundled libraries
+# Bundled libraries
 
-What the release jar nests, why, and when each copy can go. From the README of 0.1.142.
+The jar of Camafy contains these libraries, unchanged:
 
-Camafy's release jar (the `-all` jar that `build-mods` ships) nests three libraries, each unmodified, each in one place of `build.gradle`:
+| Library | Version | License | Why it's there |
+|---|---|---|---|
+| [MixinExtras](https://github.com/LlamaLad7/MixinExtras) | 0.4.1 | MIT | Some mixins need it |
+| [MariaDB Connector/J](https://github.com/mariadb-corporation/mariadb-connector-j) | 3.5.11 | LGPL-2.1 | The `database` mode of the [shared storage](SHARED_STORAGE.md) |
+| [Flywheel](https://github.com/Engine-Room/Flywheel) | 1.0.6-280 | MIT | Create 6 needs 1.0.5 or later, and Vanillin 1.1.3 comes with 1.0.4 |
 
-- **MixinExtras** (`io.github.llamalad7:mixinextras-forge`, MIT), range `[0.4.1,)`: for Camafy's few `@WrapOperation`s (the entity shadow on a ship, the Embeddium fluid-logging mixins) that must chain with other mods' wraps. Mods that use MixinExtras nest their own; Forge loads one, the newest any of them asks for. Needed as long as those mixins use it.
-- **MariaDB Connector/J** (`org.mariadb.jdbc:mariadb-java-client`, LGPL-2.1, nested unmodified beside Camafy's GPL-3.0; the block marked `MARIADB DRIVER`), `3.5.11`, range `[3.5.11,4)`: the shared storage's `database` mode (0.1.98), for MariaDB and MySQL alike. Forge loads a nested jar without a mod type as a game library; only `storage.DatabaseBackend` names its classes and makes the driver itself (never through `DriverManager`). About 0.8 MB. None of the pack's mods carries another copy (checked 2026-11-13).
-- **Flywheel** (`dev.engine-room.flywheel:flywheel-forge-1.20.1`, MIT; the block marked `BUNDLED FLYWHEEL`, switch `bundle_flywheel` in `gradle.properties`, or `-PbundleFlywheel=false`), `1.0.6-280`, range `[1.0.6-280,)`. **Why:** Create 6 needs Flywheel 1.0.5 or newer, and Vanillin 1.1.3 nests Flywheel 1.0.4 under its own jar-in-jar identifier (`dev.engine-room.flywheel:forge`) where Create and Zero Point Systems use `dev.engine-room.flywheel:flywheel-forge-1.20.1`. Forge's JarJarSelector resolves each identifier on its own (the ranges intersected, the first jar inside them), and the dependency locator then keeps whichever pick comes first for the same mod id (hash order, not the newest): in the pack that was Vanillin's 1.0.4, and Create's contraptions drew unlit (black, or a lamp's colour). Camafy nests Flywheel under **both** identifiers (the second metadata entry is added to the jar after `reobfJarJar` and points at the same nested file), so each resolves to 1.0.6-280 or newer and so does the winner; Vanillin's own range allows it. Nothing in Camafy's code uses Flywheel. **At startup** Camafy logs one line saying which Flywheel loaded, from where, and whether the bundled copy is still needed (it names the mods that nest an older Flywheel, says when nothing does, warns if Forge still kept an older one). A Flywheel jar installed in the mods folder always wins over every nested copy. A mod nesting a newer Flywheel under Create's identifier wins that slot, but Camafy's copy still fills Vanillin's and Forge keeps one of the two, so if the log ever warns, install that Flywheel as a mod or switch this off. **Cost:** without Create or Vanillin, Flywheel loads and does nothing (73 shaders compiled in 28 ms at startup; startup and frame rate the same as without it in the pack harness). **Remove it** (`bundle_flywheel=false`) once Vanillin nests Flywheel 1.0.5 or newer, the pack no longer runs Vanillin, or the pack installs Flywheel as a mod of its own; the startup line says when it isn't needed.
+## Flywheel
+
+With Flywheel 1.0.4, the moving parts of Create have no light. Forge can pick that version from Vanillin, because Vanillin lists Flywheel under a different name than Create does. Camafy therefore lists its copy under both names.
+
+At startup Camafy writes one line to the log. It names the Flywheel version that was loaded and says whether the bundled copy is still needed. If it warns about an older version, put a Flywheel jar in the `mods` folder. That one always wins.
+
+To build Camafy without Flywheel, set `bundle_flywheel=false` in `gradle.properties`.

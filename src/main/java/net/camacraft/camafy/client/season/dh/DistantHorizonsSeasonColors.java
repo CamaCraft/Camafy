@@ -84,7 +84,7 @@ public final class DistantHorizonsSeasonColors {
         }
     }
 
-    /** Clears DH's colour caches and render data now (also the harness's and a command's way). */
+    /** Clears DH's colour caches and render data now (also used by tests and a command). */
     public static void refresh(@Nullable Season.SubSeason season) {
         if (!ready) return;
         try {
@@ -102,12 +102,12 @@ public final class DistantHorizonsSeasonColors {
         return ready;
     }
 
-    /** How many rebuilds were asked of DH since the client started (for the harness). */
+    /** How many rebuilds were asked of DH since the client started (for tests). */
     public static int refreshes() {
         return refreshes;
     }
 
-    /** What DH answered to the last rebuild (for the harness). */
+    /** What DH answered to the last rebuild (for tests). */
     public static String lastResult() {
         return lastResult;
     }

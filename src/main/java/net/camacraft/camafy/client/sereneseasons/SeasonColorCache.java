@@ -34,8 +34,8 @@ import java.util.concurrent.atomic.LongAdder;
  * entry looked up through two {@code Optional}s, its tags checked (blacklisted, tropical), the sub-season's or
  * tropical season's overlay blended in and the colour saturated through an HSV round trip. The game's biome blend asks
  * a resolver 25 times per block, Xaero's World Map asks the block colours for every map pixel it writes, and the chunk
- * builders ask for every tinted face: in the owner's main-pack profile of 2026-11-03 the resolver was 7% of the render
- * thread (2.1 of 30 s, half of it tag checks), most of it under Xaero's writer. The answer depends only on the biome,
+ * builders ask for every tinted face: in a large pack the resolver can take about 7% of the render thread (half of it
+ * tag checks), most of it under Xaero's writer. The answer depends only on the biome,
  * vanilla's original colour, the season and the dimension, so this wraps both resolvers with a cache keyed by biome and
  * original colour, per thread (the render thread, the chunk builders and Distant Horizons' workers all resolve
  * colours), cleared the moment Serene Seasons' sub-season or tropical season changes (its own client counter is read on

@@ -42,6 +42,9 @@ final class ShipInstance extends AbstractInstance {
     static final InstanceType<ShipInstance> PLAIN = type("instance/ship.vert");
     static final InstanceType<ShipInstance> COLORFUL = type("instance/ship_colorful.vert");
     static final InstanceType<ShipInstance> COLORFUL_WHITE = type("instance/ship_colorful_white.vert");
+    private static final InstanceType<ShipInstance> PLAIN_SEE_THROUGH = type("instance/ship.vert");
+    private static final InstanceType<ShipInstance> COLORFUL_SEE_THROUGH = type("instance/ship_colorful.vert");
+    private static final InstanceType<ShipInstance> COLORFUL_WHITE_SEE_THROUGH = type("instance/ship_colorful_white.vert");
 
     final Matrix4f pose = new Matrix4f();
     int cornerX, cornerY, cornerZ;
@@ -50,6 +53,12 @@ final class ShipInstance extends AbstractInstance {
 
     private ShipInstance(InstanceType<? extends ShipInstance> type, InstanceHandle handle) {
         super(type, handle);
+    }
+
+    /** The same instance type once more, for the see-through parts: what is drawn after the terrain's water is chosen by type. */
+    static InstanceType<ShipInstance> seeThrough(InstanceType<ShipInstance> type) {
+        if (type == COLORFUL) return COLORFUL_SEE_THROUGH;
+        return type == COLORFUL_WHITE ? COLORFUL_WHITE_SEE_THROUGH : PLAIN_SEE_THROUGH;
     }
 
     private static InstanceType<ShipInstance> type(String vertexShader) {

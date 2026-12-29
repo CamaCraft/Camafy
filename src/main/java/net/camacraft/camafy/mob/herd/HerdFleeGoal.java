@@ -36,6 +36,13 @@ import java.util.EnumSet;
 final class HerdFleeGoal extends Goal {
     /** The most a follower's way turns from one spot to the next. */
     static final double MAX_TURN_DEGREES = 60;
+    /**
+     * The most a follower's way is off the way straight from the danger. A path goes block to block in eight ways, so a step
+     * of it can be 45 degrees off that again: a follower that ran sideways after its leader turned round to the danger.
+     */
+    private static final double MAX_SIDEWAYS_DEGREES = 60;
+    /** How far either side of its way a member's next spot is looked for. */
+    private static final double SPOT_DEGREES = 25;
     /** The nearest a running member's next spot may be (a spot in or beside its own block made a one-node path behind it). */
     private static final int MIN_SPOT_DISTANCE = 4;
     /** The fewest ticks between two spots (a path that keeps coming up short is not asked for again every tick). */
@@ -125,11 +132,24 @@ final class HerdFleeGoal extends Goal {
         }
         Vec3 threat = s.threatPos(mob.level());
         Vec3 dir = heading(s, g, threat, now);
-        Vec3 to = dir == null ? null : HerdPos.towards(mob, 10, 4, dir, Math.toRadians(25), MIN_SPOT_DISTANCE);
+        Vec3 away = HerdPos.flat(mob.position().subtract(threat));
+        boolean fromDanger = dir != null && !leadsSideways(dir, away); // (a leader's way round a cliff may be anything)
+        Vec3 to = null;
+        // ten tries miss now and then on open ground too, and the game's own pick may lead sideways past the danger
+        for (int i = 0; i < 3 && to == null && dir != null; i++) {
+            Vec3 way = i > 0 && fromDanger && away != null ? HerdPos.turnTowards(away, dir, Math.toRadians(MAX_SIDEWAYS_DEGREES - SPOT_DEGREES)) : dir;
+            to = HerdPos.towards(mob, 10, 4, way, Math.toRadians(SPOT_DEGREES), MIN_SPOT_DISTANCE);
+            if (to != null && fromDanger && leadsSideways(HerdPos.flat(to.subtract(mob.position())), away)) to = null;
+        }
         if (to == null) to = LandRandomPos.getPosAway(mob, 12, 5, threat);
         if (to == null) to = DefaultRandomPos.getPosAway(mob, 16, 7, threat);
         if (to == null) to = DefaultRandomPos.getPos(mob, 10, 7);
         if (to != null && nav.moveTo(to.x, to.y, to.z, speed)) skipPassed(nav.getPath(), along);
+    }
+
+    /** Whether a way is further off the one straight from the danger than a member should run. */
+    private static boolean leadsSideways(Vec3 way, Vec3 away) {
+        return way != null && away != null && way.x * away.x + way.z * away.z < Math.cos(Math.toRadians(MAX_SIDEWAYS_DEGREES + 0.5));
     }
 
     /** Whether the path is all but walked (two nodes or fewer left): time for the next spot, before the mob arrives. */
@@ -148,16 +168,28 @@ final class HerdFleeGoal extends Goal {
     /**
      * Steps the path past nodes the mob has already run by (within a block and a half, behind it along {@code along}):
      * a fresh path starts at the block the mob stands in, which at a run's speed is often behind it, and the navigation
-     * would turn the mob round to touch it. The last node is never skipped.
+     * would turn the mob round to touch it. That block's middle is never walked to, wherever over or beside it the body is
+     * and whether the way goes on level, up or down. A node within a block beside it counts as well: in the air over a step
+     * down the game doesn't take the one below for reached, and the body swung round to it as it went by. The last node is
+     * never skipped.
      */
     private void skipPassed(Path path, Vec3 along) {
-        if (path == null || along == null) return;
+        if (path == null) return;
+        if (path.getNextNodeIndex() == 0 && path.getNodeCount() > 1 && touches(path.getNodePos(0))) path.advance();
+        if (along == null) return;
         while (!path.isDone() && path.getNextNodeIndex() < path.getNodeCount() - 1) {
             BlockPos n = path.getNextNodePos();
             double dx = n.getX() + 0.5 - mob.getX(), dz = n.getZ() + 0.5 - mob.getZ();
-            if (dx * dx + dz * dz > 2.25 || dx * along.x + dz * along.z > 0) return;
+            double far = dx * dx + dz * dz, ahead = dx * along.x + dz * along.z;
+            if (far > 2.25 || ahead > 0 && (far > 1.0 || ahead * ahead > 0.25 * far)) return;
             path.advance();
         }
+    }
+
+    /** Whether the body is over a block's middle or reaches into its column, at about its height. */
+    private boolean touches(BlockPos node) {
+        double reach = 0.5 + mob.getBbWidth() / 2;
+        return Math.abs(node.getX() + 0.5 - mob.getX()) < reach && Math.abs(node.getZ() + 0.5 - mob.getZ()) < reach && Math.abs(node.getY() - mob.getY()) < 1;
     }
 
     /**
@@ -214,7 +246,7 @@ final class HerdFleeGoal extends Goal {
         // no sudden swing from the way it runs now, and never back towards the danger (a danger that came round in
         // front is turned from at once)
         if (s.heading != null) way = HerdPos.turnTowards(s.heading, way, Math.toRadians(MAX_TURN_DEGREES));
-        if (way.x * own.x + way.z * own.z < 0) way = own;
+        way = HerdPos.turnTowards(own, way, Math.toRadians(MAX_SIDEWAYS_DEGREES));
         s.heading = way;
         return way;
     }

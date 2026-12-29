@@ -24,9 +24,8 @@ import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
  * on; {@code -Dcamafy.wallContactFinishesTheMove=false} turns it off). Applied only with Valkyrien Skies 2.4.11
  * ({@code CamafyMixinPlugin}).
  *
- * <p>The owner (2026-11-02, main pack): "If I walk up to a wall and keep pressing forward with a hole next to me, as
- * I'm pushing against the wall, when I go over the hole I fall at an extremely fast speed. It's almost like hugging a
- * wall moving forward causes my velocity to build up for some reason?" It does. Valkyrien Skies 2.4.11's
+ * <p>Without this, a body that walks into a wall and keeps pressing builds up falling speed, and leaves a hole
+ * beside the wall extremely fast. Valkyrien Skies 2.4.11's
  * {@code mixin.feature.entity_collision.MixinEntity.redirectSetVelocity} is a cancellable injection at the one
  * {@code setDeltaMovement(DDD)} call in {@code Entity.move}, the horizontal-collision branch: it puts its own collision
  * response in place of vanilla's hard zero (the velocity's part along the contact normal taken out, so a body slides
@@ -37,9 +36,8 @@ import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
  * the block speed factor (soul sand, honey), the fire-extinguish checks and the profiler's pop. So a body standing on
  * the floor while pressing into a wall keeps its vertical velocity, gravity adds to it every tick ((vy - 0.08) x 0.98:
  * -0.078, -0.155, -0.231, ...), the floor still clips the position, and when the floor ends the body leaves at the
- * accumulated speed: in the pack harness ({@code fs_wallhug}) a player 81 ticks against a wall left a 2x2 hole already
- * falling at 3.19 blocks a tick against 0.16 from a free walk, landed in 3 ticks instead of 16, and Full Stop billed the
- * impact at 13 to 20 damage; sprinting 2.84.
+ * accumulated speed: a player 81 ticks against a wall left a 2x2 hole already falling at 3.19 blocks a tick
+ * against 0.16 from a free walk, landed in 3 ticks instead of 16, and Full Stop billed the impact at 13 to 20 damage.
  *
  * <p>Here, at the same injection point and before VS's handler (priority 900 against its 1000), the tail of vanilla's
  * {@code move} from the real 1.20.1 class (Forge 47's {@code Entity.move} after the horizontal response) runs, in its

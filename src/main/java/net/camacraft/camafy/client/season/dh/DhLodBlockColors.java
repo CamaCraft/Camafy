@@ -14,13 +14,11 @@ import java.util.concurrent.atomic.LongAdder;
  * DH 3.3 works a tinted block's colour out once through {@code BlockColors} (vanilla's grass colour, Quark's Greener
  * Grass matrix wrapped round it, Serene Seasons' resolver inside), but keeps only the biome resolver's raw colour for
  * that block and biome, and every later LOD point of the pair takes that raw colour without asking {@code BlockColors}
- * again. So whatever a mod wraps round a block's colour (the main pack's Greener Grass: red and blue times 0.89, green
- * times 1.11, on grass, ferns and leaves) reached the vanilla chunks and not the LODs: the LOD land was a duller,
- * redder green than the grass in front of it in every season, a seam at the render distance (the owner, 2026-10-29:
- * "the serene seasons compat with distant horizons is also not working properly"; harness {@code seasons_dh} in the
- * main pack: grass green-to-red 1.62 near, 1.37 on the LODs). With this on, DH's shortcut is skipped and every LOD
- * point asks {@code BlockColors} as vanilla's chunks do; the resolver's colour itself stays cached by DH. No DH type is
- * named here.
+ * again. So whatever a mod wraps round a block's colour (Quark's Greener Grass: red and blue times 0.89, green
+ * times 1.11, on grass, ferns and leaves) would reach the vanilla chunks and not the LODs: the LOD land would be a
+ * duller, redder green than the grass in front of it in every season, a seam at the render distance. With this on,
+ * DH's shortcut is skipped and every LOD point asks {@code BlockColors} as vanilla's chunks do; the resolver's colour
+ * itself stays cached by DH. No DH type is named here.
  *
  * @since 0.1.63
  */
@@ -60,7 +58,7 @@ public final class DhLodBlockColors {
         THROUGH_BLOCK_COLORS.increment();
     }
 
-    /** LOD points sent through {@code BlockColors} since the client started (for the harness: proves the mixin applied). */
+    /** LOD points sent through {@code BlockColors} since the client started (for tests: proves the mixin applied). */
     public static long throughBlockColors() {
         return THROUGH_BLOCK_COLORS.sum();
     }

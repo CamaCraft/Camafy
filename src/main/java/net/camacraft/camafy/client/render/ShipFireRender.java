@@ -97,7 +97,31 @@ public final class ShipFireRender {
         }
     }
 
-    /** Nanoseconds the last frame's flames took (for the harness). */
+    /**
+     * A ship's burning parts now, as this client knows them: each one's block (shipyard) and radius, flattened as
+     * {@code x, y, z, radius}. Empty for a ship that isn't burning or burns all over.
+     *
+     * @since 0.1.169
+     */
+    public static double[] parts(long shipId) {
+        Burn burn;
+        synchronized (BURNING) {
+            burn = BURNING.get(shipId);
+        }
+        if (burn == null || burn.ship.whole()) return new double[0];
+        long millis = net.minecraft.Util.getMillis();
+        long[] blocks = burn.ship.blocks();
+        double[] out = new double[4 * blocks.length];
+        for (int i = 0; i < blocks.length; i++) {
+            out[4 * i] = BlockPos.getX(blocks[i]);
+            out[4 * i + 1] = BlockPos.getY(blocks[i]);
+            out[4 * i + 2] = BlockPos.getZ(blocks[i]);
+            out[4 * i + 3] = burn.radius(i, millis);
+        }
+        return out;
+    }
+
+    /** Nanoseconds the last frame's flames took (for tests). */
     public static long lastPassNanos() {
         return lastPassNanos;
     }
@@ -110,14 +134,14 @@ public final class ShipFireRender {
     /**
      * Of the flames drawn last frame, how far (blocks, world) the lowest-standing one's foot was below the top of
      * its square's blocks: a flame at the foot of a one-block deck reads 1, one standing on the deck would read 0
-     * (for the harness; NaN when none was drawn).
+     * (for tests; NaN when none was drawn).
      */
     public static double lastFlameFootBelowTop() {
         return lastFlameFootBelowTop;
     }
 
     /**
-     * A ship's flames in the last frame (for the harness): how many were drawn, how far the lowest foot stood above
+     * A ship's flames in the last frame (for tests): how many were drawn, how far the lowest foot stood above
      * the bottom of the ship's world box, and how far the highest foot stood below its top (blocks, world). A flame
      * standing on top of the ship would read 0 there; empty when the ship drew none.
      */

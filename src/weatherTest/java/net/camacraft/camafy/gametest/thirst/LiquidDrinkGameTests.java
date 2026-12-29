@@ -28,8 +28,7 @@ import java.lang.reflect.Field;
  * Was Taken (it isn't on the dev runtime, so {@code handDrinkingWithoutThirst} is switched on for the
  * test): a registered provider's liquid is drunk from within reach, its mouthful's effect applies and
  * a source it uses up is gone; the cooldown, reach, a full hand, the provider's own refusal and the
- * setting off all refuse; water is never anybody's (Thirst Was Taken drinks it). The harness scenario
- * {@code thirst_drink} covers the client click and the real Thirst Was Taken.
+ * setting off all refuse; water is never anybody's (Thirst Was Taken drinks it).
  */
 @GameTestHolder(Camafy.MODID)
 @PrefixGameTestTemplate(false)

@@ -66,9 +66,9 @@ public final class ShipCarry {
     /** Inset (blocks) of the probed corners from the box's sides. */
     private static final double INSET = 0.05;
 
-    /** -Dcamafy.shipCarry=false turns the module off for a run (the harness's before/after). */
+    /** -Dcamafy.shipCarry=false turns the module off for a run (before/after tests). */
     private static volatile boolean forcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.shipCarry"));
-    /** -Dcamafy.shipCarrySpin=false: a released body stops turning at once, for a run (the harness's A/B). */
+    /** -Dcamafy.shipCarrySpin=false: a released body stops turning at once, for a run (A/B tests). */
     private static volatile boolean spinForcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.shipCarrySpin"));
     /** -Dcamafy.decksDontMakeMobsJump=false: VS's own mob jumping on ships, for a run. */
     private static volatile boolean mobJumpForcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.decksDontMakeMobsJump"));
@@ -76,15 +76,21 @@ public final class ShipCarry {
     private static volatile boolean stepTurnForcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.carriedStepsTurn"));
     /** -Dcamafy.spectatorsIgnoreShips=false: ships carry spectators again for a run. */
     private static final boolean SPECTATORS_FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.spectatorsIgnoreShips"));
-    /** -Dcamafy.shipCarryGroundOfOthers=false: every body's own ground flag decides again, for a run (the harness's A/B). */
+    /** -Dcamafy.shipCarryGroundOfOthers=false: every body's own ground flag decides again, for a run (A/B tests). */
     private static volatile boolean othersGroundForcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.shipCarryGroundOfOthers"));
+
+    /** -Dcamafy.bodiesAboardHoldEachOther=false: bodies that touch throw each other off a ship again, for a run (A/B tests). */
+    private static volatile boolean bodiesForcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.bodiesAboardHoldEachOther"));
+
+    /** -Dcamafy.shipCarryByTheClientsWord=false: the server judges by its own copy of a player again, for a run (A/B tests). */
+    private static volatile boolean wordForcedOff = "false".equalsIgnoreCase(System.getProperty("camafy.shipCarryByTheClientsWord"));
 
     /** A body VS let go of because it left the deck: its ship and the motion it was handed (world, blocks a tick). */
     public record Released(Entity entity, long shipId, Vec3 momentum) {}
 
     private static final List<Consumer<Released>> LISTENERS = new CopyOnWriteArrayList<>();
 
-    private static volatile int rejectedStands, releasedOffDeck, spinsStarted, deckJumpsRefused;
+    private static volatile int rejectedStands, releasedOffDeck, spinsStarted, deckJumpsRefused, keptAgainstBodies;
 
     private ShipCarry() {}
 
@@ -139,7 +145,8 @@ public final class ShipCarry {
      * Whether a carried body's own step of the tick is turned with the deck ({@code valkyrienSkies.carriedStepsTurnWithTheDeck}):
      * VS 2.4.11 carries a body by the deck's motion where the body was at the start of the tick and adds it to where the
      * body is now, so the step it took itself is left unturned (a walk on a spinning deck pulled sideways, the view
-     * stepping at every tick). Its own switch; it holds with {@code shipCarryFollowsTheDeck} off too.
+     * stepping at every tick). The speed the step leaves for the next one turns too while the body is on the deck. Its own
+     * switch; it holds with {@code shipCarryFollowsTheDeck} off too.
      *
      * @since 0.1.43
      */
@@ -147,14 +154,14 @@ public final class ShipCarry {
         return !stepTurnForcedOff && Ships.available() && CamafyConfig.carriedStepsTurnWithTheDeck();
     }
 
-    /** For tests and the harness: VS's own step carry (true) or the rule (false). */
+    /** For tests: VS's own step carry (true) or the rule (false). */
     public static void forceStepTurnOff(boolean off) {
         stepTurnForcedOff = off;
     }
 
     private static volatile int stepsTurned;
 
-    /** Carried steps turned with their deck (for the harness). @since 0.1.43 */
+    /** Carried steps turned with their deck (for tests). @since 0.1.43 */
     public static int stepsTurned() {
         return stepsTurned;
     }
@@ -228,17 +235,17 @@ public final class ShipCarry {
         LISTENERS.add(listener);
     }
 
-    /** Times VS's counting of a body as standing on a ship was refused (for the harness). */
+    /** Times VS's counting of a body as standing on a ship was refused (for tests). */
     public static int rejectedStands() {
         return rejectedStands;
     }
 
-    /** Bodies let go of because they left the deck (for the harness). */
+    /** Bodies let go of because they left the deck (for tests). */
     public static int releasedOffDeck() {
         return releasedOffDeck;
     }
 
-    /** Bodies that kept a ship's turn on release (for the harness and the tests). @since 0.1.43 */
+    /** Bodies that kept a ship's turn on release (for tests). @since 0.1.43 */
     public static int spinsStarted() {
         return spinsStarted;
     }
@@ -318,8 +325,12 @@ public final class ShipCarry {
 
     /** Whether these rules leave {@code entity} to VS and to the mods that steer it. */
     public static boolean leftAlone(Entity entity) {
+        return Gravity.ridesShipField(entity) || Gravity.isAnchored(entity) || steeredElsewhere(entity);
+    }
+
+    /** {@link #leftAlone} without the bodies a gravity field or its boots hold to a surface: a seat, a mod's own motion, no gravity. */
+    public static boolean steeredElsewhere(Entity entity) {
         if (entity.isPassenger() || entity.isSpectator()) return true;
-        if (Gravity.ridesShipField(entity) || Gravity.isAnchored(entity)) return true;
         if (Gravity.isWeightless(entity)) return true;
         return PhysicsOwnership.any() && PhysicsOwnership.claimed(entity, PhysicsAspect.MOTION);
     }
@@ -330,19 +341,24 @@ public final class ShipCarry {
      * its top), or the entity climbs, or stands in water held in the ship. Never for a player flying, nor for a body gliding
      * on an elytra (one that bounces off a ship's slime or brushes a hull flies on: counted as standing, VS told the
      * server it was on the ground and the glide ended; since 0.1.37). The ship is taken
-     * as it stands this tick and as it stood last tick: a client's bodies stand where the last drag put them, with this
-     * tick's pose, a server's with last tick's (its ships move on before its entities do).
+     * as it stands this tick and as it stood last tick: VS gives a ship its new pose first and carries the bodies on it
+     * after that, so whoever asks in between finds them on last tick's pose, and everybody else on this tick's.
      */
     public static boolean standsOn(Entity entity, @Nullable ShipRef ship) {
+        return standsOn(entity, entity.getBoundingBox(), ship);
+    }
+
+    /** {@link #standsOn(Entity, ShipRef)} with the entity's box at {@code box}: where its move began, for example. @since 0.1.170 */
+    public static boolean standsOn(Entity entity, AABB box, @Nullable ShipRef ship) {
         if (entity instanceof Player p && p.getAbilities().flying) return false;
         if (gliding(entity)) return false;
         if (ship == null) return false;
         if (entity instanceof net.minecraft.world.entity.LivingEntity living && living.onClimbable()) return true;
         Matrix4d now = ship.worldToShip(ShipRef.Pose.TICK);
         if (now == null) return true; // nothing known to judge by: VS's own word
-        if (standsOn(entity, now)) return true;
+        if (standsOn(entity, box, now)) return true;
         Matrix4d before = ship.worldToShip(ShipRef.Pose.PREV_TICK);
-        return before != null && standsOn(entity, before);
+        return before != null && standsOn(entity, box, before);
     }
 
     /**
@@ -395,12 +411,11 @@ public final class ShipCarry {
         return false;
     }
 
-    private static boolean standsOn(Entity entity, Matrix4d worldToShip) {
+    private static boolean standsOn(Entity entity, AABB bb, Matrix4d worldToShip) {
         Level level = entity.level();
         Vector3d down = worldToShip.transformDirection(new Vector3d(0.0, -1.0, 0.0));
         if (!down.isFinite() || down.lengthSquared() < 1.0e-12) return true;
         LoadedBlocks reader = new LoadedBlocks(level);
-        AABB bb = entity.getBoundingBox();
         double[] xs = probeXs(bb), zs = probeZs(bb);
         Vector3d p = new Vector3d();
         BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
@@ -459,11 +474,67 @@ public final class ShipCarry {
      * let go of without the ship's motion.
      */
     public static boolean nearShip(Entity entity, ShipRef ship) {
-        AABB bounds = ship.worldAabb();
-        return bounds == null || bounds.inflate(NEAR).intersects(entity.getBoundingBox());
+        return nearShip(entity, ship, 0.0);
     }
 
-    /** Called by the VS glue when it refused a stand (counted for the harness). */
+    /**
+     * The same where the ship has moved on by {@code moved} blocks since the body was where it is: over the stern of a fast
+     * ship that alone is more than {@value #NEAR} blocks.
+     *
+     * @since 0.1.170
+     */
+    public static boolean nearShip(Entity entity, ShipRef ship, double moved) {
+        AABB bounds = ship.worldAabb();
+        return bounds == null || bounds.inflate(NEAR + (Double.isFinite(moved) ? moved : 0.0)).intersects(entity.getBoundingBox());
+    }
+
+    /**
+     * Whether a body on a ship stays on it when another body stops it. VS 2.4.11 takes whatever stops a body for the
+     * world's ground, a boat it stands on or somebody on top of it too, and lets go of it with the ship's speed.
+     *
+     * @since 0.1.170
+     */
+    public static boolean bodiesAboardHoldEachOther() {
+        return !bodiesForcedOff && enabled();
+    }
+
+    /** For tests: VS's own rule (true) or this one (false). @since 0.1.170 */
+    public static void forceBodiesOff(boolean off) {
+        bodiesForcedOff = off;
+    }
+
+    /**
+     * Whether a player is aboard a ship on the server for as long as their client says so. The server has a player where
+     * the client was when it sent its last move: over a slow connection that is blocks behind a fast ship, with no deck
+     * under it, and the player counted as gone while they stood on it.
+     *
+     * @since 0.1.170
+     */
+    public static boolean goesByTheClientsWord() {
+        return !wordForcedOff && enabled();
+    }
+
+    /** For tests: the server's own copy decides (true) or this rule (false). @since 0.1.170 */
+    public static void forceWordOff(boolean off) {
+        wordForcedOff = off;
+    }
+
+    /** Whether a world block (not a ship's) touches {@code entity}'s box. @since 0.1.170 */
+    public static boolean touchesWorldBlock(Entity entity) {
+        return entity.level().getBlockCollisions(entity, entity.getBoundingBox().inflate(1.0e-3)).iterator().hasNext();
+    }
+
+    /** Times a body kept its ship though another body had stopped it (for tests). @since 0.1.170 */
+    public static int keptAgainstBodies() {
+        return keptAgainstBodies;
+    }
+
+    /** Called by the VS glue as it gives a body its ship back. */
+    public static void noteKeptAgainstBody() {
+        keptAgainstBodies++;
+    }
+
+    /** Called by the VS glue when it refused a stand (counted for tests). */
     public static void noteRejectedStand() {
         rejectedStands++;
     }

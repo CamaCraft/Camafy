@@ -20,8 +20,8 @@ import java.lang.reflect.Method;
 /**
  * Two corrections to Valkyrien Skies 2.4.11's physics for ships it has scaled ({@code /vs scale}; VS Genesis's
  * space): its physics body is the scaled one (mass times the cube of the scale, inertia times the fifth power),
- * but two things it feeds that body still use the ship's full-size geometry. Measured with a one-block oak ship
- * at 0.25 (harness {@code ship_torque_quarter}, {@code ship_scale_slime}), VS alone, none of our mods acting:
+ * but two things it feeds that body still use the ship's full-size geometry. With a one-block oak ship
+ * at 0.25, VS alone:
  *
  * <ul>
  *   <li><b>Air drag.</b> VS's drag controller adds up the drag of each exposed face in shipyard units: full-size

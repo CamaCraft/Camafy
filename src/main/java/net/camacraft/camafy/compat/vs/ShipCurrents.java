@@ -29,7 +29,7 @@ import java.util.function.Predicate;
 /**
  * Ships drift with the water they float in. Valkyrien Skies 2.4.11 floats a hull in water and drags it against the
  * water as if the water stood still, so a raft in a flowing river (Streams Reflowing's rivers, Dynamic Waters', a
- * vanilla stream) stayed where it was (the owner's report, 2026-10-10). The water's own current is what every mod
+ * vanilla stream) stays where it is. The water's own current is what every mod
  * already answers through {@code FluidState.getFlow} (Streams Reflowing imposes its river's direction and speed there;
  * vanilla's flowing water gives its slope), so nothing of those mods is read directly.
  *
@@ -190,7 +190,7 @@ public final class ShipCurrents {
         return false;
     }
 
-    /** For tests and the harness: the rows a ship has right now (0: none). */
+    /** For tests: the rows a ship has right now (0: none). */
     public static int rowsOf(Level level, long shipId) {
         Snapshot s = SNAPSHOTS.get(shipId);
         return s == null ? 0 : s.sx.length;

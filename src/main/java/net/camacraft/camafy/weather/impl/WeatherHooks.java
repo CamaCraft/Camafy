@@ -285,7 +285,7 @@ public final class WeatherHooks {
         LevelWeatherSlot s = slot(level);
         WeatherSource src = s.source;
         // No weather in the level (the usual case): enterChunk left the context clear and there is no snow or ice to
-        // lay, so one look and no writes for each of the ~300 chunks ticked round a player every tick (2026-10-23).
+        // lay, so one look and no writes for each of the ~300 chunks ticked round a player every tick.
         // The source is published once per level and only fills or empties in the level's weather tick, never
         // inside a chunk's.
         if (src == null || src.isEmpty()) return;

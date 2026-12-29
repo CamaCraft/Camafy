@@ -13,7 +13,7 @@ import java.util.List;
  *
  * @param recipients who gets the message
  * @param tag        the coloured channel tag ("[Team]"), or null for a plain line
- * @param label      a short name for logs and the harness ("team", "party", "match")
+ * @param label      a short name for logs and tests ("team", "party", "match")
  * @param refusal    when not null, nothing is sent and the sender is told this
  */
 public record ChatRoute(Collection<ServerPlayer> recipients, @Nullable Component tag, String label, @Nullable Component refusal) {

@@ -238,8 +238,8 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         boolean added = super.addToGoggleTooltip(tooltip, isPlayerSneaking);
         if (level == null || !level.isClientSide || !camafy$known) return added;
-        // of the energy at the server's top speed (Create's maxRotationSpeed: 256 by default; at the owner's 1024 the
-        // readout said 100% until the wheel was down to 256)
+        // of the energy at the server's top speed (Create's maxRotationSpeed: 256 by default; with it raised to 1024 the
+        // readout would otherwise say 100% until the wheel was down to 256)
         double stored = CreateFlywheels.storedShare(camafy$spin);
         tooltip.add(Component.literal("    ").append(Component.translatableWithFallback("camafy.create.flywheel.spin",
                 "Flywheel spin: %s RPM (%s%% of its top energy)", String.format(Locale.ROOT, "%.0f", Math.abs(camafy$spin)),
@@ -297,8 +297,8 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
      * adds up. Before 0.1.38 each wheel of a line was braked to the network's speed on its own (its surplus thrown away),
      * and a wheel whose take had overstressed the network dropped it the next tick and took it again the tick after: the
      * overstress flickered, Create counted every flicker against every block of the network (its flicker score, 5 a
-     * change), and the next speed change propagated from a wheel past 128 broke it (the owner's line of flywheels,
-     * several breaking at once).
+     * change), and the next speed change propagated from a wheel past 128 broke it (several of a line breaking
+     * at once).
      */
     @Unique
     private void camafy$serverTick() {
@@ -350,8 +350,8 @@ public abstract class FlywheelBlockEntityMixin extends KineticBlockEntity implem
                     towards = target;
                 } else {
                     // slower, or the other way round: it resists being spun up (inertia), loading the network in proportion
-                    // to how far behind the shaft it is (a whole line of wheels at once, each by its own slip: "trying to
-                    // turn the first will require a ton of stress units"), while it speeds up only as fast as what it
+                    // to how far behind the shaft it is (a whole line of wheels at once, each by its own slip: turning
+                    // the first one takes a lot of stress units), while it speeds up only as fast as what it
                     // follows lets it (the wheel before it in a line: the wave). A network that can't supply that
                     // overstresses (its machines stop and the wheels take what its sources give) until the wheels have
                     // caught up, once, as the load falls with their slip; switched off (flywheelSpinUpOverstresses), they

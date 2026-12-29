@@ -40,8 +40,8 @@ public record CloudShade(float r, float g, float b, float amount) {
         float dark = profile.skyDarkening();
         if (dark <= 0.0F) return NONE;
         if (dark <= 1.0F) return grey(0.6F, 0.95F * dark);
-        // a thunderstorm's clouds: dark grey, not vanilla's near-black 0.15 (vanilla darkens the whole sky's clouds
-        // and the sky with them; a local cell's black patch against bright clouds looked like a hole, 2026-10-26)
+        // A thunderstorm's clouds are dark grey, not vanilla's near-black 0.15: vanilla darkens the whole sky with them,
+        // while a local cell's black patch against bright clouds would look like a hole.
         return grey(Mth.lerp(Math.min(1.0F, dark - 1.0F), 0.6F, THUNDER_BRIGHTNESS), 0.95F);
     }
 

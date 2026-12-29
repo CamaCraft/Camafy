@@ -158,7 +158,7 @@ public final class BoltColours {
         }
     }
 
-    /** The coloured flash now, for the harness: its colour (-1: none) while it lights the sky. */
+    /** The coloured flash now, for tests: its colour (-1: none) while it lights the sky. */
     public static int currentFlash() {
         ClientLevel level = Minecraft.getInstance().level;
         return level != null && flash(level, 0.0F) > 0.0F ? flashColor : -1;

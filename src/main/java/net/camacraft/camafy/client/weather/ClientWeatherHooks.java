@@ -485,9 +485,8 @@ public final class ClientWeatherHooks {
      * modded fluid at the camera's block, or its entity blinded or in darkness (vanilla's mob-effect fog): the states
      * Distant Horizons 3.3 calls special and fogs fully ({@code isFogStateSpecial}, mirrored by
      * {@code client.render.DhLodNearClip.hiddenNow}, which then draws no LOD at all). A weather's fog and tint belong to the open air: under
-     * water a storm pulling the fog in thinned Distant Horizons' underwater fog to 1 - weight and the LODs showed through
-     * the water (the owner, 2026-10-30, with a dry lightning cell overhead: "I can see distant horizon LODs through water
-     * when I go underwater. They appear transparent").
+     * water a storm pulling the fog in would thin Distant Horizons' underwater fog to 1 - weight and the LODs would show
+     * through the water.
      */
     static boolean vanillaFogTakesOver(net.minecraft.client.Camera camera, net.minecraft.world.level.material.FogType type) {
         if (!CamafyClientConfig.weatherFogYieldsToVanillaFog()) return false;

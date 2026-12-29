@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * A connection's "packets a second" are counted per 20 ticks of the game loop that owns it ({@code tickSecond}), and
  * {@code rate-limit} in server.properties kicks by that figure. When the server thread freezes, the packets of the
- * whole freeze land in one such "second": a client sending 64 a second through a 36 s freeze was kicked at 713
- * (2026-11-12). Before the game averages them, the two counters are brought back to one second by the clock when the
+ * whole freeze land in one such "second": a client sending 64 a second through a 36 s freeze was kicked at 713.
+ * Before the game averages them, the two counters are brought back to one second by the clock when the
  * 20 ticks took longer than a second and a half ({@code [network] rateLimitByTheClock}). Plain injection at the head;
  * nothing is cancelled.
  */

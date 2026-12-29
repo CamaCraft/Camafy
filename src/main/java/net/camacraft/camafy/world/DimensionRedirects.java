@@ -35,9 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
- * Worlds whose travellers go somewhere else ({@code worlds.redirectedDimensions} in camafy-common.toml). The owner
- * (2026-10-24): "if someone goes to ad astra earth orbit, it would automatically put the player in the great unknown but
- * around earth".
+ * Worlds whose travellers go somewhere else ({@code worlds.redirectedDimensions} in camafy-common.toml).
  *
  * <ul>
  *   <li>An entry is {@code <from> -> <to>}, then optionally {@code near <body>} and {@code if <mod id>}: {@code from} as

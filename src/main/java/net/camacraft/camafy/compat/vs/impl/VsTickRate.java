@@ -137,9 +137,9 @@ public final class VsTickRate {
      * the game frames the game thread queues every tick (new and deleted ships, terrain updates, teleports, the
      * forces of the tick: applying one replaces the last one's forces) are still taken and applied, as the physics
      * tick would first do: left queued, VS counts them, and from 800 (40 frozen seconds) it sleeps a second per
-     * game tick ("Too many game frames in the game frame queue", the owner's main pack, 2026-10-27: "Can't keep up!
-     * 34954ms"). The drain is VS 2.4.11's own frame application reached by reflection ({@code FN.b(FG)}, found by its
-     * queue's element type); if that can't be set up the physics tick runs as normal, so the server never stalls.
+     * game tick ("Too many game frames in the game frame queue", then "Can't keep up!"). The drain is VS 2.4.11's
+     * own frame application reached by reflection ({@code FN.b(FG)}, found by its queue's element type); if that
+     * can't be set up the physics tick runs as normal, so the server never stalls.
      */
     public static void tickPhysics(PipelineAccess pipeline, double timeStep) {
         PhysicsWatch.begin();

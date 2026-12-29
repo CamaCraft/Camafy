@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * VMod 1.9's schematic preview (the toolgun's Schem mode) draws its blocks with its own render type,
  * {@code schematic_block}, whose state has a shader, blending, the lightmap and the overlay but no texture. Its shader
  * samples {@code Sampler0}, so the blocks took whatever texture the render type drawn just before them had left in
- * shader slot 0 (the owner: "rendered as either completely black or completely lavender"). Here the type gets the block
+ * shader slot 0 (rendering completely black or lavender). Here the type gets the block
  * atlas when VMod builds it, as vanilla's block types have ({@code vmod.schematicPreviewAtlas} in camafy-client.toml).
  * The builder is VMod's Kotlin lambda {@code RenderTypes.schematicBlock$lambda$2}; a VMod without it skips this.
  * By name ({@code @Pseudo}) and plain Mixin; applied only with VMod 1.9 ({@code CamafyMixinPlugin}).

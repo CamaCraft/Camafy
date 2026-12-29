@@ -231,10 +231,9 @@ if (bundleFlywheel) {
     tasks.matching { it.name == 'reobfJarJar' }.configureEach {
         doLast {
             def allJar = tasks.named('jarJar').get().archiveFile.get().asFile
-            // The metadata is edited on a copy and streamed back over the jar: a zip file system closing over the jar
-            // itself replaces it by rename, which Windows refuses while the reobf step's read handle on the jar is
-            // still open (2026-11-24: every build of 0.1.121 failed in ZipFileSystem.sync with "being used by another
-            // process"). A truncating write is allowed beside such a handle.
+            // The metadata is edited on a copy and streamed back over the jar. A zip file system closing over the jar itself
+            // replaces it by rename, which Windows refuses while the reobf step's read handle on the jar is still open; a
+            // truncating write is allowed beside such a handle.
             def work = new File(allJar.parentFile, allJar.name + '.meta.tmp')
             java.nio.file.Files.copy(allJar.toPath(), work.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             def fs = java.nio.file.FileSystems.newFileSystem(work.toPath(), (ClassLoader) null)

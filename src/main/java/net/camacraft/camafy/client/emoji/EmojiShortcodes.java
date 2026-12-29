@@ -69,9 +69,9 @@ public final class EmojiShortcodes {
     @Nullable
     private static Field enabled;
     private static boolean replacing;
-    /** How many codes were replaced this session (for the pack harness). */
+    /** How many codes were replaced this session (for tests). */
     private static int replaced;
-    /** Of those, how many in a command's message text, and how many times codes were offered there (for the pack harness). */
+    /** Of those, how many in a command's message text, and how many times codes were offered there (for tests). */
     private static int replacedInCommands;
     private static int offeredInCommands;
     /** Modern UI's codes that begin with a letter ({@code getEmojiShortcodes(char)}), and its undo state of a box. */

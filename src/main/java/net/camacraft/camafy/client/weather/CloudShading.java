@@ -75,8 +75,8 @@ public final class CloudShading {
     private static final double MAX_RANGE = 4096.0;
     /**
      * The shade is full inside this share of the cell's radius and gone at {@link #OUTER} times it: a wide, soft
-     * transition from a storm's clouds to the plain clouds round it (until 0.1.54 full to about 0.6 to 0.9 of the
-     * radius and gone at 1.12: the storm's edge showed as a seam in the sky, the owner's judgement 2026-10-26).
+     * transition from a storm's clouds to the plain clouds round it. A narrower transition shows the storm's edge as a
+     * seam in the sky.
      */
     private static final float INNER = 0.5F;
     /** The shade is gone at this share of the radius (well past the cell's edge: storm clouds overhang their rain). */
@@ -147,12 +147,12 @@ public final class CloudShading {
         }
     }
 
-    /** The fade the last cloud pass was drawn with (the harness reads it): 1 Backported Clouds' horizon fade, 0 the renderer's own. */
+    /** The fade the last cloud pass was drawn with (read by tests): 1 Backported Clouds' horizon fade, 0 the renderer's own. */
     public static int cloudFade() {
         return cloudFade;
     }
 
-    /** The blocks over a cloud at which a rain cloud has lost its shade in the last cloud pass, 0 for never (the harness reads it). */
+    /** The blocks over a cloud at which a rain cloud has lost its shade in the last cloud pass, 0 for never (read by tests). */
     public static float stormTopReach() {
         return stormTops;
     }
@@ -184,7 +184,7 @@ public final class CloudShading {
         }
     }
 
-    /** The planet below the last cloud pass's storm clouds ended at (the harness reads it): centre, half extent, alpha; "none" without one. */
+    /** The planet below the last cloud pass's storm clouds ended at (read by tests): centre, half extent, alpha; "none" without one. */
     public static String describePlanetBelow() {
         float[] p = planetBelow;
         return p[4] <= 0f && p[5] <= 0f ? "none" : String.format(java.util.Locale.ROOT, "centre %.1f %.1f %.1f half %.1f alpha %.2f ground %.2f", p[0], p[1], p[2], p[3], p[4], p[5]);
@@ -272,7 +272,7 @@ public final class CloudShading {
         fogForPass = pass + 1;
     }
 
-    /** The last cloud pass's weather fog, for the harness: start, end (blocks), amount, sky cover. */
+    /** The last cloud pass's weather fog, for tests: start, end (blocks), amount, sky cover. */
     public static String describeFog() {
         return String.format(java.util.Locale.ROOT, "%.1f-%.1f x%.2f cover %.2f", CLOUD_FOG[0], CLOUD_FOG[1], CLOUD_FOG[2], CLOUD_FOG[3]);
     }
@@ -285,12 +285,12 @@ public final class CloudShading {
         return inPass && usable && shadesCells && shadedPass >= pass - 1 && Minecraft.getInstance().isSameThread();
     }
 
-    /** The cells shaded in the last cloud pass (the harness reads it). */
+    /** The cells shaded in the last cloud pass (read by tests). */
     public static int cellsShaded() {
         return lastCellCount;
     }
 
-    /** The last pass's uniforms, for the harness: per cell its centre from the camera, radii, shade. */
+    /** The last pass's uniforms, for tests: per cell its centre from the camera, radii, shade. */
     public static String describe() {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < lastCellCount; i++) {
@@ -300,7 +300,7 @@ public final class CloudShading {
         return b.toString();
     }
 
-    /** Draws done with a storm cloud shader since the game started (the harness reads it). */
+    /** Draws done with a storm cloud shader since the game started (read by tests). */
     public static int shadedDraws() {
         return shadedTotal;
     }

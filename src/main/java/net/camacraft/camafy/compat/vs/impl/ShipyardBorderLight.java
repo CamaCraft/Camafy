@@ -23,14 +23,11 @@ import java.util.WeakHashMap;
 /**
  * Valkyrien Skies ship faces drawn black next to a chunk border in the shipyard ({@code valkyrienSkies.shipyardBorderLight}).
  *
- * <p>The owner (2026-10-10, the main pack): one-block ships and chairs with whole faces pitch black by day. In the main
- * pack (vanilla's light engine; the small test pack runs Starlight and never shows it) the air cells next to a ship's
- * blocks that lie in the NEXT chunk of the shipyard were found at sky and block light 0 on the server, and the client
- * had the same (pack harness {@code instrender}, its {@code light} record: 2 to 9 of every 48 cells round eight one-block
- * ships; Valkyrien Skies centres a ship on a chunk corner, so even a one-block ship has two faces across a border). A
- * face takes the light of the cell in front of it: Valkyrien Skies' draw and the instanced draw both showed those faces
- * black. The same with {@code shipyardChunksWithoutHalo} off. Those chunks' light was never brought up to date with
- * the ship next to them.</p>
+ * <p>Without this, small ships can show whole faces pitch black by day. With vanilla's light engine (Starlight is not
+ * affected), air cells next to a ship's blocks that lie in the next chunk of the shipyard can stay at sky and block
+ * light 0 on server and client: those chunks' light is never brought up to date with the ship next to them. A face
+ * takes the light of the cell in front of it, and Valkyrien Skies centres a ship on a chunk corner, so even a
+ * one-block ship has two faces across a border. Happens with {@code shipyardChunksWithoutHalo} off too.</p>
  *
  * <p>Once a loaded ship's own chunks are all in, and again ten seconds later, each air cell next to one of its blocks
  * across a chunk border is handed to the light engine to be worked out again ({@code LevelLightEngine.checkBlock}): an
@@ -89,7 +86,7 @@ public final class ShipyardBorderLight {
         PASSES.clear();
     }
 
-    /** Cells handed to the light engine since start (for the pack harness). */
+    /** Cells handed to the light engine since start (for tests). */
     public static long cellsChecked() {
         return cellsChecked;
     }

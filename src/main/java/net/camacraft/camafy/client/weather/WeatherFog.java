@@ -188,7 +188,7 @@ public final class WeatherFog {
         return (float) Math.exp(Mth.lerp(t, Math.log(Math.max(0.5, from)), Math.log(Math.max(0.5, to))));
     }
 
-    /** For the harness: the latest setup, as "weather near-far (base near-far) w=weight pulls=n scale=s". */
+    /** For tests: the latest setup, as "weather near-far (base near-far) w=weight pulls=n scale=s". */
     public static String describe() {
         return String.format(Locale.ROOT, "%s %.1f-%.1f (%.1f-%.1f) w=%.3f pulls=%d scale=%.2f",
                 active ? "weather" : "plain", near, far, baseNear, baseFar, weight, pulls, scale);

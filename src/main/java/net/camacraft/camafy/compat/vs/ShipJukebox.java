@@ -23,9 +23,8 @@ import java.util.function.Supplier;
 
 /**
  * A jukebox that becomes part of a Valkyrien Skies ship while it plays ({@code valkyrienSkies.jukeboxesFollowShips}).
- * The owner's report: "When I put a disc in a jukebox and then turn that jukebox into a ship while the music is playing,
- * the music keeps playing from the position the static jukebox was at before being turned into a ship, and I can't
- * stop it until it ends on its own."
+ * Without it, a jukebox assembled into a ship while playing keeps sounding at its old place and can't be
+ * stopped until the song ends.
  *
  * <p><b>Cause.</b> A client plays a disc where the server's "record started" event put it, keyed by that block
  * position, and stops it only on a "record stopped" event for the same position. Valkyrien Skies moves an assembled
@@ -73,7 +72,7 @@ public final class ShipJukebox {
 
     private ShipJukebox() {}
 
-    /** -Dcamafy.jukeboxesFollowShips=false turns it off for a run (the harness's before/after). */
+    /** -Dcamafy.jukeboxesFollowShips=false turns it off for a run (before/after tests). */
     private static final boolean FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.jukeboxesFollowShips"));
 
     public static boolean enabled() {
@@ -84,7 +83,7 @@ public final class ShipJukebox {
         clientSink = sink;
     }
 
-    /** Discs resumed on ships so far (for the harness). */
+    /** Discs resumed on ships so far (for tests). */
     public static int announcedCount() {
         return announced;
     }

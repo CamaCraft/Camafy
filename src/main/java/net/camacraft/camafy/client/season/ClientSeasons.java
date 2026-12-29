@@ -71,8 +71,8 @@ public final class ClientSeasons {
         if (cycle <= 0 || cycle != yearTicks) return;
         Map<Object, Integer> counters = sereneCounters();
         if (counters == null) return;
-        // Serene Seasons' own client step sees the sub-season it lands on and re-renders the world for its colours itself
-        // (harness seasons_tint, 2026-11-09: a field recoloured as one after a six-sub-season jump, with no re-render from here)
+        // Serene Seasons' own client step sees the sub-season it lands on and re-renders the world for its colours itself,
+        // even after a jump of several sub-seasons, so no re-render is needed from here.
         counters.put(dimension, (int) Math.floorMod(position - 1L, (long) cycle));
     }
 

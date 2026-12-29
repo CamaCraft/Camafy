@@ -48,7 +48,7 @@ import java.util.UUID;
 /**
  * Camafy's redstone bridge ({@link ShipRedstone}) with real Valkyrien Skies ships: a ship block counts for
  * redstone as if it stood in the world cell its centre is in, and a world block shows in the ship cell its
- * centre is in. The owner's two cases first: a raft carrying a redstone block moved past a world lamp, a
+ * centre is in. Two cases first: a raft carrying a redstone block moved past a world lamp, a
  * piston and a door, each switching on as it passes and off as it leaves; and a raft carrying a lamp moved
  * beside a world redstone block. Then a world lever working a piston on a raft, two rafts, and a turned
  * raft. Ships are pinned (static) and moved by VS's own teleport, so every step lands exactly.
@@ -315,7 +315,7 @@ public class RedstoneBridgeGameTests {
                 .thenSucceed();
     }
 
-    /** The owner's case (0.1.22): a raft's redstone block resting right on world dust lights that dust and its line. */
+    /** A raft's redstone block resting right on world dust lights that dust and its line (0.1.22). */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
     public static void aRedstoneBlockRestingOnDustLightsTheLine(GameTestHelper helper) {
         Scene scene = Scene.open(helper, 8);
@@ -409,7 +409,7 @@ public class RedstoneBridgeGameTests {
                 .thenSucceed();
     }
 
-    // ---- the world working a ship (0.1.28: the owner's button beside a piston ship) ----------------
+    // ---- the world working a ship (0.1.28: a button beside a piston ship) ----------------------------
 
     /** A world stone button on the floor beside a raft's piston: pressing it fires the piston, its release retracts it. */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
@@ -439,8 +439,8 @@ public class RedstoneBridgeGameTests {
     }
 
     /**
-     * The owner's case as it happens in play: a free (unpinned) piston ship set down on the ground beside a world
-     * button, left to come to rest under Valkyrien Skies' physics, then the button pressed.
+     * As it happens in play: a free (unpinned) piston ship set down on the ground beside a world button, left to come to
+     * rest under Valkyrien Skies' physics, then the button pressed.
      */
     @GameTest(template = FLOOR, batch = BATCH, timeoutTicks = TIMEOUT)
     public static void aFreeShipRestingBesideAButtonHearsIt(GameTestHelper helper) {
@@ -467,6 +467,7 @@ public class RedstoneBridgeGameTests {
                 .thenWaitUntil(() -> helper.assertTrue(extended(scene.level, raft.shipBlock), "the resting ship's piston didn't fire when "
                         + "the world button beside it was pressed (" + raft.where() + ")"))
                 .thenExecute(() -> report(scene, "piston out on the free ship: " + raft.where()))
+                .thenExecute(() -> raft.ship.setStatic(true)) // (left free it falls out of the world once its ground unloads)
                 .thenWaitUntil(() -> helper.assertFalse(extended(scene.level, raft.shipBlock), "the free ship's piston stayed out after the "
                         + "button let go"))
                 .thenExecute(() -> report(scene, "done"))

@@ -14,9 +14,9 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * left unmuffled for part of a tick. The call wrapped is the engine's own check that the sound is
  * still playing.
  */
-@Mixin(SoundEngine.class)
+@Mixin(value = SoundEngine.class, priority = 900)
 public abstract class SoundEngineTickMixin {
-    @Redirect(method = "tickNonPaused", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/sounds/ChannelAccess$ChannelHandle;isStopped()Z"))
+    @Redirect(method = "tickNonPaused", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/sounds/ChannelAccess$ChannelHandle;isStopped()Z"), require = 0)
     private boolean camafy$reassertAudioEffects(ChannelAccess.ChannelHandle handle) {
         boolean stopped = handle.isStopped();
         if (!stopped) AudioEffects.onEngineTick(handle);

@@ -36,14 +36,13 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Team voice's routing ({@code compat.voicechat.VoiceRouting}) with players at set places, as the owner decided it
- * (COMMS_PLAN.md, 2026-10-30): a faction is heard within 128 blocks (127 in, 129 out, another dimension out, nobody
- * else near the speaker), a match team anywhere (100,000 blocks off and in the Nether), proximity voice is left to Simple
- * Voice Chat, eliminated players are heard only by each other (positional at Simple Voice Chat's talk and whisper
- * distances, and by every eliminated player on the team key) while the living stay Simple Voice Chat's, team voice
- * with no team or nobody in reach reaches nobody, and a player standing on a Valkyrien Skies ship (at shipyard
- * coordinates near x -28,000,000) counts where the ship is. Simple Voice Chat isn't on the dev runtime: the plugin that
- * applies these decisions is covered by the harness scenario {@code voice_team}.
+ * Team voice's routing ({@code compat.voicechat.VoiceRouting}) with players at set places: a faction is heard within
+ * 128 blocks (127 in, 129 out, another dimension out, nobody else near the speaker), a match team anywhere (100,000
+ * blocks off and in the Nether), proximity voice is left to Simple Voice Chat, eliminated players are heard only by
+ * each other (positional at Simple Voice Chat's talk and whisper distances, and by every eliminated player on the team
+ * key) while the living stay Simple Voice Chat's, team voice with no team or nobody in reach reaches nobody, and a
+ * player standing on a Valkyrien Skies ship (at shipyard coordinates near x -28,000,000) counts where the ship is.
+ * Simple Voice Chat isn't on the dev runtime, so the plugin that applies these decisions is not covered here.
  */
 @GameTestHolder(Camafy.MODID)
 @PrefixGameTestTemplate(false)

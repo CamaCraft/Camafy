@@ -9,10 +9,12 @@ import net.camacraft.camafy.compat.vs.ShipLerp;
 import net.camacraft.camafy.compat.vs.ShipRef;
 import net.camacraft.camafy.compat.vs.Ships;
 import net.camacraft.camafy.compat.vs.VsBackend;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -41,6 +43,7 @@ import org.valkyrienskies.core.api.world.ServerShipWorld;
 import org.valkyrienskies.core.api.world.ShipWorld;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 import org.valkyrienskies.mod.common.BlockStateInfo;
+import org.valkyrienskies.mod.common.PlayerUtil;
 import org.valkyrienskies.mod.common.VSGameUtilsKt;
 import org.valkyrienskies.mod.common.util.EntityDragger;
 import org.valkyrienskies.mod.common.util.EntityDraggingInformation;
@@ -54,6 +57,7 @@ import java.util.NoSuchElementException;
 import java.util.OptionalDouble;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
+import java.util.function.Supplier;
 
 /**
  * The facade's backend, loaded by name only when VS is present. Thin: the ship logic lives in
@@ -130,6 +134,16 @@ public final class VsBackendImpl implements VsBackend {
             ship.getTransform().getWorldToShip().transformPosition(x, y, z, local);
             out.accept(local.x, local.y, local.z);
         });
+    }
+
+    @Override
+    public <T> T inShipFrame(Player player, BlockPos pos, Supplier<T> what) {
+        PlayerUtil.transformPlayerTemporarily(player, player.level(), pos);
+        try {
+            return what.get();
+        } finally {
+            PlayerUtil.untransformPlayer(player);
+        }
     }
 
     @Override
@@ -389,6 +403,14 @@ public final class VsBackendImpl implements VsBackend {
     }
 
     @Override
+    public void setReportedOnShip(Entity entity, @Nullable Vec3 place) {
+        EntityDraggingInformation info = VsTyped.dragInfo(entity);
+        if (info == null) return;
+        info.setServerRelativePlayerPosition(place == null ? null : new org.joml.Vector3d(place.x, place.y, place.z));
+        info.setServerRelativePlayerYaw(null);
+    }
+
+    @Override
     public long lastShipId(Entity entity) {
         EntityDraggingInformation info = VsTyped.dragInfo(entity);
         Long id = info == null ? null : info.getLastShipStoodOn();
@@ -406,6 +428,19 @@ public final class VsBackendImpl implements VsBackend {
         info.setTicksSinceStoodOnShip(0);
         // VS's own escape hatch for its collision-mismatch wipe of the standing state
         info.setIgnoreNextGroundStand(true);
+        return true;
+    }
+
+    @Override
+    public boolean stepOff(Entity entity, long shipId) {
+        EntityDraggingInformation info = VsTyped.dragInfo(entity);
+        if (info == null) return false;
+        Long current = info.getLastShipStoodOn();
+        if (current == null || current != shipId) info.setLastShipStoodOn(shipId);
+        info.setTicksSinceStoodOnShip(0); // (disarms the boarding impulse as well)
+        info.setAddedMovementLastTick(new org.joml.Vector3d()); // from before the ride
+        // VS notes only at the end of its drag pass whether a body is mounted, and would leave it out of this tick's
+        info.setMountedToEntity(false);
         return true;
     }
 

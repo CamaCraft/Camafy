@@ -34,8 +34,7 @@ import java.util.regex.Pattern;
  * {@code getDepthFar} to it alone) drew the glass with thin streaks: the depths come from a projection without a far
  * plane, and working them back as if it had one, however far, did not fit the pass.
  *
- * <p>Found with the pack harness' {@code create_glass} by leaving mods out: gone without VS Genesis, gone with Flywheel
- * 1.0.5 (which has no such pass), and the game's far distance read as infinity. Switch:
+ * <p>Flywheel 1.0.5 has no such pass and is not affected. Switch:
  * {@code -Dcamafy.flywheelFarPlane=false}. Only with Flywheel 1.0.x ({@code CamafyMixinPlugin}).
  */
 public final class FlywheelFarPlane {

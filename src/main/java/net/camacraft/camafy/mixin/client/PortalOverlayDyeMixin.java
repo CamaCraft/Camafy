@@ -18,8 +18,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 @Mixin(Gui.class)
 public abstract class PortalOverlayDyeMixin {
     @ModifyArg(method = "renderPortalOverlay(Lnet/minecraft/client/gui/GuiGraphics;F)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;blit(IIIIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;)V"),
-            index = 5)
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;blit(IIIIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;)V"))
     private TextureAtlasSprite camafy$dyedPortalOverlay(TextureAtlasSprite sprite) {
         return DyedPortalsClient.overlaySprite(sprite);
     }

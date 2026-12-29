@@ -108,6 +108,7 @@ public final class Camafy {
         net.camacraft.camafy.skin.PlayerSkins.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // another signed skin on a player, camafy:skin (0.1.134; nothing until a mod sets one)
         net.camacraft.camafy.protection.LoginProtection.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch login_protection: protected until in control after a login, a hop or a dimension change, camafy:protection (0.1.129)
         net.camacraft.camafy.compat.digging.DigSync.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch multimine_digging: digs of blocks that stay (TreeChop) kept in step with Multimine (0.1.138)
+        net.camacraft.camafy.compat.fallingtrees.TreeHandOver.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // patch fallingtrees_treechop: Falling Trees 1.x fells what TreeChop chopped through (0.1.170)
         net.camacraft.camafy.restraint.BoundPlayers.init(net.minecraftforge.common.MinecraftForge.EVENT_BUS); // bound players: their pose, hands and chain on every client, camafy:bound (0.1.158; nothing until a mod binds one)
         if (FMLEnvironment.dist.isClient()) CamafyClient.init(context);
         logBundledLibraries();

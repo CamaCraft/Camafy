@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Combat tags: a player who hurts another player, or is hurt by one, is <em>in combat</em> for {@code combat.tagSeconds}
- * (the owner's rules, 2026-10-24). Arrows, potions, TNT a player lit and a pet's bites count as their player's; mobs never
+ * Arrows, potions, TNT a player lit and a pet's bites count as their player's; mobs never
  * tag. While in combat a player can't use the network's hub portals, {@code /hub} or transfers (CamaCraft Networking asks
  * {@link #refusal}), can't be teleported by commands or Waystones, and logging out leaves a body ({@link CombatBodies}).
  * Ender pearls, chorus fruit and elytra stay allowed unless switched off. {@code [combat]} in {@code camafy-common.toml},

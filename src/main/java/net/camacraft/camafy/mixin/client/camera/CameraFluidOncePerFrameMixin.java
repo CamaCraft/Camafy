@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * {@link Camera#getFluidInCamera()} answered once per camera state while a level is drawn ({@link FluidInCamera},
  * {@code render.fluidInCameraOncePerFrame}). Priority 2000: applied after other mods' injections into the method, so the
- * answer kept at its returns is the one they leave (none in the owner's packs inject there: Clockwork and Valkyrien Skies
+ * answer kept at its returns is the one they leave (Clockwork and Valkyrien Skies
  * wrap its block reads, which run inside, and VS's sealed-area grace wraps the whole method, which runs outside).
  * Vivecraft's {@code XRCamera} overrides the method with a null-level check and calls this one, so its camera is covered.
  */

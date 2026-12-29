@@ -18,11 +18,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * colour, one minus the source colour) every frame the camera is in first person, whether or not it draws anything,
  * and returns with it still set. Whatever the HUD draws after it with blending only switched on, not set, is then
  * drawn inverted against what lies under it: the status effect icons (vanilla's {@code Gui.renderEffects}, and Spiffy
- * HUD's vanilla-like effects element, which the main pack uses) came out washed into their frames, as if transparent.
+ * HUD's vanilla-like effects element) came out washed into their frames, as if transparent.
  * With Gnetum the indicator is drawn straight to the screen before the cached HUD, so it reached every cached element
  * of the first pass. The vanilla crosshair ends with {@code RenderSystem.defaultBlendFunc()}; the indicator now does
  * too. Plain Mixin, by name ({@code @Pseudo}), client only, applied only with Twilight Forest 4.3
- * ({@code CamafyMixinPlugin}). Harness {@code hud_effects}.
+ * ({@code CamafyMixinPlugin}).
  */
 @Pseudo
 @Mixin(targets = "twilightforest.client.renderer.TFOverlays", remap = false)

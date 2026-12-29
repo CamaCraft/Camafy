@@ -15,13 +15,13 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Writes down in the log when a ship starts turning far faster than anything flown does. A ship was seen in VS Genesis' space
- * at 328 rad/s, stopped dead a few blocks from where it arrived, and no flight tried in the harness gave more than 17: a ship
- * through the exit at 473 m/s keeps its spin exactly, air at that speed lifts a small spin to about 7 rad/s and no further, and
- * the physgun's hold can't pass 16. So this records the moment it happens: the speed and spin a quarter of a second before
- * and at that moment, the ship's scale, whether it was static and whether a physgun held it, and a line for each Genesis
- * travel. Four times a second, reading two numbers per loaded ship; a line only on crossing {@value #SPIN} rad/s and on each
- * doubling after. It changes nothing in the game. {@code -Dcamafy.shipSpinWatch=false} turns it off. Since 0.1.78.
+ * Writes down in the log when a ship starts turning far faster than anything flown does. A ship can reach
+ * hundreds of rad/s in VS Genesis' space, far beyond what flight (about 17 rad/s), air drag (about 7) or the
+ * physgun's hold (16) give. So this records the moment it happens: the speed and spin a quarter of a second
+ * before and at that moment, the ship's scale, whether it was static and whether a physgun held it, and a line
+ * for each Genesis travel. Four times a second, reading two numbers per loaded ship; a line only on crossing
+ * {@value #SPIN} rad/s and on each doubling after. It changes nothing in the game.
+ * {@code -Dcamafy.shipSpinWatch=false} turns it off. Since 0.1.78.
  */
 public final class ShipSpinWatch {
     private static final boolean FORCED_OFF = "false".equalsIgnoreCase(System.getProperty("camafy.shipSpinWatch"));

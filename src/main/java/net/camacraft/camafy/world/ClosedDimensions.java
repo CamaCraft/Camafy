@@ -37,13 +37,12 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Dimensions nobody may travel into, while they stay registered and loaded ({@code worlds.closedDimensions} in
- * camafy-common.toml, the {@code /dimensions} command). The owner (2026-10-24): "I want to disable ad astra earth orbit
- * when vs genesis is installed. it doesn't make sense for players to be able to go into that dimension."
+ * camafy-common.toml, the {@code /dimensions} command).
  *
  * <ul>
  *   <li>An entry is a dimension as {@link Dimensions#matches} reads it (an id, {@code *} wildcards, {@code type:},
  *   {@code kind:}), optionally followed by {@code if <mod id>}: closed only while that mod is loaded. The default is
- *   empty: Ad Astra's Earth orbit, the owner's first example, is redirected to Genesis' space instead
+ *   empty: Ad Astra's Earth orbit is redirected to Genesis' space instead
  *   ({@link DimensionRedirects}), which comes first.</li>
  *   <li>Any travel into a closed dimension is refused (Forge's {@code EntityTravelToDimensionEvent}: portals, Ad Astra's
  *   rockets, {@code /execute in ... tp}, every mod that changes an entity's world the Forge way), and a player is told so,

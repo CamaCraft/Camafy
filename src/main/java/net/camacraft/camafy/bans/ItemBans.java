@@ -25,11 +25,8 @@ import java.util.Objects;
 
 /**
  * Item bans: items an operator bans from the server, with the kinds of ban they pick ({@link BanKind}: recipes,
- * inventories, pickups, use, placing, JEI, the creative tabs; all by default). The owner (2026-11-02): a server mod
- * "that allows admins/op to blacklist an item, which removes it from people's inventories, removes the crafting
- * recipe, and removes it from JEI ... An OP/Admin should be able to specify the type of item banning (all by default
- * but could be recipe, inventory, jei, etc). It would be cool if the ban lists were easily transferable to other
- * servers via the ban list file."
+ * inventories, pickups, use, placing, JEI, the creative tabs; all by default). The list is a file that can be copied
+ * to another server.
  *
  * <p>The list in force is one immutable snapshot ({@link #current}), read from {@link BanFile} when a server starts
  * (at the data-pack load), on {@code /reload}, on {@code /itemban reload} and whenever the file's modification time

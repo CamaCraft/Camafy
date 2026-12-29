@@ -56,11 +56,15 @@ import java.util.function.UnaryOperator;
  * <ul>
  * <li>Every call is asynchronous and nothing in it waits on the server thread; its future always completes with a
  *     {@link StorageResult} (never exceptionally) and may complete on any thread: go back to the server thread
- *     ({@code server.execute}) before touching the world.</li>
+ *     ({@code server.execute}) before touching the world. Don't wait for one answer inside another's callback: the two
+ *     may need the same thread.</li>
  * <li>{@link #put} is compare-and-set: it names the version it read ({@link #ANY_VERSION} for none, 0 for "only while
  *     there is no record") and is refused ({@link StorageResult.Status#CONFLICT}) when another server changed the record
  *     since. {@link #update} reads, changes and puts, trying again on a conflict. {@link #add} and {@link #transfer}
  *     change a number in one step on the store and never take it below a floor.</li>
+ * <li>Calls for one record are carried out in the order they were made ({@link #transfer} counts for the payer's), and
+ *     its changes are heard in that order. Between the two steps of an {@link #update} another call may come in; it then
+ *     tries again. Calls for different records have no order.</li>
  * <li>{@link #cached} is the last record a read, a change or a notice from another server brought, for what is shown;
  *     decide from a fresh read. {@link #listen} hears changes, made here or on other servers, on the server thread.</li>
  * <li>A namespace is registered by the mod that owns it ({@link #namespace}); calls for others are refused.</li>

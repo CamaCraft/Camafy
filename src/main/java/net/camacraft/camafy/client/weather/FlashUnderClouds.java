@@ -34,7 +34,7 @@ public final class FlashUnderClouds {
         return 0;
     }
 
-    /** For the harness: how often a flash was answered with none. */
+    /** For tests: how often a flash was answered with none. */
     public static long hidden() {
         return hidden;
     }

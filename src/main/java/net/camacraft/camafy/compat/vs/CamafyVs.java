@@ -70,6 +70,10 @@ public final class CamafyVs {
         MinecraftForge.EVENT_BUS.addListener(ShipPathCommand::onRegister);
         // A restart path's jump leaves its riders where they are: their clients are told first (camafy:shippath, 0.1.138).
         ShipPathNet.register();
+        // Whoever gets out of a vehicle on a moving ship is told its place on the ship (camafy:aboard; patch vs_getting_out).
+        AboardPlace.register();
+        MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST, AboardPlace::onMount);
+        MinecraftForge.EVENT_BUS.addListener(AboardPlace::onServerTick);
         // Ships drift with the current of the water they float in (valkyrienSkies.shipsDriftInCurrents).
         MinecraftForge.EVENT_BUS.addListener(ShipCurrents::onLevelTick);
         MinecraftForge.EVENT_BUS.addListener(ShipCurrents::onLevelUnload);
