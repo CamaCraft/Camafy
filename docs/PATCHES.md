@@ -16,6 +16,8 @@ A patch turns itself on when one of your mods needs it. The last column of the l
 
 `/camafy patches` shows which patches are on and why. `/camafy patches <id>` shows a single one.
 
+A patch for another mod is written for the version line it was tested with, for example Create 6.0. With another version of that mod, Camafy leaves the patch out even when it is on: the game still starts, and the mod runs without the patch. A few simple patches work with any version.
+
 For a test you can override the file with JVM arguments: `-Dcamafy.disablePatches=false`, `-Dcamafy.enabledPatches=a,b` and `-Dcamafy.disabledPatches=a,b`.
 
 ## Patches with more settings

@@ -1,18 +1,19 @@
 # Camafy
 
-The shared library of the CamaCraft mods for Minecraft Forge 1.20.1. It adds no blocks or items. Install it when another mod asks for it.
+Camafy is two things in one mod for Minecraft Forge 1.20.1: the library that the CamaCraft mods are built on, and a master patch with optional fixes and features for Minecraft and many other mods. It adds no blocks or items. Install it when another mod asks for it, or for its patches and tools.
 
 ## Features
 
 Server admins and modpack makers can also use Camafy directly:
 
-- Freeze, step or speed up the game with the `/tick` command from Minecraft 1.20.4.
+- Freeze, step or speed up the game with the `/tick` command from Minecraft 1.20.3.
 - Ban items and change the stats of weapons, tools and armor in game.
 - Send announcements and countdowns, now or at set times, and greet new players.
 - Show news and patch notes from your website in the game.
 - Share player data between servers through a hub or a database.
 - Give staff single commands with LuckPerms instead of operator status.
 - Require or forbid mods on the client.
+- Define your own screens on the server and open them on a player's game, from a JSON file, a KubeJS script or Java. Themes for them may come later. See [docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md).
 - Turn on more than 160 patches for Minecraft and other mods. Some fix bugs. Others add features such as local chat, combat logging and redstone between ships and the world.
 
 ## Installation
@@ -22,6 +23,8 @@ Camafy needs Forge 47.4 or later. Put the jar in the `mods` folder next to the m
 ## Patches
 
 All patches are off by default. To turn them all on, set `disablePatches = false` in `config/camafy-common.toml` on the server and on every client, then restart. You can also turn on single patches by name. [docs/PATCHES.md](docs/PATCHES.md) shows how and lists them all.
+
+A patch for another mod is written for the version line it was tested with. When that mod updates past it, Camafy leaves the patch out: the game still starts, and the mod runs without the patch.
 
 ## Commands
 
@@ -60,7 +63,7 @@ Run `./gradlew publishToMavenLocal` in this folder first. Then add these lines t
 `gradle.properties`:
 
 ```properties
-camafy_version=0.1.168
+camafy_version=0.1.170
 ```
 
 `build.gradle`:
@@ -81,7 +84,7 @@ dependencies {
 [[dependencies.yourmod]]
     modId="camafy"
     mandatory=true
-    versionRange="[0.1.168,0.2)"
+    versionRange="[0.1.170,0.2)"
     ordering="AFTER"
     side="BOTH"
 ```

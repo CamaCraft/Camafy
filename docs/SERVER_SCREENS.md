@@ -417,6 +417,10 @@ Both permissions need operator level 2. Put an id with `#` in quotes: `/screen u
 | A web address | 512 characters |
 | Text to copy | 4096 characters |
 
+## Planned
+
+- **Themes.** Every screen has the same look today, and a screen can only pick its `accent` color. Themes that a server or a pack defines (colors, panels, button styles) may come later. Nothing of this exists yet.
+
 ## Buttons in the trading screen
 
 `MerchantButtons` adds buttons to the screen of villagers and wandering traders:
