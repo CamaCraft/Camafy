@@ -118,7 +118,7 @@ This list is generated from `patch/Patches.java`. Don't edit it here.
 | `genesis_willow_planks` | Withering Willow planks have a texture that other mods can use. | `genesis` | `camafy.genesisWillowPlanks` |  |
 | `genesis_sleep_morning` | Sleeping through the night ends at sunrise in the world you sleep in. | `genesis` | `camafy.genesisSleepMorning` |  |
 
-### Seasons and Distant Horizons (21)
+### Seasons and Distant Horizons (22)
 
 | Patch | What it does | Acts on | Older switch | Needed by |
 |---|---|---|---|---|
@@ -132,6 +132,7 @@ This list is generated from `patch/Patches.java`. Don't edit it here.
 | `dh_liquid_colors` | Liquids from other mods have their own color in the distance. | `distanthorizons` |  |  |
 | `dh_tint_blocks` | Grass and ferns of some mods no longer turn gray in the distance. | `distanthorizons` | `camafy.dhTintBlocks` |  |
 | `dh_lod_columns` | Floating blocks and treetops no longer stretch down to the ground in the distance. | `distanthorizons` | `camafy.dhLodColumns` `camafy.dhLodColumnGap` |  |
+| `dh_chunk_garbage` | Distant Horizons no longer fills the memory where the ground itself gives light, such as Dimensional Doors' Limbo. | `distanthorizons` | `camafy.dhChunkGarbage` |  |
 | `dh_weather_fog_terrain` | Distant terrain no longer shows through the fog of a weather. | `distanthorizons` `embeddium` |  |  |
 | `effect_fog_terrain` | Distant terrain no longer shows through walls during darkness and blindness. | `embeddium` |  |  |
 | `effect_sky_hidden` | The sky is hidden during darkness and blindness, also on the planets of VS Genesis. | `minecraft` |  |  |
@@ -163,7 +164,7 @@ This list is generated from `patch/Patches.java`. Don't edit it here.
 | `thirst_untagged_water` | Water buckets from creative mode, kits or shops no longer crash the server in a furnace. | `thirst` |  |  |
 | `thirst_skyroot_bucket` | The Aether's Skyroot bucket keeps the purity of the water you scoop up with it. | `thirst` `aether` |  |  |
 
-### Other mods (62)
+### Other mods (63)
 
 | Patch | What it does | Acts on | Older switch | Needed by |
 |---|---|---|---|---|
@@ -226,6 +227,7 @@ This list is generated from `patch/Patches.java`. Don't edit it here.
 | `vanilla_backport_dry_foliage` | Vanilla Backport's leaf litter uses less memory. | `vanillabackport` |  |  |
 | `vanilla_backport_bundle_packets` | Bundles of Vanilla Backport no longer get players kicked for sending too many packets. | `vanillabackport` |  |  |
 | `dimdoors_packet_direction` | Particles and effects of Dimensional Doors work on dedicated servers. | `dimdoors` | `camafy.dimdoorsPackets` |  |
+| `dimdoors_every_door` | Dimensional Doors copies every mod's doors, so a server and a client with other mod lists agree on them. | `dimdoors` |  |  |
 | `panorama_screens_spin` | The panorama of Panorama Screens no longer spins fast after a pause in loading. | `panorama_screens` |  |  |
 | `panorama_wide_fov` | Panoramas aren't stretched on ultrawide screens. | `minecraft` `fancymenu` |  |  |
 | `waterframes_links` | Players can only save links from allowed websites in WaterFrames blocks. | `waterframes` |  |  |
@@ -293,6 +295,6 @@ This list is generated from `patch/Patches.java`. Don't edit it here.
 | `browser_links` | Web links open in a browser inside the game. Payment and login pages still open in your normal browser. | `rinku` | `camafy.browserLinks` |  |
 | `rinku_downloads` | Downloads in the in-game browser are blocked, because they crash the game. | `rinku` | `camafy.rinkuDownloads` |  |
 
-180 patches.
+182 patches.
 
 <!-- patches:end -->

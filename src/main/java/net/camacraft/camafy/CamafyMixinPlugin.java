@@ -274,6 +274,10 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             // 0.1.113: Streams Reflowing 2.17's splashes found by their particle type (client.compat.streamsreflowing.StreamSplashes)
             return modVersionStartsWith("streamsreflowing", "2.17.");
         }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.doorcopies.")) {
+            // 0.1.171: Dimensional Doors 5.4 copies every door, whatever order the mods register in (compat.dimdoors.DoorCopies)
+            return modVersionStartsWith("dimdoors", "5.4.");
+        }
         if (mixinClassName.startsWith("net.camacraft.camafy.mixin.dimdoors.")) {
             // 0.1.115: Dimensional Doors 5.4's clientbound packets sent from a dedicated server (compat.dimdoors.DimDoorsPackets)
             return modVersionStartsWith("dimdoors", "5.4.") && !"false".equals(System.getProperty("camafy.dimdoorsPackets"));
@@ -403,6 +407,11 @@ public final class CamafyMixinPlugin implements IMixinConfigPlugin {
             // written against DH 3.4's two tint stand-ins (the same in 3.5); its own gate, before the package's
             return (modVersionInLine("distanthorizons", "3.4") || modVersionInLine("distanthorizons", "3.5"))
                     && !"false".equals(System.getProperty("camafy.dhTintBlocks"));
+        }
+        if (mixinClassName.startsWith("net.camacraft.camafy.mixin.distanthorizons.")) {
+            // 0.1.172: DH's list of a chunk's light sources and its chunk positions' hash without their garbage: written against
+            // DH 3.5.0's ChunkWrapper_forge and DhChunkPos
+            return modVersionInLine("distanthorizons", "3.5") && !"false".equals(System.getProperty("camafy.dhChunkGarbage"));
         }
         if (mixinClassName.equals("net.camacraft.camafy.mixin.client.distanthorizons.DhReducingListColumnsMixin")) {
             // 0.1.161: a LOD column cut down without joining what floats to the ground (client.season.dh.DhLodColumns):

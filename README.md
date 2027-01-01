@@ -63,7 +63,7 @@ Run `./gradlew publishToMavenLocal` in this folder first. Then add these lines t
 `gradle.properties`:
 
 ```properties
-camafy_version=0.1.170
+camafy_version=0.1.171
 ```
 
 `build.gradle`:
@@ -84,7 +84,7 @@ dependencies {
 [[dependencies.yourmod]]
     modId="camafy"
     mandatory=true
-    versionRange="[0.1.170,0.2)"
+    versionRange="[0.1.171,0.2)"
     ordering="AFTER"
     side="BOTH"
 ```

@@ -2,6 +2,14 @@
 
 Newest version first. Most repairs and gameplay features are patches, and every patch is off by default. "Patch:" names the one to turn on. [docs/PATCHES.md](docs/PATCHES.md) shows how.
 
+## 0.1.172
+
+- Distant Horizons 3.5 no longer fills the memory in dimensions whose ground gives light, such as Dimensional Doors' Limbo, where the game froze for a second at a time. Patch: `dh_chunk_garbage`.
+
+## 0.1.171
+
+- Dimensional Doors makes its dimensional copy of every mod's doors, whatever order the mods load in. A player whose game left out a mod the server has could be refused with "Missing registry data" for doors the two disagreed on. The server and every player need this version at the same moment. Patch: `dimdoors_every_door`.
+
 ## 0.1.170
 
 - Distant Horizons 3.5 draws its LODs with Chunks Fade In 3.0.30 installed. The LOD shader no longer fails to compile. Patch: `chunksfadein_dh35`.

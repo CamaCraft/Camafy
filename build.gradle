@@ -573,9 +573,10 @@ tasks.register('checkIsolation') {
             if (!rel.startsWith('compat/thirst/impl/') && !rel.startsWith('mixin/thirst/') && text =~ /dev\.ghen\.thirst/) {
                 problems << "${rel}: references Thirst Was Taken (dev.ghen.thirst) outside compat/thirst/impl"
             }
+            // mixin/distanthorizons: what Distant Horizons does with chunks, on servers too
             if (!rel.startsWith('client/weather/dh/') && !rel.startsWith('client/season/dh/') && !rel.startsWith('mixin/client/distanthorizons/')
-                    && text =~ /com\.seibel\.distanthorizons/) {
-                problems << "${rel}: references Distant Horizons outside client/weather/dh, client/season/dh and mixin/client/distanthorizons"
+                    && !rel.startsWith('mixin/distanthorizons/') && text =~ /com\.seibel\.distanthorizons/) {
+                problems << "${rel}: references Distant Horizons outside client/weather/dh, client/season/dh, mixin/client/distanthorizons and mixin/distanthorizons"
             }
             if (!(rel.startsWith('compat/voicechat/impl/') || rel.startsWith('client/voicechat/') || rel.startsWith('mixin/client/voicechat/'))
                     && text =~ /de\.maxhenkel\./) {
